@@ -40,8 +40,8 @@ fn is_minified_css(p: &Path) -> bool {
 impl Lang {
     pub fn from_path(p: &Path) -> Option<Lang> {
         match p.extension()?.to_str()? {
-            "ts" | "mts" | "cts" => Some(Lang::Ts),
-            "tsx" => Some(Lang::Tsx),
+            "ts" | "mts" | "cts" | "js" | "mjs" | "cjs" => Some(Lang::Ts),
+            "tsx" | "jsx" => Some(Lang::Tsx),
             "py" | "pyi" => Some(Lang::Python),
             "go" => Some(Lang::Go),
             "rs" => Some(Lang::Rust),

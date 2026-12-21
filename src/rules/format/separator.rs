@@ -11,7 +11,7 @@ pub static RULE: RuleDef = RuleDef {
     code: "SLOP057",
     name: "Decorative separator glyph",
     tier: Tier::B,
-    langs: &[Lang::Tsx, Lang::Html],
+    langs: &[Lang::Ts, Lang::Tsx, Lang::Html],
     natlangs: ALL_NATLANGS,
     default_on: true,
     path_gated: false,
@@ -40,7 +40,7 @@ static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&#?[0-9A-Za-z]{1,
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let glyphs = match ctx.lang {
         Lang::Html => html_glyphs(ctx),
-        _ => tsx_glyphs(ctx),
+        _ => typescript_glyphs(ctx),
     };
     if glyphs.len() < MIN_MATCHES {
         return;
@@ -62,7 +62,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 type Candidate = (usize, usize, Option<char>);
 
-fn tsx_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
+fn typescript_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
     let mut candidates: Vec<Candidate> = Vec::new();
     let jsx_attr_strings = jsx_attribute_strings(ctx);
     for s in ctx.strings {

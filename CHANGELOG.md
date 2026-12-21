@@ -3,6 +3,13 @@
 Notable changes per release. The README describes current behavior only;
 migration notes live here.
 
+## Unreleased
+
+- JavaScript files (`.js`, `.mjs`, `.cjs`) now use the TypeScript rules.
+  JSX files (`.jsx`) use the TSX rules, including design checks.
+- SLOP057 now checks string and template literals in JavaScript and TypeScript
+  files for decorative separators.
+
 ## 0.7.1
 
 ### Fixed
