@@ -8,7 +8,7 @@
 use crate::context::TextNode;
 use crate::lang::{Lang, NatLang};
 use regex::Regex;
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use tree_sitter::Node;
@@ -118,10 +118,7 @@ pub struct ProseDoc<'a> {
     /// the same reason `col_memo` is: the document owns the fact, not the rule that asks first.
     blocks: OnceCell<Vec<Block>>,
     line_starts: Vec<usize>, // byte offset of each line start; for line_col
-    /// (byte, col) of the last `line_col` answer. Rules ask in byte order, so the next answer on
-    /// the same line counts chars from here rather than from the line start -- a 1.8 MB
-    /// single-line file with 200k em dashes took 18s before this.
-    col_memo: Cell<(usize, usize)>,
+    col_memo: ColumnMemo,
     /// `line_col` counts columns here, not in `masked`: a blanked multibyte char is several
     /// spaces in `masked` but one column on the page.
     source: &'a str,
@@ -193,7 +190,7 @@ impl<'a> ProseDoc<'a> {
             style_ranges: Vec::new(),
             line_starts,
             blocks: OnceCell::new(),
-            col_memo: Cell::new((0, 1)),
+            col_memo: ColumnMemo::default(),
             source,
         }
     }
@@ -288,7 +285,7 @@ impl<'a> ProseDoc<'a> {
             style_ranges: scan.style_ranges,
             line_starts,
             blocks: OnceCell::new(),
-            col_memo: Cell::new((0, 1)),
+            col_memo: ColumnMemo::default(),
             source,
         }
     }
@@ -308,22 +305,7 @@ impl<'a> ProseDoc<'a> {
     /// 1-based (line, col) for a byte offset into source/masked. Binary-search `line_starts`;
     /// col = 1 + chars from line start to byte (count chars, not bytes).
     pub fn line_col(&self, byte: usize) -> (usize, usize) {
-        let idx = line_index(&self.line_starts, byte);
-        let line_start = self.line_starts[idx];
-        let byte = byte.min(self.masked.len());
-        let (from, base) = match self.col_memo.get() {
-            (b, c) if b >= line_start && b <= byte => (b, c),
-            _ => (line_start, 1),
-        };
-        // Rules hand over match starts, which sit on char boundaries; `get` keeps a stray
-        // mid-char byte from panicking the parallel walk and counts the masked spaces instead.
-        let col = base
-            + self.source[..byte.max(from)].get(from..byte).map_or_else(
-                || self.masked[from..byte].chars().count(),
-                |s| s.chars().count(),
-            );
-        self.col_memo.set((byte, col));
-        (idx + 1, col)
+        self.col_memo.line_col(&self.line_starts, self.source, byte)
     }
 
     /// Byte range of `byte`'s own line, end exclusive of the trailing '\n'. Binary search rather
@@ -396,6 +378,43 @@ pub fn first_byte_per_line(
         }
     }
     by_line
+}
+
+#[derive(Default)]
+pub(crate) struct ColumnMemo {
+    last: Cell<(usize, usize)>,
+    checkpoints: RefCell<BTreeMap<usize, Vec<usize>>>,
+}
+
+impl ColumnMemo {
+    pub(crate) fn line_col(&self, starts: &[usize], source: &str, byte: usize) -> (usize, usize) {
+        const STRIDE: usize = 1024;
+        let byte = source.floor_char_boundary(byte.min(source.len()));
+        let line = line_index(starts, byte);
+        let start = starts[line];
+        let (last, col) = self.last.get();
+        let (from, base) = if (start..=byte).contains(&last) {
+            (last, col)
+        } else {
+            (start, 0)
+        };
+        let column = if byte - from < STRIDE {
+            base + source[from..byte].chars().count()
+        } else {
+            // Save a character count only for byte blocks that a long-distance query reaches.
+            let mut lines = self.checkpoints.borrow_mut();
+            let counts = lines.entry(start).or_insert_with(|| vec![0]);
+            let block = (byte - start) / STRIDE;
+            let boundary = |n| source.floor_char_boundary(start + n * STRIDE);
+            while counts.len() <= block {
+                let n = counts.len();
+                counts.push(counts[n - 1] + source[boundary(n - 1)..boundary(n)].chars().count());
+            }
+            counts[block] + source[boundary(block)..byte].chars().count()
+        };
+        self.last.set((byte, column));
+        (line + 1, column + 1)
+    }
 }
 
 fn line_index(line_starts: &[usize], byte: usize) -> usize {
@@ -1782,6 +1801,15 @@ mod tests {
         // byte offset of 'r' in "three" (line 3, col 3)
         let byte = src.find("ree").unwrap();
         assert_eq!(doc.line_col(byte), (3, 3));
+    }
+
+    #[test]
+    fn long_line_columns_across_utf8_checkpoints() {
+        let src = format!("é\r\n{}", "港".repeat(2000));
+        let doc = ProseDoc::parse(&src);
+        for offset in (0..=6000).rev() {
+            assert_eq!(doc.line_col(4 + offset), (2, 1 + offset / 3));
+        }
     }
 
     #[test]
