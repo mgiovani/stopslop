@@ -576,3 +576,27 @@ regex = '''\S[  ]·[  ]\S'''
 relation = "new; no rule owns a mid-line separator glyph"
 tier = "B"
 notes = "Measured 2026-10-20 over the prose cells: 1/4334 verified human files, 1/5388 AI files (0.8x lift); the single hits are one file each in gpt2-output human and ai. Prose never uses the separator, so no prose rule."
+
+[[candidate]]
+name = "Five basic connectives in a long prose line"
+kind = "prose"
+langs = "prose"
+natlangs = "en"
+scope = "line"
+regex = '''^(?=(?:\S+\s+){49})(?:.*?\b(?:for|and|nor|but|or|yet|so)\b){5}'''
+ignorecase = true
+relation = "SLOP058"
+tier = "B"
+notes = "Line proxy for Bao et al. Table 4. Compare both tails by paragraph. Use the compiled rule for density and document counts."
+
+[[candidate]]
+name = "Several statements without a subordination marker"
+kind = "prose"
+langs = "prose"
+natlangs = "en"
+scope = "line"
+regex = '''^(?!.*\b(?:after|although|because|before|unless|whereas|when|whenever|where|wherever|while|if|since|though|whether|who|whom|whose|which|that)\b)(?:[^.]+\.(?:\s+|$)){3}'''
+ignorecase = true
+relation = "SLOP059"
+tier = "B"
+notes = "Line proxy for sentence simplicity. The compiled rule measures marker coverage across statements in the document. Bao et al. Table 3 measures syntax directly."

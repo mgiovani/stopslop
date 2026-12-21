@@ -3,6 +3,18 @@
 Notable changes per release. The README describes current behavior only;
 migration notes live here.
 
+## Unreleased
+
+### Added
+
+- English prose checks for high connective density (SLOP058) and few
+  explicit subordinate clause markers (SLOP059). Both are opt-in Tier B rules.
+
+### Changed
+
+- SLOP041 now requires both uniform sentence lengths and repeated word
+  trigrams. Low vocabulary diversity no longer contributes to a warning.
+
 ## 0.7.1
 
 ### Fixed

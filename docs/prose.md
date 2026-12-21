@@ -36,10 +36,9 @@ overused vocabulary, rhetorical parallelism, boldface overuse,
 heading formatting, promotional register, hyphen stacking, sentence length,
 synonym rotation, outline filler, change-narrating docs, colon reveals,
 filler and adverb density, weak-verb phrasing, dramatic fragmentation, and
-mechanical uniformity. SLOP041 is the one rule in this list that measures statistics
-(burstiness, vocabulary diversity, trigram repetition) instead of matching a
-phrase. It catches templated prose that rotates its vocabulary just enough to
-slide past every phrase-based rule. These are judgment calls rather than
+mechanical uniformity. SLOP041 requires both low variation in sentence length
+and frequent repetition of three-word sequences in a document of at least
+200 words. These are judgment calls rather than
 mechanical certainties, so they're warn-only. Silence the ones you don't want
 by code (`--ignore SLOP015`) or by group (`--ignore verbosity`). Expect some
 noise from them: a finding here is a lead to investigate rather than a
@@ -48,16 +47,23 @@ gate, not a claim about who or what wrote the text: every rule flags a
 concrete pattern (a stale phrase, an unfilled slot, a density threshold,
 a document-level statistic), never "this is AI-generated."
 
-Every rule runs every natural-language panel it declares, on every document,
+Two English statistics are opt-in with `--extend-select SLOP058,SLOP059`.
+SLOP058 counts *for*, *and*, *nor*, *but*, *or*, *yet* and *so* per paragraph.
+SLOP059 looks for explicit clause markers such as *because* or *which* in
+statements ending in a period. At least half the statements must contain
+common English words. The rule misses clauses that omit the marker.
+It also counts "that" when it points to a noun, as in "that train".
+
+Every enabled rule runs every natural-language panel it declares, on every document,
 by default: nothing to configure, nothing to detect. `Lang` is the file
 syntax (Markdown, MDX, ...); `NatLang` is a separate axis for which
 lexicons a rule's phrase panels actually cover, listed per rule in the `NL`
-column of the [rule table](rules.md). Structural and statistical rules (AST shape, punctuation,
-density) need no lexicon and already run on pt-BR text. Phrase-panel rules
+column of the [rule table](rules.md). Rules that measure structure or punctuation without a lexicon
+already run on pt-BR text. Phrase-panel rules
 gain a pt-BR panel one rule at a time, each proven by a fixture under
 `tests/fixtures/markdown/pt-br/` before the rule may list `pt-BR`; SLOP014
-(cliché phrases), SLOP016 (vocabulary), and SLOP032 (hyphenated-compound
-overuse) still stay English-only, and
+(cliché phrases), SLOP016 (vocabulary), SLOP032 (hyphenated-compound
+overuse), SLOP058 and SLOP059 are English-only, and
 [issue #30](https://github.com/mgiovani/stopslop/issues/30) tracks the rest.
 `pt` and `pt-PT` both resolve to the same Brazilian lexicon as `pt-BR`, a
 best-effort alias rather than a separate European-Portuguese panel. An HTML
@@ -65,8 +71,8 @@ page that declares `<html lang="...">` narrows its own run to that language
 when the config allows it (`.rst` docinfo and Markdown front matter carry no
 such hint yet). SLOP033's overlong-sentence cap rises to 57 words once a run
 is Portuguese-only (`language = "pt-BR"`, measured against English's 50 on
-matched corpora). SLOP041's thresholds hold as measured (Portuguese trips
-them less often than English, not more); SLOP043 and SLOP029's caps are
+matched corpora). SLOP041 uses the same thresholds in both languages.
+SLOP043 and SLOP029's caps are
 still unmeasured for Portuguese, and `language = "pt-BR"` in
 `stopslop.toml` restricts a run to the Portuguese panels only.
 
