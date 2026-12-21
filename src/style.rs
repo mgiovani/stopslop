@@ -96,7 +96,10 @@ impl<'a> StyleDoc<'a> {
         }
         let mut class_lists = Vec::new();
         for attr in &doc.attr_values {
-            html_attribute(attr, &mut decls, &mut class_lists);
+            html_attribute(attr.text, attr.start_byte, &mut decls, &mut class_lists);
+        }
+        for &(start, end) in &doc.hidden_style_attrs {
+            html_attribute(&source[start..end], start, &mut decls, &mut class_lists);
         }
         Self::finish(source, decls, class_lists, line_starts)
     }
@@ -276,11 +279,12 @@ fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
 /// A `class="..."` or `style="..."` attribute, given as the `name="value"` span the prose scan
 /// recorded. Values holding template syntax are skipped: they are not literal CSS.
 fn html_attribute<'a>(
-    attr: &TextNode<'a>,
+    attr: &'a str,
+    attr_start: usize,
     decls: &mut Vec<Decl<'a>>,
     class_lists: &mut Vec<Vec<ClassToken<'a>>>,
 ) {
-    let Some((name, raw)) = attr.text.split_once('=') else {
+    let Some((name, raw)) = attr.split_once('=') else {
         return;
     };
     let name = name.trim();
@@ -291,7 +295,7 @@ fn html_attribute<'a>(
     let raw = raw.trim_start();
     let quoted = raw.starts_with(['"', '\'']);
     let value = if quoted { unquote(raw) } else { raw };
-    let value_start = attr.start_byte + (attr.text.len() - raw.len()) + usize::from(quoted);
+    let value_start = attr_start + (attr.len() - raw.len()) + usize::from(quoted);
     if is_class {
         class_lists.push(class_tokens(value, value_start).collect());
     } else if !has_template_syntax(value) {
@@ -301,7 +305,7 @@ fn html_attribute<'a>(
                 value,
                 value_start,
                 start,
-                block: attr.start_byte,
+                block: attr_start,
             });
         }
     }

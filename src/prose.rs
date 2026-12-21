@@ -111,6 +111,7 @@ pub struct ProseDoc<'a> {
     /// Byte range of every `<style>` element's CSS body, for `StyleDoc::from_html` to re-parse
     /// with the CSS grammar. Empty for Markdown.
     pub style_ranges: Vec<(usize, usize)>,
+    pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
     /// Paragraph blocks, built on first use and shared by every rule that needs them. Five
     /// default-on rules ask for this same list on a Markdown file (SLOP011 twice, once per
     /// natlang panel, plus SLOP030/034/041), and each build is a full `line_spans` walk plus an
@@ -191,6 +192,7 @@ impl<'a> ProseDoc<'a> {
             footers: Vec::new(),
             html_lang: None,
             style_ranges: Vec::new(),
+            hidden_style_attrs: Vec::new(),
             line_starts,
             blocks: OnceCell::new(),
             col_memo: Cell::new((0, 1)),
@@ -286,6 +288,7 @@ impl<'a> ProseDoc<'a> {
                 .as_ref()
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
             style_ranges: scan.style_ranges,
+            hidden_style_attrs: scan.hidden_style_attrs,
             line_starts,
             blocks: OnceCell::new(),
             col_memo: Cell::new((0, 1)),
@@ -954,6 +957,7 @@ struct HtmlScan {
     bold_spans: Vec<usize>,
     footers: Vec<(usize, usize)>,
     style_ranges: Vec<(usize, usize)>,
+    hidden_style_attrs: Vec<(usize, usize)>,
 }
 
 /// The document's declared language from its root `<html lang="...">` start tag, read off the
@@ -1038,15 +1042,24 @@ fn code_words(element: Node, src: &str) -> usize {
 fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlScan) {
     let src = prepared.as_bytes();
     let mut cursor = root.walk();
+    let mut hidden_until = 0;
     crate::context::walk_tree(&mut cursor, &mut |node| match node.kind() {
+        "raw_text" if node.parent().is_some_and(|p| p.kind() == "style_element") => {
+            scan.style_ranges.push((node.start_byte(), node.end_byte()));
+            false
+        }
+        "attribute" if node.start_byte() < hidden_until => {
+            if attribute_parts(node, prepared)
+                .is_some_and(|(name, _)| has_tag(&["class", "style"], name))
+            {
+                scan.hidden_style_attrs
+                    .push((node.start_byte(), node.end_byte()));
+            }
+            false
+        }
+        _ if node.start_byte() < hidden_until => true,
         "element" | "script_element" | "style_element" => {
             let tag = tag_name(node, prepared);
-            if node.kind() == "style_element" {
-                let mut kids = node.walk();
-                let body = node.children(&mut kids).find(|c| c.kind() == "raw_text");
-                scan.style_ranges
-                    .extend(body.map(|b| (b.start_byte(), b.end_byte())));
-            }
             if let Some(level) = heading_level(tag) {
                 scan.headings
                     .push((level, node.start_byte(), node.end_byte()));
@@ -1071,7 +1084,10 @@ fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlSc
                     words: code_words(node, prepared),
                 });
             }
-            !has_tag(SKIP_TAGS, tag)
+            if has_tag(SKIP_TAGS, tag) {
+                hidden_until = node.end_byte();
+            }
+            true
         }
         "entity" => {
             if let Some(ch) = decode_entity(&prepared[node.byte_range()]) {
@@ -1552,6 +1568,31 @@ mod tests {
         assert_eq!((doc.attr_values[1].line, doc.attr_values[1].col), (2, 18));
         assert!(doc.attr_values.iter().all(|a| !a.is_doc));
         assert!(ProseDoc::parse("[x](a.png)\n").attr_values.is_empty());
+    }
+
+    #[test]
+    fn hidden_html_keeps_design_attributes_and_styles_out_of_prose() {
+        let source = r#"<template><svg class="icon"><path STYLE="fill: red" /></svg><style>svg { color: red }</style><h1><a href="/hidden">Hidden &mdash;</a></h1><!-- hidden --></template><p>Visible</p>"#;
+        let doc = ProseDoc::parse_html(source);
+        let slices = |ranges: &[(usize, usize)]| {
+            ranges
+                .iter()
+                .map(|&(s, e)| &source[s..e])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            slices(&doc.hidden_style_attrs),
+            [r#"class="icon""#, r#"STYLE="fill: red""#]
+        );
+        assert_eq!(slices(&doc.style_ranges), ["svg { color: red }"]);
+        assert_eq!(doc.masked.trim(), "Visible");
+        assert!(
+            doc.attr_values.is_empty()
+                && doc.comments.is_empty()
+                && doc.headings.is_empty()
+                && doc.entities.is_empty()
+                && doc.url_spans.is_empty()
+        );
     }
 
     #[test]
