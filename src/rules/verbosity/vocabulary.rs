@@ -5,14 +5,13 @@ use crate::prose_words::{VOCAB_TIER1, VOCAB_TIER2};
 use crate::registry::RuleDef;
 use std::collections::HashMap;
 
-/// `natlangs` below stays `en`-only, unlike the seven phase-2 prose rules: issue #30 phase 2
-/// measured candidate discriminating pt-BR words (`engajamento` 0 vs 140 generated hits/34 docs,
-/// `amplificar` 1 vs 47, `sinergia` 0 vs 19, `potencializar` 0 vs 20, `alavancar` 0 vs 15,
-/// `insights` 0 vs 40, `intuitivo` 1 vs 13, on a 1.3-million-word human corpus vs. 94 generated
-/// documents), but even the full candidate list fires this rule's own density-and-breadth gate
-/// on 0 of the 94 generated documents -- most of the words are business-register vocabulary the
-/// generated corpus itself barely uses at that density, so a panel here can't clear the bar this
-/// rule already holds English to.
+/// For each language, count the share of documents containing each word form by year
+/// in comparable genres. Following Kobak et al., project the pre-LLM trend two years
+/// forward (3 × the last share minus 2 × the previous share). Rank observed usage by
+/// both ratio and gap over that baseline. Exclude topic terms and spans owned elsewhere.
+/// Check declines across inflections and other corpora before retiring a word family.
+/// For pt-BR, score native candidates against both labelled splits with the density
+/// and breadth gates below before enabling the panel.
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP016",
     name: "Overused-vocabulary density",
@@ -223,7 +222,7 @@ mod tests {
     fn boundary_words_500_density_exactly_12_fires() {
         // words >= 250 branch: 6 distinct tier-2 markers (weighted=6, distinct=6) over exactly
         // 500 words gives density = 6*1000/500 = 12, right at the threshold.
-        let markers = "robust crucial vital pertinent salient adept";
+        let markers = "robust crucial vital pertinent pivotal adept";
         let filler = "filler ".repeat(500 - markers.split_whitespace().count());
         let src = format!("{markers} {filler}\n");
         let diags = diagnostics_for(&src);
@@ -234,7 +233,7 @@ mod tests {
     fn boundary_words_501_density_truncates_below_threshold_stays_clean() {
         // Same 6 distinct markers, but one extra filler word: integer-truncating density is
         // 6000/501 = 11 (< 12), so this must NOT fire.
-        let markers = "robust crucial vital pertinent salient adept";
+        let markers = "robust crucial vital pertinent pivotal adept";
         let filler = "filler ".repeat(501 - markers.split_whitespace().count());
         let src = format!("{markers} {filler}\n");
         assert!(diagnostics_for(&src).is_empty());

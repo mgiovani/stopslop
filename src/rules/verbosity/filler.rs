@@ -1,3 +1,8 @@
+//! For each language, compare document rates before and after LLM adoption
+//! against the pre-release trend. Check candidates on matched human and generated
+//! texts using the same position gate. Count whole phrases separately because
+//! a change in one word's frequency says little about the phrase.
+
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
@@ -55,7 +60,7 @@ static FILLER_ADVERBS_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Counts empty filler-phrase ("when it comes to", "in order to", ...) and filler-adverb
-/// ("basically", "obviously", ...) occurrences in the masked prose stream (headings in scope,
+/// ("crucially", "undoubtedly", ...) occurrences in the masked prose stream (headings in scope,
 /// frontmatter and URLs skipped, same scope as the SLOP015 hedging density rule this is modeled
 /// on). Phrases are weighted 2, adverbs weighted 1 (phrases are the stronger signal: a whole
 /// empty clause vs. a single word that occasionally belongs). Fires document-level, anchored at
@@ -230,8 +235,16 @@ mod tests {
     fn clean_single_phrase_and_single_adverb_below_floor() {
         // One phrase (weight 2) + one adverb (weight 1) = weighted 3, below the floor of 6, and
         // no phrase repeats -- must not fire.
-        let src = "In order to reduce latency we added a cache. Basically, it works.\n";
+        let src = "In order to reduce latency we added a cache. Actually, it works.\n";
         assert!(diagnostics_for(src).is_empty());
+    }
+
+    #[test]
+    fn excludes_common_adverbs_even_in_filler_positions() {
+        for word in ["basically", "essentially", "obviously", "clearly"] {
+            assert!(!FILLER_ADVERBS.is_match(&format!("{word}, it works.")));
+            assert!(!FILLER_ADVERBS.is_match(&format!("It is {word} safe.")));
+        }
     }
 
     #[test]
