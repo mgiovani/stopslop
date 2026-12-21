@@ -1,3 +1,5 @@
+use std::path::{Component, Path, PathBuf};
+
 /// Display paths carry a `./` prefix when the scan target was spelled `.` (the default) but not
 /// when it was spelled `docs`, so the same `docs/**` glob would match under one invocation and
 /// silently match nothing under the other. Strip both the glob and the path before matching so a
@@ -39,4 +41,19 @@ pub fn is_test_path(display_path: &str) -> bool {
         || name.ends_with(".pb.go")
         || name.ends_with("_pb2.py")
         || name.ends_with(".min.js")
+}
+
+pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
+    let mut absolute = PathBuf::new();
+    for part in cwd.join(path).components() {
+        if part == Component::ParentDir {
+            absolute.pop();
+        } else {
+            absolute.push(part);
+        }
+    }
+    absolute
+        .strip_prefix(base)
+        .unwrap_or(&absolute)
+        .to_path_buf()
 }

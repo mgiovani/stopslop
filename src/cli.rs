@@ -133,6 +133,8 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
     // Config is discovered before the --list-rules early-return: custom rules need to appear in
     // that listing, and they only exist once the config is loaded.
     let config = Config::discover(cli.config.as_deref(), cli.no_config)?;
+    let cwd = std::env::current_dir()?;
+    let base = config.glob_dir.as_deref().unwrap_or(&cwd);
     let custom_rules = custom::load(&config.custom_rule)?;
     // Resolved before any field of `config` is partially moved out below.
     let natlangs = config.natlangs()?;
@@ -198,7 +200,7 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
         );
     }
     let deps = if check_imports {
-        Some(DepIndex::discover(&paths, &config.exclude))
+        Some(DepIndex::discover_from(&paths, &config.exclude, &cwd, base))
     } else {
         None
     };
@@ -233,21 +235,27 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
             Some(scope) => {
                 let files = git::changed_files(Path::new("."), &scope, &paths)?;
                 let staged = matches!(scope, git::Scope::Staged);
-                walk::lint_files(&files, &config.exclude, &settings, move |p| {
-                    if staged {
-                        git::staged_bytes(Path::new("."), p)
-                    } else {
-                        std::fs::read(p)
-                    }
-                })
+                walk::lint_files_from(
+                    &files,
+                    &config.exclude,
+                    &settings,
+                    move |p| {
+                        if staged {
+                            git::staged_bytes(Path::new("."), p)
+                        } else {
+                            std::fs::read(p)
+                        }
+                    },
+                    base,
+                )
             }
-            None => walk::lint_paths(&paths, &config.exclude, &settings, threads),
+            None => walk::lint_paths_from(&paths, &config.exclude, &settings, threads, base),
         }
     })?;
     // Applied before baseline so a path-scoped ignore composes with it instead of the two
     // fighting over ownership, and `--write-baseline` doesn't fossilize findings the config
     // already excluded.
-    let diags = apply_per_file_ignores(diags, &config.per_file_ignores)?;
+    let diags = apply_per_file_ignores(diags, &config.per_file_ignores, &cwd, base)?;
 
     if let Some(path) = cli.write_baseline {
         let n = Baseline::write(&path, &diags)?;
@@ -342,6 +350,8 @@ fn exit_code(diags: &[Diagnostic], fail_on: Tier, panicked: u64) -> i32 {
 fn apply_per_file_ignores(
     diags: Vec<Diagnostic>,
     per_file_ignores: &std::collections::BTreeMap<String, Vec<String>>,
+    cwd: &Path,
+    base: &Path,
 ) -> anyhow::Result<Vec<Diagnostic>> {
     if per_file_ignores.is_empty() {
         return Ok(diags);
@@ -355,10 +365,10 @@ fn apply_per_file_ignores(
     Ok(diags
         .into_iter()
         .filter(|d| {
-            let path = crate::paths::strip_dot_slash(&d.path);
+            let path = crate::paths::glob_path(cwd, base, Path::new(&d.path));
             !compiled
                 .iter()
-                .any(|(g, codes)| g.is_match(path) && codes.iter().any(|c| c == d.code))
+                .any(|(g, codes)| g.is_match(&path) && codes.iter().any(|c| c == d.code))
         })
         .collect())
 }
@@ -475,7 +485,7 @@ mod tests {
         let mut ignores = BTreeMap::new();
         ignores.insert("docs/**".to_string(), vec!["SLOP036".to_string()]);
         let diags = vec![diag("SLOP036", "docs/a.md"), diag("SLOP036", "src/a.md")];
-        let kept = apply_per_file_ignores(diags, &ignores).unwrap();
+        let kept = apply_per_file_ignores(diags, &ignores, Path::new("/"), Path::new("/")).unwrap();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].path, "src/a.md");
     }
@@ -487,7 +497,7 @@ mod tests {
         let mut ignores = BTreeMap::new();
         ignores.insert("docs/**".to_string(), vec!["rhetoric".to_string()]);
         let diags = vec![diag("SLOP036", "docs/a.md")];
-        let kept = apply_per_file_ignores(diags, &ignores).unwrap();
+        let kept = apply_per_file_ignores(diags, &ignores, Path::new("/"), Path::new("/")).unwrap();
         assert!(kept.is_empty());
     }
 
@@ -496,15 +506,23 @@ mod tests {
     /// under the other, so a per-file-ignore looked simply broken depending on how you invoked it.
     #[test]
     fn per_file_ignores_glob_ignores_dot_slash_on_either_side() {
-        for (glob, path) in [
-            ("docs/**", "./docs/a.md"),
-            ("./docs/**", "docs/a.md"),
-            ("./docs/**", "./docs/a.md"),
-            ("docs/**", "docs/a.md"),
+        for (glob, path, cwd) in [
+            ("docs/**", "./docs/a.md", "/"),
+            ("./docs/**", "docs/a.md", "/"),
+            ("./docs/**", "./docs/a.md", "/"),
+            ("docs/**", "docs/a.md", "/"),
+            ("docs/**", "a.md", "/docs"),
+            ("docs/**", "../docs/a.md", "/src"),
         ] {
             let mut ignores = BTreeMap::new();
             ignores.insert(glob.to_string(), vec!["SLOP036".to_string()]);
-            let kept = apply_per_file_ignores(vec![diag("SLOP036", path)], &ignores).unwrap();
+            let kept = apply_per_file_ignores(
+                vec![diag("SLOP036", path)],
+                &ignores,
+                Path::new(cwd),
+                Path::new("/"),
+            )
+            .unwrap();
             assert!(kept.is_empty(), "glob {glob:?} should match path {path:?}");
         }
     }
@@ -513,7 +531,8 @@ mod tests {
     fn per_file_ignores_invalid_glob_is_a_config_error() {
         let mut ignores = BTreeMap::new();
         ignores.insert("[".to_string(), vec!["SLOP036".to_string()]);
-        let err = apply_per_file_ignores(vec![], &ignores).unwrap_err();
+        let err =
+            apply_per_file_ignores(vec![], &ignores, Path::new("/"), Path::new("/")).unwrap_err();
         assert!(err.to_string().contains("invalid glob"));
     }
 

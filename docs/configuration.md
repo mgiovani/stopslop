@@ -56,14 +56,14 @@ unioned together on top of whatever `select` resolved to, and `extend-ignore`
 does the same for `ignore`, subtracted last so an extend-ignore always wins
 over an extend-select.
 
-`[per-file-ignores]` keys are globs, matched against the file's display path
-with a leading `./` stripped from both the glob and the path, so
-`"docs/**"` matches whether you run `stopslop .` (paths print as
-`./docs/...`) or `stopslop docs` (paths print as `docs/...`). Values are
-lists of codes and/or group names, expanded the same way `select`/`ignore`
-are. It's a post-lint filter, applied after the walk and before baseline
-filtering, so it composes with a baseline instead of fighting it. An invalid
-glob is a config error (exit 2).
+Project `exclude` and `[per-file-ignores]` globs resolve relative to the directory
+containing the config file, including for explicit files and Git scopes. A leading
+`./` is optional. User-level fallback config globs resolve relative to the
+working directory.
+
+`[per-file-ignores]` values list codes or group names, expanded like `select`
+and `ignore`. The filter runs after linting and before baseline filtering.
+An invalid glob is a config error (exit 2).
 
 Use `--no-config` to ignore any project or user-level `stopslop.toml`. CLI flags for
 `select`/`ignore`/`check-imports`/`baseline` override the config file; see

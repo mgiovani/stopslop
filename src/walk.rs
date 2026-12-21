@@ -170,9 +170,15 @@ fn exclude_override(cwd: &Path, exclude: &[String]) -> anyhow::Result<Option<Ove
     }
     let mut ov = OverrideBuilder::new(cwd);
     for glob in exclude {
-        ov.add(&format!("!{glob}"))?;
+        ov.add(&format!("!{}", crate::paths::strip_dot_slash(glob)))?;
     }
     Ok(Some(ov.build()?))
+}
+
+fn excluded(ov: &Override, path: &Path, directory: bool) -> bool {
+    path.ancestors()
+        .enumerate()
+        .any(|(i, p)| ov.matched(p, directory || i > 0).is_ignore())
 }
 
 pub fn lint_paths(
@@ -181,21 +187,34 @@ pub fn lint_paths(
     settings: &Settings,
     threads: usize,
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
+    lint_paths_from(roots, exclude, settings, threads, &std::env::current_dir()?)
+}
+
+pub(crate) fn lint_paths_from(
+    roots: &[PathBuf],
+    exclude: &[String],
+    settings: &Settings,
+    threads: usize,
+    base: &Path,
+) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
     let cwd = std::env::current_dir()?;
     for root in roots {
         if !root.exists() {
             anyhow::bail!("path not found: {}", root.display());
         }
     }
-    // Dedup roots (canonicalized) so passing the same path twice doesn't double-report.
+    let overrides = exclude_override(Path::new("."), exclude)?;
     let mut seen = std::collections::HashSet::new();
     let roots: Vec<&PathBuf> = roots
         .iter()
+        .filter(|r| {
+            !overrides
+                .as_ref()
+                .is_some_and(|ov| excluded(ov, &crate::paths::glob_path(&cwd, base, r), r.is_dir()))
+        })
         .filter(|r| seen.insert(r.canonicalize().unwrap_or_else(|_| (*r).clone())))
         .collect();
     let Some((first, rest)) = roots.split_first() else {
-        // Re-exported as `stopslop::lint_paths`; an empty root slice is a caller bug, not a
-        // filesystem error, so it gets an empty result rather than a `roots[0]` panic.
         return Ok((Vec::new(), Stats::default()));
     };
     let mut builder = WalkBuilder::new(first);
@@ -204,8 +223,14 @@ pub fn lint_paths(
     }
     builder.hidden(false).git_ignore(true).parents(true);
     builder.threads(threads);
-    if let Some(ov) = exclude_override(&cwd, exclude)? {
-        builder.overrides(ov);
+    if let Some(ov) = overrides {
+        let cwd = cwd.clone();
+        let base = base.to_path_buf();
+        builder.filter_entry(move |entry| {
+            let path = crate::paths::glob_path(&cwd, &base, entry.path());
+            !ov.matched(&path, entry.file_type().is_some_and(|t| t.is_dir()))
+                .is_ignore()
+        });
     }
 
     let acc = Accumulator::default();
@@ -235,14 +260,24 @@ pub fn lint_files(
     settings: &Settings,
     read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
+    lint_files_from(files, exclude, settings, read, &std::env::current_dir()?)
+}
+
+pub(crate) fn lint_files_from(
+    files: &[PathBuf],
+    exclude: &[String],
+    settings: &Settings,
+    read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
+    base: &Path,
+) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
     let cwd = std::env::current_dir()?;
-    let ov = exclude_override(&cwd, exclude)?;
+    let ov = exclude_override(Path::new("."), exclude)?;
     let acc = Accumulator::default();
     for path in files {
         // Config `exclude` globs keep applying to git-selected files, same as a walked root.
         if ov
             .as_ref()
-            .is_some_and(|ov| ov.matched(path, false).is_ignore())
+            .is_some_and(|ov| excluded(ov, &crate::paths::glob_path(&cwd, base, path), false))
         {
             continue;
         }
@@ -419,6 +454,30 @@ mod tests {
         .unwrap();
 
         assert!(diags.is_empty());
+        assert_eq!(stats.files, 0);
+    }
+
+    #[test]
+    fn config_excludes_apply_to_walked_explicit_and_git_selected_files() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let dir = base.join("go");
+        let files = go_files(&dir);
+        assert!(!files.is_empty());
+        let settings = go_settings();
+        let globs = ["./go/**".to_owned()];
+        for root in [&dir, &files[0]] {
+            let (_, stats) =
+                lint_paths_from(std::slice::from_ref(root), &globs, &settings, 1, &base).unwrap();
+            assert_eq!(stats.files, 0);
+        }
+        let (_, stats) = lint_files_from(
+            &files,
+            &globs,
+            &settings,
+            |_| panic!("excluded file was read"),
+            &base,
+        )
+        .unwrap();
         assert_eq!(stats.files, 0);
     }
 

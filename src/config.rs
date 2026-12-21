@@ -14,6 +14,8 @@ pub enum OneOrMany {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Config {
+    #[serde(skip)]
+    pub glob_dir: Option<PathBuf>,
     #[serde(default)]
     pub select: Vec<String>,
     /// Adds to whatever `select` resolves to (CLI or config), unioned in — never replaces it.
@@ -99,7 +101,7 @@ pub const REFERENCE: &str = r##"# stopslop.toml: every key, with its default.
 #> ignore = ["SLOP009", "verbosity"]
 # Adds to `ignore`; subtracted last, so it wins over extend-select.
 #> extend-ignore = ["SLOP016"]
-# Extra walker exclude globs, on top of .gitignore.
+# Extra walker exclude globs relative to the project config, on top of .gitignore.
 #> exclude = ["**/generated/**"]
 # Run SLOP010 (unresolved package import); reads dependency manifests.
 #> check-imports = false
@@ -170,8 +172,16 @@ impl Config {
         };
         let text = std::fs::read_to_string(&path)
             .map_err(|e| anyhow::anyhow!("reading config {}: {e}", path.display()))?;
-        let cfg: Config = toml::from_str(&text)
+        let mut cfg: Config = toml::from_str(&text)
             .map_err(|e| anyhow::anyhow!("parsing config {}: {e}", path.display()))?;
+        let cwd = std::env::current_dir()?;
+        let parent = std::path::absolute(&path)?
+            .parent()
+            .unwrap()
+            .canonicalize()?;
+        if explicit.is_some() || cwd.starts_with(&parent) {
+            cfg.glob_dir = Some(parent);
+        }
         Ok(cfg)
     }
 
