@@ -3,6 +3,11 @@
 Notable changes per release. The README describes current behavior only;
 migration notes live here.
 
+## Unreleased
+
+- SLOP057 now checks prose and string literals in TypeScript, Python, Go and
+  Rust for decorative separators. It reports each match once a file contains two.
+
 ## 0.7.1
 
 ### Fixed

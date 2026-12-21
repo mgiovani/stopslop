@@ -10,7 +10,7 @@ A deterministic linter, written in Rust, for the tells AI leaves in code and pro
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mgiovani/stopslop/blob/main/LICENSE)
 [![Crates.io](https://img.shields.io/crates/v/stopslop.svg)](https://crates.io/crates/stopslop)
 
-[Docs](https://github.com/mgiovani/stopslop/blob/main/docs/README.md) · [Rules](https://github.com/mgiovani/stopslop/blob/main/docs/rules.md) · [Changelog](https://github.com/mgiovani/stopslop/blob/main/CHANGELOG.md)
+[Docs](https://github.com/mgiovani/stopslop/blob/main/docs/README.md), [Rules](https://github.com/mgiovani/stopslop/blob/main/docs/rules.md), [Changelog](https://github.com/mgiovani/stopslop/blob/main/CHANGELOG.md)
 
 ![stopslop demo](https://raw.githubusercontent.com/mgiovani/stopslop/main/assets/demo.gif)
 
