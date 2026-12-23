@@ -9,8 +9,8 @@ migration notes live here.
   the TSX rules, design checks included. A CI run that covered `.` can fail on
   Tier A findings in files it used to skip; `exclude` or a baseline holds them
   back. Minified bundles (`.min.js`, `.min.mjs`, `.min.cjs`) are skipped.
-- SLOP057 now checks string and template literals in JavaScript and TypeScript
-  files for decorative separators.
+- SLOP057 now checks prose (Markdown, MDX, text, reST) and string literals in
+  every supported code language for decorative separators.
 - `exclude` and `[per-file-ignores]` globs resolve from the directory of the
   project's `stopslop.toml`, so a run from a subdirectory gives the same result
   as a run from the root.

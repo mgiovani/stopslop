@@ -1,7 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
-use crate::prose::{compute_line_col, compute_line_starts, decode_entity};
+use crate::prose::{
+    compute_line_col, compute_line_starts, decode_entity, merge_overlapping, span_contains,
+    ProseDoc,
+};
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::collections::BTreeSet;
@@ -11,7 +14,18 @@ pub static RULE: RuleDef = RuleDef {
     code: "SLOP057",
     name: "Decorative separator glyph",
     tier: Tier::B,
-    langs: &[Lang::Ts, Lang::Tsx, Lang::Html],
+    langs: &[
+        Lang::Ts,
+        Lang::Tsx,
+        Lang::Python,
+        Lang::Go,
+        Lang::Rust,
+        Lang::Md,
+        Lang::Mdx,
+        Lang::Txt,
+        Lang::Rst,
+        Lang::Html,
+    ],
     natlangs: ALL_NATLANGS,
     default_on: true,
     path_gated: false,
@@ -39,8 +53,9 @@ static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&#?[0-9A-Za-z]{1,
 /// glyph. A glyph that opens its line separates nothing, so it stays quiet.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let glyphs = match ctx.lang {
-        Lang::Html => html_glyphs(ctx),
-        _ => typescript_glyphs(ctx),
+        Lang::Ts | Lang::Tsx => typescript_glyphs(ctx),
+        Lang::Python | Lang::Rust | Lang::Go => string_glyphs(ctx),
+        _ => prose_glyphs(ctx),
     };
     if glyphs.len() < MIN_MATCHES {
         return;
@@ -99,16 +114,155 @@ fn jsx_attribute_strings(ctx: &LintContext) -> BTreeSet<usize> {
         .collect()
 }
 
-fn html_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
+fn string_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
+    let docstrings: Vec<(usize, usize)> = ctx
+        .strings
+        .iter()
+        .filter(|s| s.is_doc)
+        .map(|s| (s.start_byte, s.end_byte))
+        .collect();
+    let mut candidates = Vec::new();
+    for node in ctx.nodes(&[
+        "string_content",
+        "interpreted_string_literal_content",
+        "raw_string_literal_content",
+    ]) {
+        if !span_contains(&docstrings, node.start_byte()) {
+            candidates.extend(literals(ctx.node_text(&node), node.start_byte()));
+        }
+    }
+    accepted(ctx.source, candidates)
+}
+
+static IMAGE_ALT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"!\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]").unwrap());
+static LINK_METADATA: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)(?:\]\(\s*|^ {0,3}\[[^\]\n]+\]:[ \t]*)(?:<[^<>\n]*>|[^()\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?"#).unwrap()
+});
+
+static CODE_DELIMITER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"`+|\n[ \t\r]*\n|\n[ \t]*(?:[-*+|]|#{1,6}|\d{1,9}[.)])[ \t]").unwrap()
+});
+
+static HTML_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</?[A-Za-z][^<>]*>").unwrap());
+
+static MDX_MODULE_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^(?:import|export) .*$").unwrap());
+
+/// Spans from each `open` to the next `close`. An `open` nothing closes hides nothing.
+fn delimited(text: &str, open: &str, close: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut at = 0;
+    while let Some(start) = text[at..].find(open).map(|i| at + i) {
+        let Some(end) = text[start..].find(close).map(|i| start + i + close.len()) else {
+            break;
+        };
+        spans.push((start, end));
+        at = end;
+    }
+    spans
+}
+
+/// reST directives and comments with their indented bodies, and doctest blocks.
+fn rst_literal_lines(doc: &ProseDoc) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut directive: Option<usize> = None;
+    let mut doctest = false;
+    for &(start, end) in &doc.line_spans {
+        let line = &doc.masked[start..end];
+        let text = line.trim_start();
+        if text.is_empty() {
+            doctest = false;
+            continue;
+        }
+        let indent = line.len() - text.len();
+        if directive.is_some_and(|outer| indent <= outer) {
+            directive = None;
+        }
+        if directive.is_none() && (text == ".." || text.starts_with(".. ")) {
+            directive = Some(indent);
+        }
+        doctest |= text.starts_with(">>> ");
+        if doctest || directive.is_some() {
+            spans.push((start, end));
+        }
+    }
+    spans
+}
+
+fn multiline_code_spans(source: &str, doc: &ProseDoc) -> Vec<(usize, usize)> {
+    if !doc.masked.contains('`') {
+        return Vec::new();
+    }
+    let mut masked = doc.masked.clone();
+    // A multiline opener can claim a delimiter already paired by the line-local code mask.
+    for span in &doc.code_spans {
+        masked.replace_range(span.start..span.end, &source[span.start..span.end]);
+    }
+    let runs: Vec<_> = CODE_DELIMITER.find_iter(&masked).collect();
+    let mut spans = Vec::new();
+    for paragraph in runs.split(|m| m.as_str().starts_with('\n')) {
+        let mut next = std::collections::HashMap::new();
+        let mut closes = vec![None; paragraph.len()];
+        for (i, run) in paragraph.iter().enumerate().rev() {
+            closes[i] = next.insert(run.len(), i);
+        }
+        let mut i = 0;
+        while i < paragraph.len() {
+            let start = paragraph[i].start();
+            let escapes = masked[..start]
+                .bytes()
+                .rev()
+                .take_while(|&b| b == b'\\')
+                .count();
+            if escapes % 2 == 0 {
+                if let Some(end) = closes[i] {
+                    spans.push((start, paragraph[end].end()));
+                    i = end;
+                }
+            }
+            i += 1;
+        }
+    }
+    spans
+}
+
+fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
     let Some(doc) = ctx.prose else {
         return Vec::new();
     };
+    let mut hidden = Vec::new();
+    if ctx.lang != Lang::Html {
+        hidden.extend(multiline_code_spans(ctx.source, doc));
+        hidden.extend_from_slice(&doc.url_spans);
+        for re in [&*IMAGE_ALT, &*LINK_METADATA, &*HTML_TAG] {
+            hidden.extend(
+                re.find_iter(&doc.masked)
+                    .filter(|m| !m.as_str().contains("\n\n"))
+                    .map(|m| (m.start(), m.end())),
+            );
+        }
+        for (open, close) in [("<pre", "</pre>"), ("<code", "</code>")] {
+            hidden.extend(delimited(&doc.masked, open, close));
+        }
+    }
+    if ctx.lang == Lang::Mdx {
+        hidden.extend(delimited(&doc.masked, "{/*", "*/}"));
+        let lines = MDX_MODULE_LINE.find_iter(&doc.masked);
+        hidden.extend(lines.map(|m| (m.start(), m.end())));
+    }
+    if ctx.lang == Lang::Rst {
+        hidden.extend(rst_literal_lines(doc));
+    }
+    hidden.extend(doc.frontmatter);
+    hidden.extend(doc.comments.iter().map(|c| (c.start_byte, c.end_byte)));
+    hidden.sort_unstable();
+    let hidden = merge_overlapping(hidden);
     // `masked` keeps comment text for the rules that read it, so literal glyphs need the filter.
     let mut candidates: Vec<Candidate> = literals(&doc.masked, 0)
         .filter(|&(from, ..)| {
-            !doc.comments
-                .iter()
-                .any(|k| (k.start_byte..k.end_byte).contains(&from))
+            !span_contains(&hidden, from)
+                && (ctx.lang == Lang::Html || !opens_block(ctx.source, from))
         })
         .collect();
     for attr in &doc.attr_values {
@@ -124,6 +278,16 @@ fn html_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
         candidates.push((byte, byte + len, Some(glyph)));
     }
     accepted(ctx.source, candidates)
+}
+
+static BLOCK_MARKERS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:^|\|)[ \t\x{A0}]*(?:(?:>|[-*+]|#{1,6}|\d{1,9}[.)])[ \t\x{A0}]*)*$").unwrap()
+});
+
+/// True when only list, quote, heading or table-cell markers come before the glyph on its line.
+fn opens_block(source: &str, byte: usize) -> bool {
+    let line = source[..byte].rfind('\n').map_or(0, |i| i + 1);
+    BLOCK_MARKERS.is_match(&source[line..byte])
 }
 
 /// Separator glyphs among the candidates that sit between two tokens, deduped by byte because
@@ -182,12 +346,15 @@ mod tests {
     use super::*;
     use crate::context::extract;
     use crate::lang::ts_language;
-    use crate::prose::ProseDoc;
 
     fn diagnostics_for(lang: Lang, src: &str) -> Vec<Diagnostic> {
         let mut out = Vec::new();
-        if lang == Lang::Html {
-            let doc = ProseDoc::parse_html(src);
+        if lang.is_prose() {
+            let doc = if lang == Lang::Html {
+                ProseDoc::parse_html(src)
+            } else {
+                ProseDoc::parse(src)
+            };
             let ctx = context(lang, src, &[], None, Some(&doc));
             check(&RULE, &ctx, &mut out);
             return out;
@@ -235,26 +402,108 @@ mod tests {
     }
 
     #[test]
+    fn prose_chain_reports_each_column() {
+        for lang in [Lang::Md, Lang::Mdx, Lang::Txt, Lang::Rst] {
+            let d = diagnostics_for(lang, "a \u{b7} b \u{b7} c");
+            assert_eq!(d.iter().map(|d| d.col).collect::<Vec<_>>(), [3, 7]);
+        }
+    }
+
+    #[test]
+    fn a_glyph_after_block_markers_is_a_bullet() {
+        for src in [
+            "> \u{2022} one\n> \u{2022} two\n",
+            "| \u{2022} one | \u{2022} two |\n",
+            "- \u{2192} one\n- \u{2192} two\n",
+            "## \u{2192} One\n\n## \u{2192} Two\n",
+            "1. \u{2192} one\n2. \u{2192} two\n",
+        ] {
+            assert!(diagnostics_for(Lang::Md, src).is_empty(), "{src}");
+        }
+        let items = "- Tier: 1 \u{b7} Priority: 2\n- Docs \u{b7} Blog\n";
+        assert_eq!(diagnostics_for(Lang::Md, items).len(), 2);
+    }
+
+    #[test]
+    fn embedded_markup_and_literal_blocks_are_quiet() {
+        let chain = "a \u{b7} b \u{b7} c";
+        for (lang, src) in [
+            (Lang::Md, format!("<pre>\n{chain}\n</pre>\n")),
+            (Lang::Md, format!("See <code>{chain}</code>.\n")),
+            (Lang::Md, format!("<img src=\"n.png\" alt=\"{chain}\">\n")),
+            (Lang::Mdx, format!("{{/* {chain} */}}\n")),
+            (Lang::Mdx, format!("export const nav = \"{chain}\"\n")),
+            (Lang::Rst, format!(".. code-block:: text\n\n   {chain}\n")),
+            (Lang::Rst, format!(".. {chain}\n")),
+            (Lang::Rst, format!(">>> show()\n{chain}\n")),
+        ] {
+            assert!(diagnostics_for(lang, &src).is_empty(), "{src}");
+            let after = format!("{src}\n{chain}\n");
+            assert_eq!(diagnostics_for(lang, &after).len(), 2, "{after}");
+        }
+    }
+
+    #[test]
+    fn a_stray_backtick_or_bracket_hides_nothing_past_its_block() {
+        let chain = "a \u{b7} b \u{b7} c";
+        for src in [
+            format!("- the ` char\n- {chain}\n- the ` char\n"),
+            format!("see ![ here\n\n{chain}\n\nand ] there\n"),
+        ] {
+            assert_eq!(diagnostics_for(Lang::Md, &src).len(), 2, "{src}");
+        }
+    }
+
+    #[test]
+    fn python_docstrings_are_quiet() {
+        let doc = "def f():\n    \"\"\"a \u{b7} b \u{b7} c\"\"\"\n";
+        assert!(diagnostics_for(Lang::Python, doc).is_empty());
+        let string = "MENU = \"a \u{b7} b \u{b7} c\"\n";
+        assert_eq!(diagnostics_for(Lang::Python, string).len(), 2);
+    }
+
+    #[test]
+    fn hidden_markdown_does_not_supply_a_second_match() {
+        let src = "---\ntitle: a \u{b7} b\n---\nA \u{b7} B\n![a [b] \u{b7} c](pic)\n[link](<a \u{b7} b>)\n`a \u{b7} b`\n\n    a \u{b7} b\n\n```mermaid\na \u{2192} b\n```\n";
+        assert!(diagnostics_for(Lang::Md, src).is_empty());
+    }
+
+    #[test]
+    fn multiline_code_stops_at_a_matching_run_or_paragraph_boundary() {
+        let src =
+            "Before ``a \u{b7} b\n`c \u{b7} d`` after.\n\nUnmatched `a \u{b7} b\n \t\nc \u{b7} d`";
+        let lines: Vec<_> = diagnostics_for(Lang::Md, src)
+            .iter()
+            .map(|d| d.line)
+            .collect();
+        assert_eq!(lines, [4, 6]);
+    }
+
+    #[test]
     fn flags_jsx_text_and_counts_a_chain() {
-        let d = tsx("const a = <p>Home · Docs · Blog</p>;\n");
+        let d = tsx("const a = <p>Home \u{b7} Docs \u{b7} Blog</p>;\n");
         assert_eq!(d.iter().map(|d| d.col).collect::<Vec<_>>(), [19, 26]);
     }
 
     #[test]
     fn flags_string_literals_and_escapes() {
-        let d = tsx("const a = \"a • b\";\nconst b = `c \\u00b7 d`;\n");
+        let d = tsx("const a = \"a \u{2022} b\";\nconst b = `c \\u00b7 d`;\n");
         assert_eq!(d.len(), 2);
-        assert_eq!(tsx("const a = \"a → b\", b = 'c → d';\n").len(), 2);
+        assert_eq!(
+            tsx("const a = \"a \u{2192} b\", b = 'c \u{2192} d';\n").len(),
+            2
+        );
     }
 
     #[test]
     fn a_single_occurrence_is_quiet() {
-        assert!(tsx("const a = <p>Home · Docs</p>;\n").is_empty());
+        assert!(tsx("const a = <p>Home \u{b7} Docs</p>;\n").is_empty());
     }
 
     #[test]
     fn comments_and_code_do_not_count() {
-        let src = "// a · b · c\n/* d → e → f */\nconst x = a > b ? 1 : 2;\n";
+        let src =
+            "// a \u{b7} b \u{b7} c\n/* d \u{2192} e \u{2192} f */\nconst x = a > b ? 1 : 2;\n";
         assert!(tsx(src).is_empty());
     }
 
