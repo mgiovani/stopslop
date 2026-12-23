@@ -1,7 +1,4 @@
-"""
-This module adds two numbers and returns the sum.
-"""
-
-
-def add(a, b:
-    return a + b
+total = add(
+    """
+This function adds two numbers and returns the sum.
+""",

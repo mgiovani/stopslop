@@ -300,14 +300,14 @@ mod tests {
     #[test]
     fn ignores_ordinary_code_lead_ins() {
         for src in [
-            "Here's the full code for reference:\n",
+            "Here's the full code:\n",
             "Here is the configuration file for the Pod:\n",
             "Here is the updated schedule for next week.\n",
             "Here is the updated code of conduct.\n",
             "Here is your updated dress code.\n",
             "Here is the improved component library we ship.\n",
             "In the listing\nhere is the fixed function that shipped in v2.\n",
-            "The diff is long, so here is the updated code.\n",
+            "The diff is long, so here is the updated code:\n",
         ] {
             assert!(diagnostics_for(src).is_empty(), "{src}");
         }

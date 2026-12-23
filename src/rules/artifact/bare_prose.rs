@@ -35,13 +35,6 @@ fn error_rows(ctx: &LintContext) -> Vec<usize> {
         })
 }
 
-fn overlaps_comment_or_string(ctx: &LintContext, start: usize, end: usize) -> bool {
-    ctx.comments
-        .iter()
-        .chain(ctx.strings)
-        .any(|n| n.start_byte < end && start < n.end_byte)
-}
-
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let rows = error_rows(ctx);
     if rows.is_empty() {
@@ -50,10 +43,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let mut line_start = 0usize;
     let mut previous_was_prose = false;
     for (row, line) in ctx.source.split('\n').enumerate() {
-        let line_end = line_start + line.len();
         let is_prose = rows.binary_search(&row).is_ok()
             && SENTENCE.is_match(line)
-            && !overlaps_comment_or_string(ctx, line_start, line_end);
+            && !ctx.in_comment_or_string(line_start);
         if is_prose && !previous_was_prose {
             out.push(Diagnostic::at_fix(
                 rule,
@@ -65,7 +57,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             ));
         }
         previous_was_prose = is_prose;
-        line_start = line_end + 1;
+        line_start += line.len() + 1;
     }
 }
 
@@ -129,11 +121,29 @@ mod tests {
     }
 
     #[test]
-    fn ignores_prose_in_comments_and_strings_of_a_broken_file() {
-        let src = "\"\"\"\nThis module reads the file.\n\"\"\"\n# This code reads the file.\ndef f(:\n    pass\n";
-        assert!(lines_flagged(src, Lang::Python).is_empty());
-        let src = "/*\nThis module reads the file.\n*/\nfunction f( {\n";
-        assert!(lines_flagged(src, Lang::Ts).is_empty());
+    fn ignores_prose_in_comments_and_strings_inside_an_error() {
+        for (lang, src) in [
+            (
+                Lang::Python,
+                "f(\n\"\"\"\nThis code reads the file.\n\"\"\",\n",
+            ),
+            (Lang::Ts, "f(\n/*\nThis code reads the file.\n*/\n"),
+        ] {
+            assert!(lines_flagged(src, lang).is_empty(), "{lang:?}");
+        }
+    }
+
+    #[test]
+    fn flags_a_sentence_that_quotes_code() {
+        let src = "const x = 1;\n\nThis function calls `add` and returns the sum.\n";
+        assert_eq!(lines_flagged(src, Lang::Ts), [3]);
+    }
+
+    #[test]
+    fn ignores_prose_on_lines_the_parser_understood() {
+        let src =
+            "const a = (\n<p>\nPlease check the address and try again.\n</p>\n);\n\nlet = = 2;\n";
+        assert!(lines_flagged(src, Lang::Tsx).is_empty());
     }
 
     #[test]
@@ -149,6 +159,8 @@ mod tests {
             "Foo bar\n",
             "All sum to magic number 65\n",
             "Result = Foo bar baz qux.\n",
+            "This works well.\n",
+            "this code reads the file.\n",
         ] {
             assert!(lines_flagged(src, Lang::Python).is_empty(), "{src}");
         }
