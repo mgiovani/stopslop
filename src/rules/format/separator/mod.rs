@@ -1,11 +1,13 @@
+mod code;
+mod prose;
+
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
-use crate::prose::{
-    compute_line_col, compute_line_starts, decode_entity, merge_overlapping, span_contains,
-    ProseDoc,
-};
+use crate::prose::{compute_line_col, compute_line_starts};
 use crate::registry::RuleDef;
+use code::{string_glyphs, typescript_glyphs};
+use prose::prose_glyphs;
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -39,12 +41,6 @@ const SEPARATORS: [char; 3] = ['\u{B7}', '\u{2022}', '\u{2192}'];
 // fits the longest entity, &#x2192;
 const MAX_ENTITY_BYTES: usize = 10;
 
-static LITERAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[·•→]").unwrap());
-
-static ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\\u([0-9a-fA-F]{4})|\\u\{([0-9a-fA-F]{1,6})\}|\\x([0-9a-fA-F]{2})").unwrap()
-});
-
 static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&#?[0-9A-Za-z]{1,8};").unwrap());
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -73,215 +69,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 type Candidate = (usize, usize, Option<char>);
 
-fn typescript_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
-    let mut candidates: Vec<Candidate> = Vec::new();
-    let jsx_attr_strings = jsx_attribute_strings(ctx);
-    for s in ctx.strings {
-        candidates.extend(literals(s.text, s.start_byte));
-        if !jsx_attr_strings.contains(&s.start_byte) {
-            candidates.extend(decoded(&ESCAPE, s.text, s.start_byte, decode_escape));
-        }
-    }
-    for n in ctx.nodes(&["jsx_text"]) {
-        candidates.extend(literals(ctx.node_text(&n), n.start_byte()));
-    }
-    for n in ctx.nodes(&["html_character_reference"]) {
-        candidates.push((
-            n.start_byte(),
-            n.end_byte(),
-            decode_entity(ctx.node_text(&n)),
-        ));
-    }
-    accepted(ctx.source, candidates)
-}
-
-// JSX attribute strings are verbatim, no escapes
-fn jsx_attribute_strings(ctx: &LintContext) -> BTreeSet<usize> {
-    ctx.nodes(&["jsx_attribute"])
-        .into_iter()
-        .flat_map(|attr| {
-            let mut cursor = attr.walk();
-            attr.named_children(&mut cursor)
-                .filter(|c| c.kind() == "string")
-                .map(|c| c.start_byte())
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
-fn string_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
-    let docstrings: Vec<(usize, usize)> = ctx
-        .strings
-        .iter()
-        .filter(|s| s.is_doc)
-        .map(|s| (s.start_byte, s.end_byte))
-        .collect();
-    let mut candidates = Vec::new();
-    for node in ctx.nodes(&[
-        "string_content",
-        "interpreted_string_literal_content",
-        "raw_string_literal_content",
-    ]) {
-        if !span_contains(&docstrings, node.start_byte()) {
-            candidates.extend(literals(ctx.node_text(&node), node.start_byte()));
-        }
-    }
-    accepted(ctx.source, candidates)
-}
-
-static IMAGE_ALT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"!\[(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*\]").unwrap());
-static LINK_METADATA: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?m)(?:\]\(\s*|^ {0,3}\[[^\]\n]+\]:[ \t]*)(?:<[^<>\n]*>|[^()\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?"#).unwrap()
-});
-
-static CODE_DELIMITER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"`+|\n[ \t\r]*\n|\n[ \t]*(?:[-*+|]|#{1,6}|\d{1,9}[.)])[ \t]").unwrap()
-});
-
-static HTML_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</?[A-Za-z][^<>]*>").unwrap());
-
-static MDX_MODULE_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?m)^(?:import|export) .*$").unwrap());
-
-fn delimited(text: &str, open: &str, close: &str) -> Vec<(usize, usize)> {
-    let mut spans = Vec::new();
-    let mut at = 0;
-    while let Some(start) = text[at..].find(open).map(|i| at + i) {
-        let Some(end) = text[start..].find(close).map(|i| start + i + close.len()) else {
-            break;
-        };
-        spans.push((start, end));
-        at = end;
-    }
-    spans
-}
-
-fn rst_literal_lines(doc: &ProseDoc) -> Vec<(usize, usize)> {
-    let mut spans = Vec::new();
-    let mut directive: Option<usize> = None;
-    let mut doctest = false;
-    for &(start, end) in &doc.line_spans {
-        let line = &doc.masked[start..end];
-        let text = line.trim_start();
-        if text.is_empty() {
-            doctest = false;
-            continue;
-        }
-        let indent = line.len() - text.len();
-        if directive.is_some_and(|outer| indent <= outer) {
-            directive = None;
-        }
-        if directive.is_none() && (text == ".." || text.starts_with(".. ")) {
-            directive = Some(indent);
-        }
-        doctest |= text.starts_with(">>> ");
-        if doctest || directive.is_some() {
-            spans.push((start, end));
-        }
-    }
-    spans
-}
-
-fn multiline_code_spans(source: &str, doc: &ProseDoc) -> Vec<(usize, usize)> {
-    if !doc.masked.contains('`') {
-        return Vec::new();
-    }
-    let mut masked = doc.masked.clone();
-    // multiline openers can claim already-paired delimiters
-    for span in &doc.code_spans {
-        masked.replace_range(span.start..span.end, &source[span.start..span.end]);
-    }
-    let runs: Vec<_> = CODE_DELIMITER.find_iter(&masked).collect();
-    let mut spans = Vec::new();
-    for paragraph in runs.split(|m| m.as_str().starts_with('\n')) {
-        let mut next = std::collections::HashMap::new();
-        let mut closes = vec![None; paragraph.len()];
-        for (i, run) in paragraph.iter().enumerate().rev() {
-            closes[i] = next.insert(run.len(), i);
-        }
-        let mut i = 0;
-        while i < paragraph.len() {
-            let start = paragraph[i].start();
-            let escapes = masked[..start]
-                .bytes()
-                .rev()
-                .take_while(|&b| b == b'\\')
-                .count();
-            if escapes % 2 == 0 {
-                if let Some(end) = closes[i] {
-                    spans.push((start, paragraph[end].end()));
-                    i = end;
-                }
-            }
-            i += 1;
-        }
-    }
-    spans
-}
-
-fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
-    let Some(doc) = ctx.prose else {
-        return Vec::new();
-    };
-    let mut hidden = Vec::new();
-    if ctx.lang != Lang::Html {
-        hidden.extend(multiline_code_spans(ctx.source, doc));
-        hidden.extend_from_slice(&doc.url_spans);
-        for re in [&*IMAGE_ALT, &*LINK_METADATA, &*HTML_TAG] {
-            hidden.extend(
-                re.find_iter(&doc.masked)
-                    .filter(|m| !m.as_str().contains("\n\n"))
-                    .map(|m| (m.start(), m.end())),
-            );
-        }
-        for (open, close) in [("<pre", "</pre>"), ("<code", "</code>")] {
-            hidden.extend(delimited(&doc.masked, open, close));
-        }
-    }
-    if ctx.lang == Lang::Mdx {
-        hidden.extend(delimited(&doc.masked, "{/*", "*/}"));
-        let lines = MDX_MODULE_LINE.find_iter(&doc.masked);
-        hidden.extend(lines.map(|m| (m.start(), m.end())));
-    }
-    if ctx.lang == Lang::Rst {
-        hidden.extend(rst_literal_lines(doc));
-    }
-    hidden.extend(doc.frontmatter);
-    hidden.extend(doc.comments.iter().map(|c| (c.start_byte, c.end_byte)));
-    hidden.sort_unstable();
-    let hidden = merge_overlapping(hidden);
-    // masked keeps comment text, so filter it
-    let mut candidates: Vec<Candidate> = literals(&doc.masked, 0)
-        .filter(|&(from, ..)| {
-            !span_contains(&hidden, from)
-                && (ctx.lang == Lang::Html || !opens_block(ctx.source, from))
-        })
-        .collect();
-    for attr in &doc.attr_values {
-        candidates.extend(literals(attr.text, attr.start_byte));
-        candidates.extend(decoded(&ENTITY, attr.text, attr.start_byte, decode_entity));
-    }
-    for &(byte, glyph) in &doc.entities {
-        let len = ctx.source.as_bytes()[byte..]
-            .iter()
-            .take(MAX_ENTITY_BYTES)
-            .position(|&b| b == b';')
-            .map_or(1, |i| i + 1);
-        candidates.push((byte, byte + len, Some(glyph)));
-    }
-    accepted(ctx.source, candidates)
-}
-
-static BLOCK_MARKERS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:^|\|)[ \t\x{A0}]*(?:(?:>|[-*+]|#{1,6}|\d{1,9}[.)])[ \t\x{A0}]*)*$").unwrap()
-});
-
-fn opens_block(source: &str, byte: usize) -> bool {
-    let line = source[..byte].rfind('\n').map_or(0, |i| i + 1);
-    BLOCK_MARKERS.is_match(&source[line..byte])
-}
-
 fn accepted(source: &str, candidates: Vec<Candidate>) -> Vec<(usize, char)> {
     let found: BTreeSet<(usize, char)> = candidates
         .into_iter()
@@ -291,33 +78,6 @@ fn accepted(source: &str, candidates: Vec<Candidate>) -> Vec<(usize, char)> {
         })
         .collect();
     found.into_iter().collect()
-}
-
-fn literals(text: &str, offset: usize) -> impl Iterator<Item = Candidate> + '_ {
-    LITERAL.find_iter(text).map(move |m| {
-        (
-            offset + m.start(),
-            offset + m.end(),
-            m.as_str().chars().next(),
-        )
-    })
-}
-
-fn decoded<'a>(
-    re: &'a Regex,
-    text: &'a str,
-    offset: usize,
-    decode: fn(&str) -> Option<char>,
-) -> impl Iterator<Item = Candidate> + 'a {
-    re.find_iter(text)
-        .map(move |m| (offset + m.start(), offset + m.end(), decode(m.as_str())))
-}
-
-fn decode_escape(escape: &str) -> Option<char> {
-    let hex = escape
-        .trim_start_matches(['\\', 'u', 'x'])
-        .trim_matches(['{', '}']);
-    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
 }
 
 fn flanked(source: &str, start: usize, end: usize) -> bool {
@@ -334,6 +94,7 @@ mod tests {
     use super::*;
     use crate::context::extract;
     use crate::lang::ts_language;
+    use crate::prose::ProseDoc;
 
     fn diagnostics_for(lang: Lang, src: &str) -> Vec<Diagnostic> {
         let mut out = Vec::new();

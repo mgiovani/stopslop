@@ -1,123 +1,17 @@
-use crate::{
-    baseline::{self, Baseline},
-    config::Config,
-    custom,
-    diagnostic::{Diagnostic, Tier},
-    engine, git, groups,
-    imports_data::DepIndex,
-    output,
-    registry::RULES,
-    walk,
-};
-use clap::{Parser, ValueEnum};
-use std::io::IsTerminal;
+mod args;
+mod rules_table;
+mod update_notice;
+
+pub use args::{Cli, Format};
+
+use crate::baseline::Baseline;
+use crate::config::Config;
+use crate::diagnostic::{Diagnostic, Tier};
+use crate::imports_data::DepIndex;
+use crate::{custom, engine, git, groups, output, walk};
+use rules_table::render_rules;
 use std::path::{Path, PathBuf};
-use update_informer::Check;
-
-#[derive(Parser)]
-#[command(
-    name = "stopslop",
-    version,
-    about = "Like Ruff, but for AI slop.",
-    after_help = "Config: stopslop.toml (nearest ancestor, else ~/.config/stopslop/); --help-config prints every key.\n\
-Custom rules: [[custom-rule]] phrase or file rules; no AST checks.\n\
-Suppress: `ai-slop-ignore[-file][: CODES|group]` in a comment.\n\
-Exit codes: 0 clean, 1 findings at or above fail-on-tier (Tier A default), 2 error.\n\
-Docs: https://github.com/mgiovani/stopslop/blob/main/docs/README.md"
-)]
-pub struct Cli {
-    #[arg(help = "Paths to scan (default: current directory)")]
-    pub paths: Vec<PathBuf>,
-    #[arg(
-        help = "Lint only files staged in the git index, reading their staged content rather than the working tree, so a partially staged file is checked as it will be committed"
-    )]
-    #[arg(long, group = "git_scope")]
-    pub staged: bool,
-    #[arg(
-        help = "Lint only tracked files with staged or unstaged changes against HEAD. Untracked files are not included"
-    )]
-    #[arg(long, group = "git_scope")]
-    pub changed: bool,
-    #[arg(
-        help = "Lint only files changed since the merge base with REF, e.g. `--since origin/main` on a PR"
-    )]
-    #[arg(long, value_name = "REF", group = "git_scope")]
-    pub since: Option<String>,
-    #[arg(help = "Output format: text, json, sarif or markdown")]
-    #[arg(long, value_enum, default_value_t = Format::Text)]
-    pub format: Format,
-    #[arg(
-        help = "Only run these rule codes/prefixes/groups (resets defaults). Comma-separated or repeated"
-    )]
-    #[arg(long, value_delimiter = ',')]
-    pub select: Vec<String>,
-    #[arg(
-        help = "Adds these rule codes/prefixes/groups on top of the resolved select set (unioned with the config's `extend-select`, never replaces it)"
-    )]
-    #[arg(long, value_delimiter = ',')]
-    pub extend_select: Vec<String>,
-    #[arg(
-        help = "Subtract these rule codes/prefixes/groups (replaces the config's `ignore`; use --extend-ignore to add to it instead). Comma-separated or repeated"
-    )]
-    #[arg(long, value_delimiter = ',')]
-    pub ignore: Vec<String>,
-    #[arg(
-        help = "Subtracts these rule codes/prefixes/groups last, after select/extend-select (unioned with the config's `extend-ignore`)"
-    )]
-    #[arg(long, value_delimiter = ',')]
-    pub extend_ignore: Vec<String>,
-    #[arg(help = "Print every rule with its group and tier, then exit")]
-    #[arg(long)]
-    pub list_rules: bool,
-    #[arg(help = "Print an annotated stopslop.toml covering every key, then exit")]
-    #[arg(long)]
-    pub help_config: bool,
-    #[arg(
-        help = "Subtract findings recorded in a baseline file, so only new findings are reported. Bare `--baseline` uses `.stopslop-baseline.json`; `--baseline=PATH` picks another file"
-    )]
-    // without require_equals, --baseline eats the scan path
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = baseline::DEFAULT_PATH)]
-    pub baseline: Option<PathBuf>,
-    #[arg(
-        help = "Record the current findings as the baseline and exit 0. Same `=PATH` form as --baseline"
-    )]
-    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = baseline::DEFAULT_PATH)]
-    pub write_baseline: Option<PathBuf>,
-    #[arg(
-        help = "Enable SLOP010: read dependency manifests (pyproject.toml, requirements.txt, package.json, go.mod, Cargo.toml) and flag imports of packages they do not declare"
-    )]
-    #[arg(long)]
-    pub check_imports: bool,
-    #[arg(
-        help = "Path to a config file (default: the nearest stopslop.toml walking up from the current directory, else $XDG_CONFIG_HOME/stopslop/stopslop.toml, ~/.config when unset)"
-    )]
-    #[arg(long)]
-    pub config: Option<PathBuf>,
-    #[arg(help = "Ignore any project or user-level stopslop.toml (CLI flags only)")]
-    #[arg(long)]
-    pub no_config: bool,
-    #[arg(
-        help = "Lowest tier that exits 1: \"A\" (default) fails only on Tier A findings, \"B\" adds Tier B, \"C\" fails on any finding. Overrides the config's `fail-on-tier`"
-    )]
-    #[arg(long)]
-    pub fail_on_tier: Option<String>,
-    #[arg(
-        help = "Report files/lines scanned, wall time, throughput and per-rule finding counts. Text and markdown modes print the summary to stderr (stdout is unchanged); json and sarif carry it inside the payload as a `stats` object. \"skipped\" counts files the walk reached but could not lint (unsupported extension or unreadable); paths dropped by .gitignore or `exclude` are never walked"
-    )]
-    #[arg(long)]
-    pub stats: bool,
-    #[arg(help = "Worker threads for the walk; 0 picks automatically")]
-    #[arg(short = 'j', long = "threads", default_value_t = 0)]
-    pub threads: usize,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-pub enum Format {
-    Text,
-    Json,
-    Sarif,
-    Markdown,
-}
+use update_notice::update_notice;
 
 // uncapped -j can spawn enough threads to freeze
 const MAX_THREADS_PER_CORE: usize = 4;
@@ -290,28 +184,6 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
     Ok(exit_code(&diags, fail_on, panicked))
 }
 
-// update check must never change the exit code
-fn update_notice() {
-    let opted_out = ["CI", "STOPSLOP_NO_UPDATE_CHECK", "NO_UPDATE_NOTIFIER"]
-        .iter()
-        .any(|k| std::env::var_os(k).is_some());
-    if opted_out || !std::io::stderr().is_terminal() {
-        return;
-    }
-    let current = env!("CARGO_PKG_VERSION");
-    let informer = update_informer::new(update_informer::registry::Crates, "stopslop", current)
-        .timeout(std::time::Duration::from_secs(2));
-    if let Ok(Some(latest)) = informer.check_version() {
-        let latest = latest.semver();
-        if latest.pre.is_empty() {
-            eprintln!(
-                "stopslop: {current} is installed, {latest} is available. \
-                 Run `cargo install stopslop` to update."
-            );
-        }
-    }
-}
-
 fn exit_code(diags: &[Diagnostic], fail_on: Tier, panicked: u64) -> i32 {
     if panicked > 0 {
         2
@@ -348,56 +220,10 @@ fn apply_per_file_ignores(
         .collect())
 }
 
-fn render_rules(
-    custom_rules: &[custom::CustomRule],
-    enabled: &std::collections::HashSet<&'static str>,
-) -> String {
-    use std::fmt::Write;
-    let mut out = String::new();
-    let active = |code: &str| if enabled.contains(code) { "on" } else { "off" };
-    writeln!(
-        out,
-        "{:<8} {:<10} {:<5} {:<8} {:<7} {:<10} NAME",
-        "CODE", "GROUP", "TIER", "DEFAULT", "ACTIVE", "NATLANG"
-    )
-    .unwrap();
-    for r in RULES {
-        writeln!(
-            out,
-            "{:<8} {:<10} {:<5} {:<8} {:<7} {:<10} {}",
-            r.code,
-            groups::group_of(r.code),
-            r.tier.label(),
-            if r.default_on { "on" } else { "off" },
-            active(r.code),
-            r.natlangs
-                .iter()
-                .map(|n| n.label())
-                .collect::<Vec<_>>()
-                .join(", "),
-            r.name,
-        )
-        .unwrap();
-    }
-    for cr in custom_rules {
-        writeln!(
-            out,
-            "{:<8} {:<10} {:<5} {:<8} {:<7} {:<10} {}",
-            cr.code(),
-            "custom",
-            cr.tier().label(),
-            "on",
-            active(cr.code()),
-            "en",
-            cr.name(),
-        )
-        .unwrap();
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
+    use super::args::{Cli, Format};
+    use super::rules_table::render_rules;
     use super::*;
     use crate::diagnostic::Tier;
     use std::collections::BTreeMap;

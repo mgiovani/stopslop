@@ -1,8 +1,15 @@
+mod classes;
+mod css;
+mod jsx;
+
 use crate::context::{walk_tree, NodeIndex, TextNode};
-use crate::lang::{ts_language, Lang};
+use crate::lang::Lang;
 use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
+use classes::{class_tokens, has_template_syntax, strings_within, unquote};
+use css::{css_trees, html_attribute, push_css_decl};
+use jsx::jsx_style_object;
 use std::borrow::Cow;
-use tree_sitter::{Node, Parser, Point, Range};
+use tree_sitter::{Point, Range};
 
 #[derive(Debug, Clone)]
 pub struct Decl<'a> {
@@ -154,230 +161,6 @@ fn split_variant(token: &str) -> (&str, &str) {
     (variant, rest.trim_start_matches('!').trim_end_matches('!'))
 }
 
-// a stray quote would swallow later stylesheets
-fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
-    let mut parser = Parser::new();
-    parser
-        .set_language(&ts_language(Lang::Css))
-        .expect("bundled css grammar");
-    ranges
-        .iter()
-        .filter_map(|range| {
-            parser
-                .set_included_ranges(std::slice::from_ref(range))
-                .ok()?;
-            parser.parse(source, None)
-        })
-        .collect()
-}
-
-// semicolons inside url() or quotes never split
-fn split_declarations(text: &str, base: usize) -> Vec<(&str, &str, usize, usize)> {
-    let mut out = Vec::new();
-    let mut depth = 0usize;
-    let mut quote = None;
-    let mut seg_start = 0;
-    for (i, c) in text.char_indices() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '(') => depth += 1,
-            (None, ')') => depth = depth.saturating_sub(1),
-            (None, ';') if depth == 0 => {
-                out.extend(declaration(&text[seg_start..i], seg_start, base));
-                seg_start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    out.extend(declaration(&text[seg_start..], seg_start, base));
-    out
-}
-
-fn declaration(seg: &str, seg_start: usize, base: usize) -> Option<(&str, &str, usize, usize)> {
-    let colon = seg.find(':')?;
-    let property = seg[..colon].trim();
-    let raw = &seg[colon + 1..];
-    let value = raw.trim();
-    if property.is_empty() || value.is_empty() {
-        return None;
-    }
-    let lead = seg[..colon].len() - seg[..colon].trim_start().len();
-    let value_start = seg_start + colon + 1 + (raw.len() - raw.trim_start().len());
-    Some((property, value, base + value_start, base + seg_start + lead))
-}
-
-fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
-    let Some(name) = node.named_child(0).filter(|n| n.kind() == "property_name") else {
-        return;
-    };
-    let text = &source[node.byte_range()];
-    let after_name = name.end_byte() - node.start_byte();
-    let Some(colon) = text[after_name..].find(':') else {
-        return;
-    };
-    let raw = &text[after_name + colon + 1..];
-    let value = raw.trim().trim_end_matches(';').trim_end();
-    if value.is_empty() {
-        return;
-    }
-    let value_start =
-        node.start_byte() + after_name + colon + 1 + (raw.len() - raw.trim_start().len());
-    out.push(Decl {
-        property: lowercase(&source[name.byte_range()]),
-        value,
-        value_start,
-        start: node.start_byte(),
-        block: node.parent().map_or(0, |p| p.start_byte()),
-    });
-}
-
-fn html_attribute<'a>(
-    attr: &'a str,
-    attr_start: usize,
-    decls: &mut Vec<Decl<'a>>,
-    class_lists: &mut Vec<Vec<ClassToken<'a>>>,
-) {
-    let Some((name, raw)) = attr.split_once('=') else {
-        return;
-    };
-    let name = name.trim();
-    let is_class = name.eq_ignore_ascii_case("class");
-    if !is_class && !name.eq_ignore_ascii_case("style") {
-        return;
-    }
-    let raw = raw.trim_start();
-    let quoted = raw.starts_with(['"', '\'']);
-    let value = if quoted { unquote(raw) } else { raw };
-    let value_start = attr_start + (attr.len() - raw.len()) + usize::from(quoted);
-    if is_class {
-        class_lists.push(class_tokens(value, value_start).collect());
-    } else if !has_template_syntax(value) {
-        for (property, value, value_start, start) in split_declarations(value, value_start) {
-            decls.push(Decl {
-                property: lowercase(property),
-                value,
-                value_start,
-                start,
-                block: attr_start,
-            });
-        }
-    }
-}
-
-fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
-    let mut cursor = attr.walk();
-    let Some(object) = attr
-        .named_children(&mut cursor)
-        .find(|n| n.kind() == "jsx_expression")
-        .and_then(|e| e.named_child(0))
-        .filter(|n| n.kind() == "object")
-    else {
-        return;
-    };
-    let mut pairs = object.walk();
-    for pair in object
-        .named_children(&mut pairs)
-        .filter(|n| n.kind() == "pair")
-    {
-        let (Some(key), Some(value)) = (
-            pair.child_by_field_name("key"),
-            pair.child_by_field_name("value"),
-        ) else {
-            continue;
-        };
-        let key_text = source[key.byte_range()].trim_matches(['"', '\'']);
-        let start = match value.kind() {
-            "string" | "template_string" => value.start_byte() + 1,
-            "number" => value.start_byte(),
-            _ => continue,
-        };
-        let end = match value.kind() {
-            "number" => value.end_byte(),
-            _ => value.end_byte().saturating_sub(1),
-        };
-        let Some(text) = source.get(start..end) else {
-            continue;
-        };
-        if has_template_syntax(text) {
-            continue;
-        }
-        out.push(Decl {
-            property: Cow::Owned(kebab_case(key_text)),
-            value: text,
-            value_start: start,
-            start: pair.start_byte(),
-            block: object.start_byte(),
-        });
-    }
-}
-
-fn kebab_case(camel: &str) -> String {
-    let mut out = String::with_capacity(camel.len() + 4);
-    // msTransform: React's only lowercase vendor prefix
-    if camel.starts_with("ms") && camel[2..].starts_with(|c: char| c.is_ascii_uppercase()) {
-        out.push('-');
-    }
-    for c in camel.chars() {
-        if c.is_ascii_uppercase() {
-            out.push('-');
-        }
-        out.push(c.to_ascii_lowercase());
-    }
-    out
-}
-
-fn lowercase(s: &str) -> Cow<'_, str> {
-    if s.bytes().any(|b| b.is_ascii_uppercase()) {
-        Cow::Owned(s.to_ascii_lowercase())
-    } else {
-        Cow::Borrowed(s)
-    }
-}
-
-fn has_template_syntax(s: &str) -> bool {
-    s.contains("${") || s.contains("{{")
-}
-
-fn class_tokens(text: &str, base: usize) -> impl Iterator<Item = ClassToken<'_>> {
-    let mut offset = 0;
-    text.split_inclusive(char::is_whitespace)
-        .filter_map(move |piece| {
-            let start = offset;
-            offset += piece.len();
-            let token = piece.trim_end();
-            (!token.is_empty() && !token.contains(['{', '}', '$'])).then(|| {
-                let (variant, utility) = split_variant(token);
-                ClassToken {
-                    text: token,
-                    start: base + start,
-                    variant,
-                    utility,
-                }
-            })
-        })
-}
-
-fn strings_within<'s, 'a>(
-    strings: &'s [TextNode<'a>],
-    attr: &Node,
-) -> impl Iterator<Item = &'s TextNode<'a>> {
-    let from = strings.partition_point(|s| s.start_byte < attr.start_byte());
-    let end = attr.end_byte();
-    strings[from..]
-        .iter()
-        .take_while(move |s| s.end_byte <= end)
-}
-
-fn unquote(raw: &str) -> &str {
-    let Some(quote) = raw.chars().next() else {
-        return raw;
-    };
-    let body = &raw[quote.len_utf8()..];
-    body.strip_suffix(quote).unwrap_or(body)
-}
-
 fn point(line_starts: &[usize], byte: usize) -> Point {
     let row = line_starts
         .partition_point(|&s| s <= byte)
@@ -390,8 +173,13 @@ fn point(line_starts: &[usize], byte: usize) -> Point {
 
 #[cfg(test)]
 mod tests {
+    use super::classes::unquote;
+    use super::css::split_declarations;
+    use super::jsx::kebab_case;
     use super::*;
     use crate::context::extract;
+    use crate::lang::ts_language;
+    use tree_sitter::Parser;
 
     fn css(src: &str) -> StyleDoc<'_> {
         let mut p = Parser::new();
