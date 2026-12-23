@@ -1,9 +1,11 @@
 pub mod comment_length;
+pub mod connective_density;
 pub mod filler;
 pub mod hedging;
 pub mod hyphen;
 pub mod restate;
 pub mod sentence_length;
+pub mod sentence_simplicity;
 pub mod synonym_rotation;
 pub mod uniformity;
 pub mod vocabulary;

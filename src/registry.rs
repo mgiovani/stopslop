@@ -79,6 +79,8 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::design::violet_accent::RULE,      // SLOP055
     &crate::rules::design::violet_theme::RULE,       // SLOP056
     &crate::rules::format::separator::RULE,          // SLOP057
+    &crate::rules::verbosity::connective_density::RULE, // SLOP058
+    &crate::rules::verbosity::sentence_simplicity::RULE, // SLOP059
 ];
 
 #[cfg(test)]

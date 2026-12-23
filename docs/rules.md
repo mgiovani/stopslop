@@ -79,7 +79,7 @@ entries from your config. SLOP010 is the one exception: it stays off until
 | SLOP038 | stdlib | Dependency with a stdlib equivalent | B, on  | JS, TS, JSX, TSX | en, pt-BR | An import of a package the platform already covers (`moment`, `uuid`, `node-fetch`, `left-pad`) |
 | SLOP039 | structure | Pass-through wrapper function | B, on  | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A function whose whole body forwards its own parameters, unchanged, to another function. A Python method forwarding `self`/`cls` is a call-site adapter and stays clean |
 | SLOP040 | structure | Single-implementation interface / abstract | B, on  | JS, TS, JSX, TSX, Python | en, pt-BR | An interface or abstract class with exactly one implementor in the same file: abstraction with no second user |
-| SLOP041 | verbosity | Mechanical uniformity (templated prose) | B, on  | Markdown, MDX, Text, reST, HTML | en, pt-BR | A document of 200+ words where flat sentence-length burstiness trips together with at least one of low type-token vocabulary ratio or repeated word-trigrams |
+| SLOP041 | verbosity | Mechanical uniformity (templated prose) | B, on  | Markdown, MDX, Text, reST, HTML | en, pt-BR | A document of 200+ words where sentence lengths vary little and word trigrams repeat frequently |
 | SLOP042 | verbosity | Comment that restates the code | B, on  | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of 2 to 12 words whose content words all already appear in the one statement it sits on, or only name the construct that statement is (`// increment the counter` above `counter += 1`), so it adds nothing the code doesn't say. Doc comments (and the plain comments that serve as docs where a language has no doc syntax: Go file scope and struct fields, Python module and class attributes), pragmas, banners, questions, comments with code symbols or quotes in them, comments naming an identifier the statement lacks, and any comment carrying a *why* (`because`, `otherwise`, `workaround`, a URL, an issue number), a constraint (`not`, `only`, `unless`, `before`) or a warning (`careful`, `subtle`) are exempt. Inflection is ignored (`parsed` matches `parse_header`) but abbreviations are not (`max` is not `maximum`) |
 | SLOP043 | verbosity | Comment that runs long | B, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment block (consecutive comment lines count as one) of more than 40 words. A reason fits in a sentence or two; a comment that needs three full lines is narrating the code or carrying a design note that belongs in a doc comment, the README or the commit message. Doc comments, godoc (any Go comment outside a function body), license headers, generated files and commented-out code are exempt |
 | SLOP044 | artifact | Boilerplate or empty page title | B, on  | HTML | en, pt-BR | A `<title>Document</title>` (the editor's `!` expansion left in place) or an empty `<title>` |
@@ -96,6 +96,8 @@ entries from your config. SLOP010 is the one exception: it stays off until
 | SLOP055 | design | Violet Tailwind accent | B, on | JSX, TSX, HTML | en, pt-BR | A class list holding a `text`, `bg`, `border` (and side forms such as `border-t`), `ring`, `ring-offset`, `inset-ring`, `inset-shadow`, `fill`, `stroke`, `outline`, `decoration`, `accent`, `caret`, `divide`, `shadow` or `placeholder` utility in purple, violet or indigo 400-700, with variants, the `!` marker and `/NN`, `/[..]` or `/(--var)` opacity allowed. One finding per class list, at its first match. Gradient stops (`from-`, `via-`, `to-`) belong to SLOP053 and lists that clip a gradient to text (`bg-clip-text` plus a gradient utility) to SLOP052; raw CSS is never read, because syntax-highlighting themes are legitimately blue-violet. A v3 `tw-` config prefix is not read. Flags the look, not the author |
 | SLOP056 | design | Violet shadcn theme preset | B, on | CSS, HTML | en, pt-BR | A theme block that defines a shadcn token (`--primary`, `--ring`, `--accent`, `--sidebar-primary`, `--chart-1`, or the `--color-` form in `@theme`) with a violet value (HSL hue 248-285, saturation of at least 0.35; bare HSL triplet, `oklch()`, `oklab()`, hex, `rgb()` or `hsl()`). The block must also define at least two shadcn-specific tokens (`--popover`, `--card-foreground`, `--primary-foreground`, `--muted-foreground`, `--destructive`, `--sidebar` and a few more; `--card` and `--radius` do not count, plenty of design systems define them), so a lone `--primary: #9146ff` stays quiet. One finding per block, at its first violet token. Indigo, blue, fuchsia and the zinc, slate and blue presets stay quiet. SCSS files are read with the CSS grammar |
 | SLOP057 | format | Decorative separator glyph | B, on | JS, TS, JSX, TSX, Python, Go, Rust, Markdown, MDX, Text, reST, HTML | en, pt-BR | A `·`, `•` or `→` between two tokens, with a space or no-break space on each side (`Home · Docs`). Checks prose, code string literals, JSX text, and HTML text and attributes. JSX and HTML entities count, and so do `\u` escapes in JavaScript and TypeScript strings. The file must contain at least two matches, with one finding per glyph. A tight `DALL·E` stays quiet, and so does a glyph that opens a line, list item, heading, quote or table cell. Prose skips code spans and blocks, front matter, HTML tags, `<pre>` and `<code>`, link destinations, image alt text, reST directives and doctests, and MDX comments, imports and exports. Code comments, Python docstrings and HTML script and style bodies are skipped |
+| SLOP058 | verbosity | High connective density | B, off | Markdown, MDX, Text, reST, HTML | en | At least two paragraphs of 50+ words and three or more sentences each use basic connectives for at least 10% of their words |
+| SLOP059 | verbosity | Sentence simplicity | B, off | Markdown, MDX, Text, reST, HTML | en | Across 15+ statements of six or more words, at most 10% contain an explicit subordination marker |
 
 Every rule is exactly one of four states, `--list-rules` prints the TIER,
 DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any given rule at a glance:
@@ -104,15 +106,16 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   SLOP011–013, SLOP046–047) with no legitimate reading. A finding here fails
   the run (exit 1) and blocks CI.
 - **Tier B, on by default (37 rules)**: everything else except SLOP010,
-  SLOP020, SLOP043, SLOP045 and the other Tier C rules.
+  SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
   heuristics) that warn without ever exiting 1. Expect some noise; silence
   what you don't want with `ignore`/`--ignore` by code or group.
-- **Tier B, off by default (3 rules)**: SLOP010, gated behind
+- **Tier B, off by default (5 rules)**: SLOP010, gated behind
   `--check-imports` because of its false-positive risk with private
   registries and dynamic imports; SLOP020 (smart quotes) and SLOP043 (long
   comments), which the labelled corpus showed firing on human text as often
-  as on AI text. Enable either with `--extend-select`.
+  as on AI text. SLOP058 and SLOP059 have limited evidence across
+  genres. Enable these prose checks with `--extend-select`.
 - **Tier C, always off by default (3 rules)**: SLOP045, SLOP049 and SLOP054. Tier C means the
   rule's threshold has not been scored against a labelled corpus yet, so it
   stays opt-in until it has been: enable it with

@@ -5,6 +5,12 @@ migration notes live here.
 
 ## Unreleased
 
+- English prose checks for high connective density (SLOP058) and few
+  explicit subordinate clause markers (SLOP059). Both are opt-in Tier B rules.
+- SLOP041 now requires both uniform sentence lengths and repeated word
+  trigrams. Low vocabulary diversity no longer contributes to a warning.
+  Baselined SLOP041 findings whose message named the type-token ratio come
+  back; rerun `--write-baseline`.
 - SLOP016 has a Brazilian Portuguese vocabulary panel, scored separately from
   the English one. It is on by default; `language = "en"` turns it off.
 - SLOP016's English panel adds `comprehending`, `endeavors`, `expediting`,
