@@ -4,86 +4,11 @@ import json
 import math
 import os
 import re
-import sys
-import urllib.error
-import urllib.request
 import zipfile
 
-from .common import fetch, sample_indices, spread_labeled, spread_pair
-from .git import clone_dir_for, git_clone_ref, git_files
-from .hf import hf_filter_sample, hf_headers, hf_rows_sample
-
-
-def fetch_hf_filter_cell(ds, cell, limit, cache_dir, skip_failures):
-    what = f"{ds['name']}/{cell['label']}/{cell['lang']}"
-    rows = hf_filter_sample(
-        ds["dataset"], ds.get("config", "default"), ds.get("split", "train"),
-        cell["where"], limit, cache_dir, what, skip_failures,
-    )
-    if rows is None:
-        return None
-    text_col, gen_col = ds["text_col"], ds.get("generator_col")
-    gen_literal = cell.get("generator")
-    items = []
-    for row in rows:
-        gen = gen_literal if gen_literal is not None else (row.get(gen_col) or "unknown")
-        items.append((row.get(text_col) or "", {"generator": gen}))
-    return items
-
-
-def fetch_hf_text_rows(ds, cell, limit, cache_dir, skip_failures):
-    what = f"{ds['name']}/{cell['label']}/{cell['lang']}"
-    rows = hf_rows_sample(ds["dataset"], cell.get("config", "default"), ds.get("split", "train"),
-                          limit, cache_dir, what, skip_failures)
-    if rows is None:
-        return None
-    col = ds["text_col"]
-    missing = [row for row in rows if not row.get(col)]
-    if missing:
-        raise SystemExit(f"{what}: {len(missing)} of {len(rows)} rows have no {col!r} text")
-    return [(row[col], {"generator": cell["generator"]}) for row in rows]
-
-
-def fetch_aigcodeset(ds, cell, limit, cache_dir, skip_failures):
-    what = f"{ds['name']}/{cell['label']}/{cell['lang']}"
-    path = fetch(cell["url"], os.path.join(cache_dir, os.path.basename(cell["url"])),
-                  what, skip_failures, hf_headers())
-    if path is None:
-        return None
-    rows = []
-    with open(path, encoding="utf-8", newline="") as fh:
-        for row in csv.DictReader(fh):
-            if row["label"] != cell["csv_label"]:
-                raise SystemExit(f"{path}: expected label {cell['csv_label']}, saw {row['label']!r}")
-            rows.append(row)
-    items = []
-    for i in sample_indices(len(rows), limit):
-        row = rows[i]
-        gen = cell.get("generator") or row.get("LLM") or "unknown"
-        items.append((row["code"], {"generator": gen, "outcome": row.get("status_in_folder")}))
-    return items
-
-
-def fetch_essay_br(ds, cell, limit, cache_dir, skip_failures):
-    what = f"{ds['name']}/{cell['label']}/{cell['lang']}"
-    path = fetch(cell["url"], os.path.join(cache_dir, "essay-br.csv"), what, skip_failures)
-    if path is None:
-        return None
-    with open(path, encoding="utf-8", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    items, malformed = [], 0
-    for i in sample_indices(len(rows), limit):
-        row = rows[i]
-        try:
-            paragraphs = ast.literal_eval(row["essay"])
-            text = "\n\n".join(paragraphs)
-        except (KeyError, SyntaxError, ValueError, TypeError):
-            malformed += 1
-            continue
-        items.append((text, {"generator": "human", "domain": row.get("score")}))
-    if malformed:
-        sys.stderr.write(f"{what}: skipped {malformed} malformed row(s)\n")
-    return items
+from ..common import fetch, sample_indices, spread_labeled, spread_pair
+from ..git import clone_dir_for, git_clone_ref, git_files
+from ..hf import hf_filter_sample, hf_headers, hf_rows_sample
 
 
 def fetch_ghostbuster(ds, limit, cache_dir, skip_failures):
@@ -159,7 +84,6 @@ def fetch_mage(ds, limit, cache_dir, skip_failures):
 
 
 VIETNAMESE = re.compile(r"[đĐăĂơƠưƯẠ-ỹ]")
-
 FAIDSET_LABELS = {"human": "human-written", "ai": "LLM-generated", "ai-collab": "human–LLM collaborative"}
 
 
@@ -240,91 +164,6 @@ def fetch_apt_eval(ds, limit, cache_dir, skip_failures):
             "ai-polished": [polished[i] for i in sample_indices(len(polished), limit)]}
 
 
-def fetch_wetbench_pt(ds, limit, cache_dir, skip_failures):
-    models = ("gemini", "gpt", "mistral", "qwen")
-    human_by_revid, ai_items = {}, []
-    for model in models:
-        url = ds["url_tmpl"].format(model=model)
-        path = fetch(url, os.path.join(cache_dir, f"paragraphs_pt_{model}.jsonl"),
-                      f"{ds['name']}/{model}", skip_failures, hf_headers())
-        if path is None:
-            return None
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                human_by_revid.setdefault(row["revid"], row["trgt"])
-                ai_items.append((row["mgt"], {"generator": model, "domain": row.get("page_title")}))
-    human_items = [(text, {"generator": "human"}) for text in human_by_revid.values()]
-    return spread_pair(human_items, ai_items, limit)
-
-
-def fetch_diplomatrix(ds, limit, cache_dir, skip_failures):
-    path = fetch(ds["url"], os.path.join(cache_dir, "Diplomatrixbr.json"), ds["name"], skip_failures, hf_headers())
-    if path is None:
-        return None
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    human_items, ai_items = [], []
-    for year, entry in data.get("Candidates_Essays", {}).items():
-        for cand in entry.get("Candidates", []):
-            if cand.get("Essay"):
-                human_items.append((cand["Essay"], {"generator": "human", "domain": year}))
-    for year, entry in data.get("Models_Essays", {}).items():
-        for model_name, payload in entry.get("Models", {}).items():
-            if payload.get("Essay"):
-                ai_items.append((payload["Essay"], {"generator": model_name, "domain": year}))
-    return spread_pair(human_items, ai_items, limit)
-
-
-NAPLES_CODE_GENERATORS = ("chatgpt_code", "dsc_code", "qwen_code")
-
-
-def fetch_naples_code(ds, limit, cache_dir, skip_failures):
-    # shortcut: head sample; Zenodo has no query endpoint
-    cache_path = os.path.join(cache_dir, "sample.head.jsonl")
-    want = limit or None
-    if os.path.exists(cache_path):
-        with open(cache_path, encoding="utf-8") as fh:
-            raw_lines = fh.readlines()
-    else:
-        raw_lines = []
-        try:
-            req = urllib.request.Request(ds["url_file"])
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                human_n = ai_n = 0
-                for raw in resp:
-                    line = raw.decode("utf-8", errors="replace")
-                    if not line.strip():
-                        continue
-                    row = json.loads(line)
-                    raw_lines.append(line)
-                    human_n += bool(row.get("human_code"))
-                    ai_n += sum(bool(row.get(c)) for c in NAPLES_CODE_GENERATORS)
-                    if want and human_n >= want and ai_n >= want:
-                        break
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as e:
-            if skip_failures:
-                return None
-            raise SystemExit(f"{ds['name']}: giving up: {e}")
-        part = f"{cache_path}.part"
-        with open(part, "w", encoding="utf-8") as fh:
-            fh.writelines(raw_lines)
-        os.replace(part, cache_path)
-    human_items, ai_items = [], []
-    for line in raw_lines:
-        row = json.loads(line)
-        if row.get("human_code"):
-            human_items.append((row["human_code"], {"generator": "human"}))
-        for col in NAPLES_CODE_GENERATORS:
-            code = row.get(col)
-            if code:
-                ai_items.append((code, {"generator": col[: -len("_code")]}))
-    return {"human": [human_items[i] for i in sample_indices(len(human_items), limit)],
-            "ai": [ai_items[i] for i in sample_indices(len(ai_items), limit)]}
-
-
 def fetch_gpt2_output(ds, limit, cache_dir, skip_failures):
     out = {}
     for label, url, generator in (
@@ -369,28 +208,3 @@ def fetch_pan25(ds, limit, cache_dir, skip_failures):
             else:
                 out["ai"].append((text, {"generator": model, "domain": domain}))
     return spread_labeled(out, limit)
-
-
-def fetch_local_cell(directory, limit, label):
-    if not os.path.isdir(directory):
-        raise SystemExit(f"{directory}: no such directory")
-    cell_dir = os.path.dirname(os.path.dirname(directory))
-    index_path = os.path.join(cell_dir, "index.json")
-    synth_index = {}
-    if os.path.exists(index_path):
-        with open(index_path, encoding="utf-8") as fh:
-            synth_index = json.load(fh)
-    files = sorted(
-        os.path.join(dp, f) for dp, _dn, fs in os.walk(directory) for f in fs
-        if not f.startswith(".")
-    )
-    idx = sample_indices(len(files), limit)
-    items = []
-    for i in idx:
-        path = files[i]
-        rel_to_cell = os.path.relpath(path, cell_dir).replace(os.sep, "/")
-        generator = synth_index.get(rel_to_cell, {}).get("generator", label)
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-        items.append((text, {"generator": generator, "domain": os.path.relpath(path, directory)}))
-    return items
