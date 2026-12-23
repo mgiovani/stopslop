@@ -221,12 +221,13 @@ langs = "prose"
 natlangs = "en"
 scope = "line"
 ignorecase = true
-regex = '''^[ \t]*here(?: is|['\u2019]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component)\b'''
+regex = '''^[ \t]*here(?: is|['\u2019]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):'''
 relation = "extend SLOP011; SLOP002 owns the comment form"
 tier = "A"
 notes = """Measured 2026-12-23: no human file and no AI file. The AI prose cells hold essays and
 answers, not code replies, so the corpus shows the phrase is rare in human docs and cannot show
-that it separates. The adjectives full, complete and final are left out: the Rust book writes
+that it separates. The colon right after the noun is load-bearing: without it the pattern hits
+the updated code of conduct and an updated dress code. The adjectives full, complete and final are left out: the Rust book writes
 Here's the full code for reference."""
 
 [[candidate]]
