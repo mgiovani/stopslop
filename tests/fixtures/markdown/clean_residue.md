@@ -10,4 +10,4 @@ The onboarding guide covers the basics, and if you're asking about advanced setu
 
 Thinking about scaling this process further, we plan to add a second reviewer for large changes next quarter.
 
-Here is the full script for reference, and here is the updated code of conduct it links to.
+Here is the updated code of conduct, and here is the full script for reference.

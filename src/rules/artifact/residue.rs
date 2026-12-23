@@ -59,7 +59,7 @@ static RE_ACK_LOOP_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static RE_OPENER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*(certainly|sure|absolutely|of course|great question|excellent question)[!,.]|^[ \t]*(you'?re absolutely right|that'?s an excellent (?:point|question)|happy to help)(?-u:\b)|^[ \t]*here(?: is|['\u{2019}]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component)(?-u:\b)").unwrap()
+    Regex::new(r"(?im)^[ \t]*(certainly|sure|absolutely|of course|great question|excellent question)[!,.]|^[ \t]*(you'?re absolutely right|that'?s an excellent (?:point|question)|happy to help)(?-u:\b)|^[ \t]*here(?: is|['\u{2019}]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):").unwrap()
 });
 
 static RE_OPENER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
@@ -291,7 +291,7 @@ mod tests {
         for src in [
             "Here is the updated code:\n",
             "Here's the corrected Python script:\n",
-            "Here\u{2019}s the revised version of your function.\n",
+            "Here\u{2019}s the revised version of your function:\n",
         ] {
             assert_eq!(diagnostics_for(src).len(), 1, "{src}");
         }
@@ -303,6 +303,10 @@ mod tests {
             "Here's the full code for reference:\n",
             "Here is the configuration file for the Pod:\n",
             "Here is the updated schedule for next week.\n",
+            "Here is the updated code of conduct.\n",
+            "Here is your updated dress code.\n",
+            "Here is the improved component library we ship.\n",
+            "In the listing\nhere is the fixed function that shipped in v2.\n",
             "The diff is long, so here is the updated code.\n",
         ] {
             assert!(diagnostics_for(src).is_empty(), "{src}");

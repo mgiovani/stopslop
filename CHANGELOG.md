@@ -9,9 +9,9 @@ migration notes live here.
   such as `Here is the fixed code:` above a pasted function. Tier B, on by
   default. It reads only lines that fail to parse.
 - SLOP003 also flags a bare language tag (`python`, `typescript`, `go`) on the
-  first non-blank line, and SLOP011 a line that opens with `Here is the updated
-  code` or a close variant. Both are Tier A, so CI can fail on lines it passed
-  before.
+  first non-blank line, and SLOP011 a line that opens with `Here is the
+  updated code:` or a close variant. Both are Tier A, so CI can fail on lines
+  it passed before.
 - New `opinionated` group with its own `OPN` prefix: docstring or doc comment
   (OPN001), comment over 8 words (OPN002) and file over 300 lines (OPN003).
   These are house policy, not AI tells. All three are Tier A and off until you
