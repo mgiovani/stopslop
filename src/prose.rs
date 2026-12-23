@@ -8,7 +8,7 @@
 use crate::context::TextNode;
 use crate::lang::{Lang, NatLang};
 use regex::Regex;
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use tree_sitter::Node;
@@ -111,6 +111,7 @@ pub struct ProseDoc<'a> {
     /// Byte range of every `<style>` element's CSS body, for `StyleDoc::from_html` to re-parse
     /// with the CSS grammar. Empty for Markdown.
     pub style_ranges: Vec<(usize, usize)>,
+    pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
     /// Paragraph blocks, built on first use and shared by every rule that needs them. Five
     /// default-on rules ask for this same list on a Markdown file (SLOP011 twice, once per
     /// natlang panel, plus SLOP030/034/041), and each build is a full `line_spans` walk plus an
@@ -118,10 +119,7 @@ pub struct ProseDoc<'a> {
     /// the same reason `col_memo` is: the document owns the fact, not the rule that asks first.
     blocks: OnceCell<Vec<Block>>,
     line_starts: Vec<usize>, // byte offset of each line start; for line_col
-    /// (byte, col) of the last `line_col` answer. Rules ask in byte order, so the next answer on
-    /// the same line counts chars from here rather than from the line start -- a 1.8 MB
-    /// single-line file with 200k em dashes took 18s before this.
-    col_memo: Cell<(usize, usize)>,
+    col_memo: ColumnMemo,
     /// `line_col` counts columns here, not in `masked`: a blanked multibyte char is several
     /// spaces in `masked` but one column on the page.
     source: &'a str,
@@ -191,9 +189,10 @@ impl<'a> ProseDoc<'a> {
             footers: Vec::new(),
             html_lang: None,
             style_ranges: Vec::new(),
+            hidden_style_attrs: Vec::new(),
             line_starts,
             blocks: OnceCell::new(),
-            col_memo: Cell::new((0, 1)),
+            col_memo: ColumnMemo::default(),
             source,
         }
     }
@@ -233,22 +232,22 @@ impl<'a> ProseDoc<'a> {
         url_spans.sort_unstable_by_key(|&(s, _)| s);
         let url_spans = merge_overlapping(url_spans);
         let words = masked.split_whitespace().count();
-        let comments = scan_visible_comments(source, &masked, &line_starts);
-        let attr_values = scan
-            .attrs
-            .iter()
-            .map(|&(s, e)| {
-                let (line, col) = compute_line_col(&line_starts, source, s);
-                TextNode {
-                    text: &source[s..e],
-                    start_byte: s,
-                    end_byte: e,
-                    line,
-                    col,
-                    is_doc: false,
-                }
-            })
-            .collect();
+        let columns = ColumnMemo::default();
+        let text_node = |&(s, e): &(usize, usize)| {
+            let (line, col) = columns.line_col(&line_starts, source, s);
+            TextNode {
+                text: &source[s..e],
+                start_byte: s,
+                end_byte: e,
+                line,
+                col,
+                is_doc: false,
+            }
+        };
+        let mut comments = scan_visible_comments(source, &masked, &line_starts);
+        // Design rules report inside hidden subtrees, so a directive there has to reach them.
+        comments.extend(scan.hidden_directives.iter().map(text_node));
+        let attr_values = scan.attrs.iter().map(text_node).collect();
 
         // A leaf block is one paragraph. A block holding another block keeps the text before
         // that child, because tree-sitter-html leaves an unclosed `<p>` open across the list
@@ -286,9 +285,10 @@ impl<'a> ProseDoc<'a> {
                 .as_ref()
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
             style_ranges: scan.style_ranges,
+            hidden_style_attrs: scan.hidden_style_attrs,
             line_starts,
             blocks: OnceCell::new(),
-            col_memo: Cell::new((0, 1)),
+            col_memo: ColumnMemo::default(),
             source,
         }
     }
@@ -308,22 +308,7 @@ impl<'a> ProseDoc<'a> {
     /// 1-based (line, col) for a byte offset into source/masked. Binary-search `line_starts`;
     /// col = 1 + chars from line start to byte (count chars, not bytes).
     pub fn line_col(&self, byte: usize) -> (usize, usize) {
-        let idx = line_index(&self.line_starts, byte);
-        let line_start = self.line_starts[idx];
-        let byte = byte.min(self.masked.len());
-        let (from, base) = match self.col_memo.get() {
-            (b, c) if b >= line_start && b <= byte => (b, c),
-            _ => (line_start, 1),
-        };
-        // Rules hand over match starts, which sit on char boundaries; `get` keeps a stray
-        // mid-char byte from panicking the parallel walk and counts the masked spaces instead.
-        let col = base
-            + self.source[..byte.max(from)].get(from..byte).map_or_else(
-                || self.masked[from..byte].chars().count(),
-                |s| s.chars().count(),
-            );
-        self.col_memo.set((byte, col));
-        (idx + 1, col)
+        self.col_memo.line_col(&self.line_starts, self.source, byte)
     }
 
     /// Byte range of `byte`'s own line, end exclusive of the trailing '\n'. Binary search rather
@@ -396,6 +381,43 @@ pub fn first_byte_per_line(
         }
     }
     by_line
+}
+
+#[derive(Default)]
+pub(crate) struct ColumnMemo {
+    last: Cell<(usize, usize)>,
+    checkpoints: RefCell<BTreeMap<usize, Vec<usize>>>,
+}
+
+impl ColumnMemo {
+    pub(crate) fn line_col(&self, starts: &[usize], source: &str, byte: usize) -> (usize, usize) {
+        const STRIDE: usize = 1024;
+        let byte = source.floor_char_boundary(byte.min(source.len()));
+        let line = line_index(starts, byte);
+        let start = starts[line];
+        let (last, col) = self.last.get();
+        let (from, base) = if (start..=byte).contains(&last) {
+            (last, col)
+        } else {
+            (start, 0)
+        };
+        let column = if byte - from < STRIDE {
+            base + source[from..byte].chars().count()
+        } else {
+            // Save a character count only for byte blocks that a long-distance query reaches.
+            let mut lines = self.checkpoints.borrow_mut();
+            let counts = lines.entry(start).or_insert_with(|| vec![0]);
+            let block = (byte - start) / STRIDE;
+            let boundary = |n| source.floor_char_boundary(start + n * STRIDE);
+            while counts.len() <= block {
+                let n = counts.len();
+                counts.push(counts[n - 1] + source[boundary(n - 1)..boundary(n)].chars().count());
+            }
+            counts[block] + source[boundary(block)..byte].chars().count()
+        };
+        self.last.set((byte, column));
+        (line + 1, column + 1)
+    }
 }
 
 fn line_index(line_starts: &[usize], byte: usize) -> usize {
@@ -954,6 +976,8 @@ struct HtmlScan {
     bold_spans: Vec<usize>,
     footers: Vec<(usize, usize)>,
     style_ranges: Vec<(usize, usize)>,
+    hidden_style_attrs: Vec<(usize, usize)>,
+    hidden_directives: Vec<(usize, usize)>,
 }
 
 /// The document's declared language from its root `<html lang="...">` start tag, read off the
@@ -1038,15 +1062,32 @@ fn code_words(element: Node, src: &str) -> usize {
 fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlScan) {
     let src = prepared.as_bytes();
     let mut cursor = root.walk();
+    let mut hidden_until = 0;
     crate::context::walk_tree(&mut cursor, &mut |node| match node.kind() {
+        "raw_text" if node.parent().is_some_and(|p| p.kind() == "style_element") => {
+            scan.style_ranges.push((node.start_byte(), node.end_byte()));
+            false
+        }
+        "attribute" if node.start_byte() < hidden_until => {
+            if attribute_parts(node, prepared)
+                .is_some_and(|(name, _)| has_tag(&["class", "style"], name))
+            {
+                scan.hidden_style_attrs
+                    .push((node.start_byte(), node.end_byte()));
+            }
+            false
+        }
+        "comment" if node.start_byte() < hidden_until => {
+            let body = crate::suppress::comment_body(&prepared[node.byte_range()]);
+            if body.starts_with("ai-slop-ignore") {
+                scan.hidden_directives
+                    .push((node.start_byte(), node.end_byte()));
+            }
+            true
+        }
+        _ if node.start_byte() < hidden_until => true,
         "element" | "script_element" | "style_element" => {
             let tag = tag_name(node, prepared);
-            if node.kind() == "style_element" {
-                let mut kids = node.walk();
-                let body = node.children(&mut kids).find(|c| c.kind() == "raw_text");
-                scan.style_ranges
-                    .extend(body.map(|b| (b.start_byte(), b.end_byte())));
-            }
             if let Some(level) = heading_level(tag) {
                 scan.headings
                     .push((level, node.start_byte(), node.end_byte()));
@@ -1071,7 +1112,10 @@ fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlSc
                     words: code_words(node, prepared),
                 });
             }
-            !has_tag(SKIP_TAGS, tag)
+            if has_tag(SKIP_TAGS, tag) {
+                hidden_until = node.end_byte();
+            }
+            true
         }
         "entity" => {
             if let Some(ch) = decode_entity(&prepared[node.byte_range()]) {
@@ -1555,6 +1599,31 @@ mod tests {
     }
 
     #[test]
+    fn hidden_html_keeps_design_attributes_and_styles_out_of_prose() {
+        let source = r#"<template><svg class="icon"><path STYLE="fill: red" /></svg><style>svg { color: red }</style><h1><a href="/hidden">Hidden &mdash;</a></h1><!-- hidden --></template><p>Visible</p>"#;
+        let doc = ProseDoc::parse_html(source);
+        let slices = |ranges: &[(usize, usize)]| {
+            ranges
+                .iter()
+                .map(|&(s, e)| &source[s..e])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            slices(&doc.hidden_style_attrs),
+            [r#"class="icon""#, r#"STYLE="fill: red""#]
+        );
+        assert_eq!(slices(&doc.style_ranges), ["svg { color: red }"]);
+        assert_eq!(doc.masked.trim(), "Visible");
+        assert!(
+            doc.attr_values.is_empty()
+                && doc.comments.is_empty()
+                && doc.headings.is_empty()
+                && doc.entities.is_empty()
+                && doc.url_spans.is_empty()
+        );
+    }
+
+    #[test]
     fn html_same_line_headings_keep_disjoint_spans() {
         let doc = ProseDoc::parse_html("<h1>One</h1><h2>Two</h2>\n<h3>Three</h3>\n");
         assert_eq!(doc.headings.len(), 2);
@@ -1782,6 +1851,15 @@ mod tests {
         // byte offset of 'r' in "three" (line 3, col 3)
         let byte = src.find("ree").unwrap();
         assert_eq!(doc.line_col(byte), (3, 3));
+    }
+
+    #[test]
+    fn long_line_columns_across_utf8_checkpoints() {
+        let src = format!("é\r\n{}", "港".repeat(2000));
+        let doc = ProseDoc::parse(&src);
+        for offset in (0..=6000).rev() {
+            assert_eq!(doc.line_col(4 + offset), (2, 1 + offset / 3));
+        }
     }
 
     #[test]

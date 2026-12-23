@@ -73,3 +73,23 @@ fn one_line_file_stays_linear() {
 fn code_file_stays_fast() {
     assert_finishes_within("code_2mb.ts", Duration::from_secs(3));
 }
+
+#[test]
+#[ignore]
+fn backward_columns_on_minified_html() {
+    use stopslop::{prose::ProseDoc, style::StyleDoc};
+    let fragment = "<i style='color:red'>é</i>";
+    let source = fragment.repeat(40_000);
+    let prose = ProseDoc::parse_html(&source);
+    let style = StyleDoc::from_html(&prose, &source);
+    let start = Instant::now();
+    for n in (0..40_000).rev() {
+        let byte = n * fragment.len();
+        let expected = (1, 1 + n * fragment.chars().count());
+        assert_eq!(prose.line_col(byte), expected);
+        assert_eq!(style.line_col(byte), expected);
+    }
+    let elapsed = start.elapsed();
+    eprintln!("backward column queries: {elapsed:.2?}");
+    assert!(elapsed < Duration::from_secs(1));
+}

@@ -565,7 +565,7 @@ scope = "line"
 regex = '''\S[  ](?:·|•|→|—|&middot;|&bull;|&mdash;|&rarr;|&#183;|&#xb7;|\\u00b7|\\xb7)[  ]\S'''
 relation = "SLOP057"
 tier = "B"
-notes = "SLOP057 ships the middot, bullet and arrow subset; the em dash leg is left to SLOP018. Measured 2026-10-20 per file, comments and script/style blocks stripped, entities and \\u escapes normalized, glyph spaced on both sides. Per glyph (verified human antd-tsx plus tailwind-tsx-2022, 0/1000 unless noted): middot Lovable 170/513, Replit 12/165, Same 5/171, bolt 0/509, Design2Code (unverified html) 9/484; em dash Lovable 204/513, Replit 13/165, Same 1/171, bolt 5/509, Design2Code 13/484; bullet and right arrow 0/1000 human and 32 and 46 AI files; U+2219, U+22C5, U+2027, U+25E6, single and double angle quotes 0 hits anywhere. Rejected: en dash (5/1000 verified human), spaced pipe (9/1000 human, 25% of Design2Code title tags), spaced slash (7/1000 human). Union of middot, bullet, arrow and em dash, at >= 1 per file: Lovable 281/513 (54.8%), Replit 24/165, Same 11/171, bolt 8/509, pooled AI 324/1358 (23.9%), verified human 0/1000, Design2Code 23/484; at >= 2: pooled AI 218/1358 (16.1%), Design2Code 8/484 (1.7%), human 0/1000. Without the one Lovable repo that dominated the middot hits (317 files, 191 of them hit): pooled AI 133/1041 (12.8%) at >= 1, 78/1041 (7.5%) at >= 2. Repos hit: Lovable 23/28, Replit 4/6, Same 5/12, bolt 4/12. Middot alone, repos hit: Lovable 16/28, Replit 2/6, Same 1/12, bolt 0/12. Em dash is the weakest leg: verified human UI text is two library and template cells only, so the 0/1000 is thin evidence and the unverified 2.7% Design2Code rate is the better estimate of the human floor. The analyzer scores the raw line regex, comments included, so its pooled AI rate is higher (370/1358, 27.3%; Design2Code 26/484, 5.4%) than the comment-stripped figures above; a rule must skip comments to reproduce them."
+notes = "SLOP057 ships the middot, bullet and arrow subset; the em dash leg is left to SLOP018. Measured 2026-10-20 per file, comments and script/style blocks stripped, entities and \\u escapes normalized, glyph spaced on both sides. Per glyph (verified human antd-tsx plus tailwind-tsx-2022, 0/1000 unless noted): middot Lovable 170/513, Replit 12/165, Same 5/171, bolt 0/509, Design2Code (unverified html) 9/484; em dash Lovable 204/513, Replit 13/165, Same 1/171, bolt 5/509, Design2Code 13/484; bullet and right arrow 0/1000 human and 32 and 46 AI files; U+2219, U+22C5, U+2027, U+25E6, single and double angle quotes 0 hits anywhere. Rejected: en dash (5/1000 verified human), spaced pipe (9/1000 human, 25% of Design2Code title tags), spaced slash (7/1000 human). Union of middot, bullet, arrow and em dash, at >= 1 per file: Lovable 281/513 (54.8%), Replit 24/165, Same 11/171, bolt 8/509, pooled AI 324/1358 (23.9%), verified human 0/1000, Design2Code 23/484; at >= 2: pooled AI 218/1358 (16.1%), Design2Code 8/484 (1.7%), human 0/1000. Without the one Lovable repo that dominated the middot hits (317 files, 191 of them hit): pooled AI 133/1041 (12.8%) at >= 1, 78/1041 (7.5%) at >= 2. Repos hit: Lovable 23/28, Replit 4/6, Same 5/12, bolt 4/12. Middot alone, repos hit: Lovable 16/28, Replit 2/6, Same 1/12, bolt 0/12. Em dash is the weakest leg: verified human UI text is two library and template cells only, so the 0/1000 is thin evidence and the unverified 2.7% Design2Code rate is the better estimate of the human floor. The analyzer scores the raw line regex, comments included, so its pooled AI rate is higher (370/1358, 27.3%; Design2Code 26/484, 5.4%) than the comment-stripped figures above; a rule must skip comments to reproduce them. SLOP057 also reads TS, Python, Go and Rust string literals since issue #111: 0 hits in the verified human cells, no AI signal measured."
 
 [[candidate]]
 name = "Middle-dot separator between two tokens in prose"
@@ -573,9 +573,9 @@ kind = "prose"
 langs = "prose"
 scope = "line"
 regex = '''\S[  ]·[  ]\S'''
-relation = "new; no rule owns a mid-line separator glyph"
+relation = "SLOP057"
 tier = "B"
-notes = "Measured 2026-10-20 over the prose cells: 1/4334 verified human files, 1/5388 AI files (0.8x lift); the single hits are one file each in gpt2-output human and ai. Prose never uses the separator, so no prose rule."
+notes = "Measured 2026-10-20 over the prose cells: 1/4334 verified human files, 1/5388 AI files (0.8x lift); the single hits are one file each in gpt2-output human and ai. SLOP057 covers prose anyway since issue #111, by choice rather than on this evidence. Compiled rule, 2026-12-23, middot, bullet and arrow at >= 2 per file: 4/4334 verified human files, 5/5388 AI files, and 16/498 unverified aidev PR bodies, the only cell that leans on it."
 
 [[candidate]]
 name = "Five basic connectives in a long prose line"
@@ -587,7 +587,7 @@ regex = '''^(?=(?:\S+\s+){49})(?:.*?\b(?:for|and|nor|but|or|yet|so)\b){5}'''
 ignorecase = true
 relation = "SLOP058"
 tier = "B"
-notes = "Line proxy for Bao et al. Table 4. Compare both tails by paragraph. Use the compiled rule for density and document counts."
+notes = "Line proxy for Bao et al. Table 4. Compare both tails by paragraph. Use the compiled rule for density and document counts. Measured 2026-12-23: this line proxy hits 1227/4176 human and 2466/4498 AI files (1.9x). The compiled rule hits 6/3000 human and 21/3000 AI files in the paired cells, but 25/481 cpython-doc files, so over every verified human file it leans human (34/4334 against 22/5388). It stays opt-in for that reason."
 
 [[candidate]]
 name = "Several statements without a subordination marker"
@@ -599,4 +599,4 @@ regex = '''^(?!.*\b(?:after|although|because|before|unless|whereas|when|whenever
 ignorecase = true
 relation = "SLOP059"
 tier = "B"
-notes = "Line proxy for sentence simplicity. The compiled rule measures marker coverage across statements in the document. Bao et al. Table 3 measures syntax directly."
+notes = "Line proxy for sentence simplicity. The compiled rule measures marker coverage across statements in the document. Bao et al. Table 3 measures syntax directly. Measured 2026-12-23: this line proxy hits 659/4176 human and 1047/4498 AI files (1.5x, at chance). The compiled rule hits 20/4334 verified human and 49/5388 AI files, 40 of those 49 in ghostbuster and semeval24-m4. Opt-in."

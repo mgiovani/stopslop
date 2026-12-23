@@ -5,17 +5,36 @@ migration notes live here.
 
 ## Unreleased
 
-### Added
-
 - English prose checks for high connective density (SLOP058) and few
   explicit subordinate clause markers (SLOP059). Both are opt-in Tier B rules.
-
-### Changed
-
 - SLOP041 now requires both uniform sentence lengths and repeated word
   trigrams. Low vocabulary diversity no longer contributes to a warning.
   Baselined SLOP041 findings whose message named the type-token ratio come
   back; rerun `--write-baseline`.
+- SLOP016 has a Brazilian Portuguese vocabulary panel, scored separately from
+  the English one. It is on by default; `language = "en"` turns it off.
+- SLOP016's English panel adds `comprehending`, `endeavors`, `expediting`,
+  `formidable`, `intricately`, `surpass` and `unraveling`, and drops
+  `emblematic`, `performant`, `salient` and `ubiquitous`.
+- SLOP027 no longer counts `basically`, `clearly`, `essentially` or
+  `obviously`, which human prose uses at least as often as generated prose.
+- JavaScript (`.js`, `.mjs`, `.cjs`) and JSX (`.jsx`) files are now linted with
+  the TSX rules, design checks included. A CI run that covered `.` can fail on
+  Tier A findings in files it used to skip; `exclude` or a baseline holds them
+  back. Minified bundles (`.min.js`, `.min.mjs`, `.min.cjs`) are skipped.
+- SLOP057 now checks prose (Markdown, MDX, text, reST) and string literals in
+  every supported code language for decorative separators.
+- `exclude` and `[per-file-ignores]` globs resolve from the directory of the
+  project's `stopslop.toml`, so a run from a subdirectory gives the same result
+  as a run from the root.
+- `exclude` now applies to files named on the command line, including the file
+  lists a pre-commit hook passes. Use `--no-config` to lint an excluded file.
+- Building from source needs Rust 1.91 or later.
+- Minified HTML and CSS on one long line no longer take quadratic time to
+  resolve finding columns.
+- Design rules now read `class`, `style` and `<style>` inside `<svg>`,
+  `<template>` and the other HTML elements the prose rules skip. A malformed
+  `<style>` body no longer hides the stylesheets after it.
 
 ## 0.7.1
 

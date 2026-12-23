@@ -24,13 +24,13 @@ pub static HEDGE_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
 // double-count it otherwise. "paramount" belongs here, not TIER2; "ever-evolving" already lives
 // here -- don't re-add either.
 pub static VOCAB_TIER1: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|showcas(e|es|ed|ing)|meticulous(ly)?|intricate|intricac(y|ies)|commendable|tapestr(y|ies)|testament|boast(s|ed|ing)?|bolster(s|ed|ing)?|garner(s|ed|ing)?|interplay|elucidat(e|es|ed|ing)|unveil(s|ed|ing)?|indelible|quintessential|multifaceted|groundbreaking|seamless(ly)?|holistic|transformative|spearhead(s|ed|ing)?|exemplif(y|ies|ied|ying)|underpin(s|ned|ning)?|myriad|plethora|nuanced|resonat(e|es|ed|ing)|captivat(e|es|ed|ing)|paradigm|synerg(y|ies)|burgeoning|veritable|aforementioned|beacon(s)?|supercharg(e|es|ed|ing)|ever-evolving|interconnected|paramount|noteworthy|emblematic|evocative|poignant)(?-u:\b)").unwrap()
+    Regex::new(r"(?i)(?-u:\b)(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|showcas(e|es|ed|ing)|meticulous(ly)?|intricate(ly)?|intricac(y|ies)|commendable|tapestr(y|ies)|testament|boast(s|ed|ing)?|bolster(s|ed|ing)?|garner(s|ed|ing)?|interplay|elucidat(e|es|ed|ing)|unveil(s|ed|ing)?|indelible|quintessential|multifaceted|groundbreaking|seamless(ly)?|holistic|transformative|spearhead(s|ed|ing)?|exemplif(y|ies|ied|ying)|underpin(s|ned|ning)?|myriad|plethora|nuanced|resonat(e|es|ed|ing)|surpass(es|ed|ing)?|comprehending|expediting|formidable|endeavou?rs|unraveling|captivat(e|es|ed|ing)|paradigm|synerg(y|ies)|burgeoning|veritable|aforementioned|beacon(s)?|supercharg(e|es|ed|ing)|ever-evolving|interconnected|paramount|noteworthy|evocative|poignant)(?-u:\b)").unwrap()
 });
 // TIER-2 weight 1 (common). "utiliz(e|es|ed|ing)" is NOT re-added: it was already present in this
 // exact panel from the start. "effortlessly" lives HERE (not in FILLER_ADVERBS/SLOP027) -- see
 // filler.rs's doc comment for why the two panels stay disjoint on that word.
 pub static VOCAB_TIER2: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(comprehensive|crucial|robust|leverag(e|es|ed|ing)|foster(s|ed|ing)?|enhanc(e|es|ed|ing)|elevat(e|es|ed|ing)|streamlin(e|es|ed|ing)|facilitat(e|es|ed|ing)|encompass(es|ed|ing)?|navigat(e|es|ed|ing)|amplif(y|ies|ied|ying)|empower(s|ed|ing)?|notably|particularly|additionally|moreover|furthermore|consequently|nevertheless|nonetheless|pivotal|vibrant|landscape|realm|profound(ly)?|dynamic|integral|cohesive|vital|essential|invaluable|ubiquitous|pertinent|salient|valuable|enduring|discerning|advancement(s)?|revolutionary|unprecedented|cutting-edge|versatile|intuitive|keen|adept|utiliz(e|es|ed|ing)|harness(es|ed|ing)?|effortlessly|performant|imperative)(?-u:\b)").unwrap()
+    Regex::new(r"(?i)(?-u:\b)(comprehensive|crucial|robust|leverag(e|es|ed|ing)|foster(s|ed|ing)?|enhanc(e|es|ed|ing)|elevat(e|es|ed|ing)|streamlin(e|es|ed|ing)|facilitat(e|es|ed|ing)|encompass(es|ed|ing)?|navigat(e|es|ed|ing)|amplif(y|ies|ied|ying)|empower(s|ed|ing)?|notably|particularly|additionally|moreover|furthermore|consequently|nevertheless|nonetheless|pivotal|vibrant|landscape|realm|profound(ly)?|dynamic|integral|cohesive|vital|essential|invaluable|pertinent|valuable|enduring|discerning|advancement(s)?|revolutionary|unprecedented|cutting-edge|versatile|intuitive|keen|adept|utiliz(e|es|ed|ing)|harness(es|ed|ing)?|effortlessly|imperative)(?-u:\b)").unwrap()
 });
 
 // SLOP017 — parallelism sub-patterns. Consumer: rules::parallelism.
@@ -68,7 +68,7 @@ pub static FILLER_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
 // copula counts, so "simply" in "the simply typed lambda calculus" doesn't count, but "It's
 // simply a wrapper" does. "effortlessly" lives in VOCAB_TIER2 instead.
 pub static FILLER_ADVERBS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+|(?-u:\b)(?:is|are|was|were|be|being|been)[ \t]+|'(?:s|re)[ \t]+)(just|literally|honestly|simply|actually|truly|fundamentally|importantly|crucially|inherently|inevitably|basically|essentially|arguably|undoubtedly|obviously|clearly|easily)(?-u:\b)"#).unwrap()
+    Regex::new(r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+|(?-u:\b)(?:is|are|was|were|be|being|been)[ \t]+|'(?:s|re)[ \t]+)(just|literally|honestly|simply|actually|truly|fundamentally|importantly|crucially|inherently|inevitably|arguably|undoubtedly|easily)(?-u:\b)"#).unwrap()
 });
 
 // SLOP002/SLOP011 — reasoning-chain scaffolding, shared by `rules::preamble` (code) and
@@ -114,6 +114,19 @@ mod tests {
     }
 
     #[test]
+    fn vocab_excess_forms_are_counted_once() {
+        for word in "comprehending surpass surpassed surpasses surpassing intricately expediting formidable endeavors endeavours unraveling resonate resonates resonated resonating".split_whitespace() {
+            assert!(VOCAB_TIER1.is_match(word), "{word}");
+            assert!(!VOCAB_TIER2.is_match(word), "{word}");
+        }
+        assert!(VOCAB_TIER2.is_match("moreover"));
+        assert!(!VOCAB_TIER1.is_match("moreover"));
+        let excluded = "emblematic ubiquitous salient performant emphasizing aligns";
+        assert!(!VOCAB_TIER1.is_match(excluded));
+        assert!(!VOCAB_TIER2.is_match(excluded));
+    }
+
+    #[test]
     fn vocab_new_markers_compile_and_match() {
         assert!(VOCAB_TIER1.is_match("The dashboard is a beacon of clarity for the team."));
         assert!(VOCAB_TIER1.is_match("This release will supercharge your workflow."));
@@ -130,7 +143,6 @@ mod tests {
     fn vocab_tier1_second_pass_markers_compile_and_match() {
         assert!(VOCAB_TIER1.is_match("Every service here is deeply interconnected."));
         assert!(VOCAB_TIER1.is_match("This is a noteworthy improvement over last quarter."));
-        assert!(VOCAB_TIER1.is_match("The mascot is emblematic of the team's culture."));
         assert!(VOCAB_TIER1.is_match("The essay is an evocative account of the outage."));
         assert!(VOCAB_TIER1.is_match("The farewell message struck a poignant note."));
         assert!(!VOCAB_TIER1.is_match("Every service here is well connected to the network."));
@@ -139,7 +151,6 @@ mod tests {
     #[test]
     fn vocab_tier2_second_pass_markers_compile_and_match() {
         assert!(VOCAB_TIER2.is_match("The service handles retries effortlessly."));
-        assert!(VOCAB_TIER2.is_match("The new index is far more performant than the old one."));
         assert!(VOCAB_TIER2.is_match("Reviewing the diff before merge is imperative."));
         assert!(!VOCAB_TIER2.is_match("The service handles retries without much trouble."));
     }
@@ -166,9 +177,9 @@ mod tests {
 
     #[test]
     fn filler_adverbs_compiles_and_matches() {
-        assert!(FILLER_ADVERBS.is_match("Basically, the retry loop never terminates."));
+        assert!(FILLER_ADVERBS.is_match("Crucially, the retry loop never terminates."));
         assert!(FILLER_ADVERBS.is_match("It's simply a thin wrapper around the client."));
-        assert!(FILLER_ADVERBS.is_match("This is obviously the wrong approach."));
+        assert!(FILLER_ADVERBS.is_match("This is undoubtedly the wrong approach."));
         // Mid-sentence, no copula before it: a term, not filler.
         assert!(!FILLER_ADVERBS.is_match("The simply typed lambda calculus models computation."));
         assert!(!FILLER_ADVERBS.is_match("It ships with robust error handling, not just logging."));
