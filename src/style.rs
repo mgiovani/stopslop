@@ -1,8 +1,7 @@
 use crate::context::{walk_tree, NodeIndex, TextNode};
 use crate::lang::{ts_language, Lang};
-use crate::prose::{compute_line_starts, ProseDoc};
+use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
 use std::borrow::Cow;
-use std::cell::Cell;
 use tree_sitter::{Node, Parser, Point, Range};
 
 /// One `property: value` pair, wherever it was written: a CSS declaration, a `style="..."`
@@ -37,9 +36,7 @@ pub struct StyleDoc<'a> {
     pub class_lists: Vec<Vec<ClassToken<'a>>>,
     source: &'a str,
     line_starts: Vec<usize>,
-    /// (byte, column) of the last `line_col` answer, so ascending queries on one line count
-    /// characters from there instead of from the line start (a minified stylesheet is one line).
-    col_memo: Cell<(usize, usize)>,
+    col_memo: ColumnMemo,
 }
 
 impl<'a> StyleDoc<'a> {
@@ -96,7 +93,10 @@ impl<'a> StyleDoc<'a> {
         }
         let mut class_lists = Vec::new();
         for attr in &doc.attr_values {
-            html_attribute(attr, &mut decls, &mut class_lists);
+            html_attribute(attr.text, attr.start_byte, &mut decls, &mut class_lists);
+        }
+        for &(start, end) in &doc.hidden_style_attrs {
+            html_attribute(&source[start..end], start, &mut decls, &mut class_lists);
         }
         Self::finish(source, decls, class_lists, line_starts)
     }
@@ -135,7 +135,7 @@ impl<'a> StyleDoc<'a> {
             class_lists,
             source,
             line_starts,
-            col_memo: Cell::new((0, 1)),
+            col_memo: ColumnMemo::default(),
         }
     }
 
@@ -145,22 +145,7 @@ impl<'a> StyleDoc<'a> {
     }
 
     pub fn line_col(&self, byte: usize) -> (usize, usize) {
-        let byte = byte.min(self.source.len());
-        let idx = self.line_starts.partition_point(|&s| s <= byte) - 1;
-        let line_start = self.line_starts[idx];
-        let (memo_byte, memo_col) = self.col_memo.get();
-        let (from, col) = if (line_start..=byte).contains(&memo_byte) {
-            (memo_byte, memo_col)
-        } else {
-            (line_start, 1)
-        };
-        let col = col
-            + self
-                .source
-                .get(from..byte)
-                .map_or(byte - from, |s| s.chars().count());
-        self.col_memo.set((byte, col));
-        (idx + 1, col)
+        self.col_memo.line_col(&self.line_starts, self.source, byte)
     }
 }
 
@@ -186,24 +171,19 @@ fn split_variant(token: &str) -> (&str, &str) {
     (variant, rest.trim_start_matches('!').trim_end_matches('!'))
 }
 
-/// Parses `source` once per `<style>` body range. Ranges must be sorted and disjoint to be set
-/// together; if the grammar rejects the set, each range is parsed alone so a bad one loses only
-/// itself.
+/// Parses each `<style>` body on its own: a stray quote or CDATA marker in one would otherwise
+/// swallow every stylesheet after it.
 fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
     let mut parser = Parser::new();
     parser
         .set_language(&ts_language(Lang::Css))
         .expect("bundled css grammar");
-    let together = parser.set_included_ranges(ranges).is_ok();
-    let batches: Vec<&[Range]> = if together {
-        vec![ranges]
-    } else {
-        ranges.chunks(1).collect()
-    };
-    batches
-        .into_iter()
-        .filter_map(|batch| {
-            parser.set_included_ranges(batch).ok()?;
+    ranges
+        .iter()
+        .filter_map(|range| {
+            parser
+                .set_included_ranges(std::slice::from_ref(range))
+                .ok()?;
             parser.parse(source, None)
         })
         .collect()
@@ -276,11 +256,12 @@ fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
 /// A `class="..."` or `style="..."` attribute, given as the `name="value"` span the prose scan
 /// recorded. Values holding template syntax are skipped: they are not literal CSS.
 fn html_attribute<'a>(
-    attr: &TextNode<'a>,
+    attr: &'a str,
+    attr_start: usize,
     decls: &mut Vec<Decl<'a>>,
     class_lists: &mut Vec<Vec<ClassToken<'a>>>,
 ) {
-    let Some((name, raw)) = attr.text.split_once('=') else {
+    let Some((name, raw)) = attr.split_once('=') else {
         return;
     };
     let name = name.trim();
@@ -291,7 +272,7 @@ fn html_attribute<'a>(
     let raw = raw.trim_start();
     let quoted = raw.starts_with(['"', '\'']);
     let value = if quoted { unquote(raw) } else { raw };
-    let value_start = attr.start_byte + (attr.text.len() - raw.len()) + usize::from(quoted);
+    let value_start = attr_start + (attr.len() - raw.len()) + usize::from(quoted);
     if is_class {
         class_lists.push(class_tokens(value, value_start).collect());
     } else if !has_template_syntax(value) {
@@ -301,7 +282,7 @@ fn html_attribute<'a>(
                 value,
                 value_start,
                 start,
-                block: attr.start_byte,
+                block: attr_start,
             });
         }
     }
@@ -630,23 +611,28 @@ mod tests {
     fn line_col_survives_a_byte_inside_a_multibyte_character() {
         let doc = css("a { content: \"\u{e9}\" }\n");
         let mid = doc.source.find('\u{e9}').unwrap() + 1;
-        assert_eq!(doc.line_col(mid).0, 1);
+        assert_eq!(doc.line_col(mid), (1, 15));
         assert_eq!(doc.line_col(usize::MAX).0, 2);
     }
 
     #[test]
-    fn rejected_style_ranges_fall_back_to_one_parse_per_range() {
-        let src = "a { color: red } b { color: blue }";
-        let range = |s: usize, e: usize| Range {
-            start_byte: s,
-            end_byte: e,
-            start_point: Point { row: 0, column: s },
-            end_point: Point { row: 0, column: e },
-        };
-        let overlapping = [range(0, 20), range(10, 34)];
-        assert_eq!(css_trees(src, &overlapping).len(), 2);
-        let disjoint = [range(0, 16), range(17, 34)];
-        assert_eq!(css_trees(src, &disjoint).len(), 1);
+    fn a_broken_style_body_does_not_swallow_the_next_one() {
+        for broken in [
+            "<svg><style><![CDATA[ .a { color: red } ]]></style></svg>",
+            "<template><style>.a { content: \"x</style></template>",
+            "<style>.a { content: \"x</style>",
+        ] {
+            let src = format!(
+                "{broken}
+<style>.b {{ color: blue }}</style>
+"
+            );
+            let doc = html(&src);
+            assert!(
+                doc.decls.iter().any(|d| d.value.trim() == "blue"),
+                "{broken}"
+            );
+        }
     }
 
     #[test]
