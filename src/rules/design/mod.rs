@@ -1,5 +1,10 @@
+pub mod chromatic_glow;
+pub mod cream_background;
 pub mod gradient_text;
+pub mod line_pattern;
+pub mod palette_sprawl;
 pub mod purple_gradient;
+pub mod radial_halo;
 pub mod violet_accent;
 pub mod violet_hex;
 pub mod violet_theme;
@@ -46,6 +51,39 @@ pub(crate) fn unprefixed(property: &str) -> &str {
 
 pub(crate) fn is_gradient_background(d: &Decl) -> bool {
     matches!(unprefixed(&d.property), "background" | "background-image") && is_gradient(d.value)
+}
+
+// top level only: commas inside calls stay
+pub(crate) fn split_top(value: &str, is_separator: fn(char) -> bool) -> impl Iterator<Item = &str> {
+    let mut depth = 0usize;
+    value
+        .split(move |c: char| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            depth == 0 && is_separator(c)
+        })
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+}
+
+// arguments of every call to a function
+pub(crate) fn call_args<'v>(value: &'v str, name: &'v str) -> impl Iterator<Item = &'v str> {
+    value.match_indices(name).filter_map(move |(at, _)| {
+        let rest = value[at + name.len()..].strip_prefix('(')?;
+        let mut depth = 1usize;
+        let end = rest.find(|c| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        });
+        Some(&rest[..end.unwrap_or(rest.len())])
+    })
 }
 
 #[cfg(test)]

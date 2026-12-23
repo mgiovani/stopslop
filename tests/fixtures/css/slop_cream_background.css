@@ -1,0 +1,7 @@
+:root {
+  --background: 36 33% 96%; /* expect: SLOP064 */
+}
+
+html, body {
+  background-color: #faf7f2; /* expect: SLOP064 */
+}

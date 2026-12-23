@@ -83,6 +83,11 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,
+    &crate::rules::design::palette_sprawl::RULE, // SLOP063
+    &crate::rules::design::cream_background::RULE, // SLOP064
+    &crate::rules::design::chromatic_glow::RULE, // SLOP065
+    &crate::rules::design::radial_halo::RULE,    // SLOP066
+    &crate::rules::design::line_pattern::RULE,   // SLOP067
 ];
 
 #[cfg(test)]

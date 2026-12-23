@@ -59,7 +59,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-fn is_purple_blue(colors: &[Rgba]) -> bool {
+pub(crate) fn is_purple_blue(colors: &[Rgba]) -> bool {
     let (mut stops, mut purple, mut blue) = (0, false, false);
     for c in colors.iter().filter(|c| c.a >= MIN_ALPHA) {
         let (h, s, _) = hsl(*c);

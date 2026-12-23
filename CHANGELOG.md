@@ -5,6 +5,10 @@ migration notes live here.
 
 ## Unreleased
 
+- Five colour rules in the `design` group, all Tier B and on by default:
+  palette sprawl (SLOP063, HTML and JSX), cream page background (SLOP064),
+  chromatic glow (SLOP065), radial halo (SLOP066) and stripe or grid-line
+  background (SLOP067), the last four for CSS, SCSS and HTML.
 - SLOP029 flags an English recap opener followed by a comma (`In conclusion,`,
   `Overall,`) on a closing paragraph of any length, where it used to stop at 20
   words. Portuguese keeps the cap. Baselined findings are unaffected; expect new

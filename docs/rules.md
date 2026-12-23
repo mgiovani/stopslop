@@ -113,6 +113,11 @@ file under `[per-file-ignores]`. A file that has to stay long takes
 | SLOP054 | design | Hand-copied Tailwind violet hex | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | One of nine Tailwind violet and indigo hex values (`#7c3aed`, `#8b5cf6`, `#a855f7`, `#9333ea`, `#7e22ce`, `#6d28d9`, `#6366f1`, and the stock `#764ba2` / `#667eea` pair) written outside a gradient, in a declaration or an arbitrary-value class. Skips custom-property definitions (`--brand: #6366f1` is where the token lives) and gradient stops, which belong to SLOP053 |
 | SLOP055 | design | Violet Tailwind accent | B, on | JSX, TSX, HTML | en, pt-BR | A class list holding a `text`, `bg`, `border` (and side forms such as `border-t`), `ring`, `ring-offset`, `inset-ring`, `inset-shadow`, `fill`, `stroke`, `outline`, `decoration`, `accent`, `caret`, `divide`, `shadow` or `placeholder` utility in purple, violet or indigo 400-700, with variants, the `!` marker and `/NN`, `/[..]` or `/(--var)` opacity allowed. One finding per class list, at its first match. Gradient stops (`from-`, `via-`, `to-`) belong to SLOP053 and lists that clip a gradient to text (`bg-clip-text` plus a gradient utility) to SLOP052; raw CSS is never read, because syntax-highlighting themes are legitimately blue-violet. A v3 `tw-` config prefix is not read. Flags the look, not the author |
 | SLOP056 | design | Violet shadcn theme preset | B, on | CSS, HTML | en, pt-BR | A theme block that defines a shadcn token (`--primary`, `--ring`, `--accent`, `--sidebar-primary`, `--chart-1`, or the `--color-` form in `@theme`) with a violet value (HSL hue 248-285, saturation of at least 0.35; bare HSL triplet, `oklch()`, `oklab()`, hex, `rgb()` or `hsl()`). The block must also define at least two shadcn-specific tokens (`--popover`, `--card-foreground`, `--primary-foreground`, `--muted-foreground`, `--destructive`, `--sidebar` and a few more; `--card` and `--radius` do not count, plenty of design systems define them), so a lone `--primary: #9146ff` stays quiet. One finding per block, at its first violet token. Indigo, blue, fuchsia and the zinc, slate and blue presets stay quiet. SCSS files are read with the CSS grammar |
+| SLOP063 | design | Palette sprawl | B, on | JSX, TSX, HTML | en, pt-BR | A file whose class lists use more than four Tailwind hue names (`red`, `blue`, `teal` and so on; `gray`, `slate`, `zinc`, `neutral` and `stone` do not count, and neither do shades of one hue). One finding per file, at the first token past the fourth hue that is not a violet, indigo, purple or gradient-stop utility |
+| SLOP064 | design | Cream page background | B, on | CSS, SCSS, HTML | en, pt-BR | An opaque warm off-white (every channel at least 209, red >= green >= blue, red minus blue at least 6) as the `background` of `body`, `html` or `:root`, or as `--background` / `--color-background`. Components, other tokens and gradients stay quiet |
+| SLOP065 | design | Chromatic glow | B, on | CSS, SCSS, HTML | en, pt-BR | A `box-shadow` or `text-shadow` layer with blur over 4px, RGB chroma of at least 30 and blur times alpha of at least 3. Rules on a `:focus` selector stay quiet, as do `filter: drop-shadow()`, `var()` colors and Tailwind shadow utilities |
+| SLOP066 | design | Radial halo | B, on | CSS, SCSS, HTML | en, pt-BR | A `radial-gradient()` that starts from a color and ends at alpha 0.05 or less. Gradients with pixel stops (dot grids, cut-outs) and repeating gradients stay quiet, and saturated purple-blue gradients are left to SLOP053 |
+| SLOP067 | design | Stripe or grid-line background | B, on | CSS, SCSS, HTML | en, pt-BR | A `repeating-*-gradient()`, or two or more `linear-gradient()` layers that each draw a `1px` line to `transparent`. A single hairline divider stays quiet, and saturated purple-blue gradients are left to SLOP053 |
 | SLOP057 | format | Decorative separator glyph | B, on | JS, TS, JSX, TSX, Python, Go, Rust, Markdown, MDX, Text, reST, HTML | en, pt-BR | A `·`, `•` or `→` between two tokens, with a space or no-break space on each side (`Home · Docs`). Checks prose, code string literals, JSX text, and HTML text and attributes. JSX and HTML entities count, and so do `\u` escapes in JavaScript and TypeScript strings. The file must contain at least two matches, with one finding per glyph. A tight `DALL·E` stays quiet, and so does a glyph that opens a line, list item, heading, quote or table cell. Prose skips code spans and blocks, front matter, HTML tags, `<pre>` and `<code>`, link destinations, image alt text, reST directives and doctests, and MDX comments, imports and exports. Code comments, Python docstrings and HTML script and style bodies are skipped |
 | SLOP058 | verbosity | High connective density | B, off | Markdown, MDX, Text, reST, HTML | en | At least two paragraphs of 50+ words and three or more sentences each use basic connectives for at least 10% of their words |
 | SLOP059 | verbosity | Sentence simplicity | B, off | Markdown, MDX, Text, reST, HTML | en | Across 15+ statements of six or more words, at most 10% contain an explicit subordination marker |
@@ -131,7 +136,7 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   the run (exit 1) and blocks CI.
 - **Tier A, off by default (3 rules)**: the `opinionated` group. The checks are
   mechanical, but the policy is a taste, so you opt in by name.
-- **Tier B, on by default (40 rules)**: everything else except SLOP010,
+- **Tier B, on by default (45 rules)**: everything else except SLOP010,
   SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
   heuristics) that warn without ever exiting 1. Expect some noise; silence
@@ -172,8 +177,10 @@ neighboring declaration. Minified files (`.min.css`, `.min.js`) are skipped. A s
 file, and in an HTML comment for `.html`; a `/* */` comment inside a `<style>`
 body is not read as a directive.
 
-SLOP052, SLOP053, SLOP055 and SLOP056 are Tier B and on by default: they fire on
-files from AI app builders and almost never on verified human ones. SLOP054
+SLOP052, SLOP053, SLOP055, SLOP056 and SLOP063 to SLOP067 are Tier B and on by
+default: they fire on files from AI app builders and almost never on verified
+human ones. The verified human stylesheets are mostly library and highlighting
+themes, so the CSS rates rest on a thin baseline. SLOP054
 stays Tier C and opt-in (`--extend-select SLOP054`). `bench/candidates.toml`
 holds the measured rates.
 

@@ -1,0 +1,20 @@
+.stripes {
+  background: repeating-linear-gradient(-45deg, #f8f8f8, #f8f8f8 10px, #fff 10px, #fff 20px); /* expect: SLOP067 */
+}
+
+.rings {
+  background: repeating-radial-gradient(circle, #999, transparent 10%); /* expect: SLOP067 */
+}
+
+.grid {
+  background-image: linear-gradient(to right, #eee 1px, transparent 1px), linear-gradient(to bottom, #eee 1px, transparent 1px); /* expect: SLOP067 */
+  background-size: 48px 48px;
+}
+
+.brand {
+  background: repeating-linear-gradient(90deg, #667eea, #764ba2 8px); /* expect: SLOP053 */
+}
+
+.glow {
+  background: radial-gradient(#667eea, #764ba2, transparent); /* expect: SLOP053 */
+}

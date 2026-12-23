@@ -46,7 +46,7 @@ APPLICABLE = {
     "tsx": (
         "SLOP001", "SLOP002", "SLOP003", "SLOP004", "SLOP005", "SLOP007", "SLOP008",
         "SLOP009", "SLOP037", "SLOP038", "SLOP039", "SLOP040", "SLOP042", "SLOP043", "SLOP050", "SLOP051", "SLOP060",
-        "SLOP045", "SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP057", "SLOP061", "SLOP062",
+        "SLOP045", "SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP057", "SLOP061", "SLOP062", "SLOP063",
     ),
     "prose": (
         "SLOP011", "SLOP012", "SLOP013", "SLOP014", "SLOP015", "SLOP016", "SLOP017",
@@ -61,9 +61,11 @@ APPLICABLE = {
         "SLOP025", "SLOP026", "SLOP027", "SLOP028", "SLOP029", "SLOP030", "SLOP031", "SLOP032",
         "SLOP033", "SLOP034", "SLOP035", "SLOP036", "SLOP041", "SLOP044",
         "SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056", "SLOP057",
-        "SLOP058", "SLOP059",
+        "SLOP058", "SLOP059", "SLOP063", "SLOP064", "SLOP065", "SLOP066", "SLOP067",
     ),
-    "css": ("SLOP052", "SLOP053", "SLOP054", "SLOP056"),
+    "css": (
+        "SLOP052", "SLOP053", "SLOP054", "SLOP056", "SLOP064", "SLOP065", "SLOP066", "SLOP067",
+    ),
 }
 UNSCOREABLE_NOTE = (
     "SLOP010 names every code `Lang` too, but its check needs a dependency manifest a "

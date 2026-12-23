@@ -1,0 +1,11 @@
+.card { background: #faf7f2; }
+body .note { background-color: #faf7f2; }
+:root { --card: #faf7f2; }
+body { background: #ffffff; }
+html { background: #f5f5f5; }
+body { background-color: #e6f0fa; }
+body { background-color: rgba(250, 247, 242, 0.5); }
+body { background: linear-gradient(#faf7f2, #fff); }
+body { color: #faf7f2; }
+body { background: #cfcbc4; }
+body { background: #f0f5e6; }

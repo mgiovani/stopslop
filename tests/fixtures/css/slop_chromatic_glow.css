@@ -1,0 +1,7 @@
+.primary {
+  box-shadow: 0 6px 20px rgba(122, 56, 232, 0.3); /* expect: SLOP065 */
+}
+
+.logo {
+  text-shadow: 0 0 10px #66b2ff; /* expect: SLOP065 */
+}
