@@ -59,7 +59,7 @@ Tier A findings exit 1 and fail CI. Tier B findings warn. See [usage](https://gi
 
 ## What it catches
 
-59 rules in 9 groups. `--list-rules` prints every rule with its group, tier, and state.
+62 rules in 10 groups. `--list-rules` prints every rule with its group, tier, and state.
 
 | Group | What it covers |
 |-------|----------------|
@@ -72,6 +72,7 @@ Tier A findings exit 1 and fail CI. Tier B findings warn. See [usage](https://gi
 | `format` | Typographic and Markdown affectations |
 | `provenance` | Embedded image metadata that names how or by what an image was made |
 | `design` | Visual tells of generated UI, read from CSS, `style=`, and utility classes |
+| `opinionated` | House policy, off until you name it: no docstrings, no comment over 8 words, no file over 300 lines |
 
 The per-rule table is in [docs/rules.md](https://github.com/mgiovani/stopslop/blob/main/docs/rules.md).
 

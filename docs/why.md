@@ -49,7 +49,9 @@ never scores a file as "written by AI" and never needs a model to say so.
   comment.
 - **No member-level hallucination detection.** It can't tell you that
   `requests.get_json()` isn't a real method: that's a type checker's job.
-- **No general code-comment style/verbosity grading.** In code files it
+- **No general code-comment style/verbosity grading by default.** The opt-in
+  `opinionated` group bans docstrings and long comments as a house policy, not
+  as a tell. Otherwise, in code files it
   flags specific junk patterns (preamble, attribution, elision, a comment
   that only repeats the statement under it, and an opt-in cap on comment
   length), not comment style or density in general. Prose files additionally get the

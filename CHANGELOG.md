@@ -5,6 +5,10 @@ migration notes live here.
 
 ## Unreleased
 
+- New `opinionated` group with its own `OPN` prefix: docstring or doc comment
+  (OPN001), comment over 8 words (OPN002) and file over 300 lines (OPN003).
+  These are house policy, not AI tells. All three are Tier A and off until you
+  select `opinionated`, `OPN` or a code; `select = ["ALL"]` skips them.
 - English prose checks for high connective density (SLOP058) and few
   explicit subordinate clause markers (SLOP059). Both are opt-in Tier B rules.
 - SLOP041 now requires both uniform sentence lengths and repeated word

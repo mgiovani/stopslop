@@ -17,7 +17,7 @@ just --list                 # every recipe; each one is a single command you can
 ## Architecture
 
 - `main.rs` calls `cli::run` and returns its exit code. Keep every decision out of it.
-- Rule modules import `context`, `diagnostic`, `registry`, `lang`, `prose`, `prose_words`, `style`, `color`, `suppress`, and sibling rules for shared helpers. Never `cli`, `engine`, `output`, `walk`, or `git`.
+- Rule modules import `comments`, `context`, `diagnostic`, `registry`, `lang`, `prose`, `prose_words`, `style`, `color`, `suppress`, and sibling rules for shared helpers. Never `cli`, `engine`, `output`, `walk`, or `git`.
 - A rule that wants a new fact gets a `LintContext` field computed once per file, never a new argument threaded through `engine`.
 - `engine` owns selection (`resolve_enabled`) and per-file dispatch (`lint_file`), `walk` owns the parallel file walk, `output` owns rendering, `cli` wires them together.
 - Rules receive source text and an AST index, never a path to open. I/O stays in `walk`, `git`, `config`, `baseline`, and the one manifest scan in `imports_data::DepIndex::discover`, which `cli` runs before the walk.
@@ -27,10 +27,10 @@ just --list                 # every recipe; each one is a single command you can
 
 ## Adding a rule
 
-1. Take the next free `SLOPNNN` and add `src/rules/<group>/<tell>.rs` with `pub static RULE: RuleDef` and `fn check`.
+1. Take the next free `SLOPNNN` (`OPNNNN` for a house policy that is no AI tell, see the `opinionated` group) and add `src/rules/<group>/<tell>.rs` with `pub static RULE: RuleDef` and `fn check`.
 2. Declare the module in `src/rules/<group>/mod.rs` and the static in `registry::RULES`.
 3. Put the code in exactly one `groups.rs` entry. `groups_partition_every_rule` fails otherwise.
-4. Open at Tier B. Tier A is for findings with no judgment call in them, because Tier A fails CI.
+4. Open at Tier B. Tier A is for findings with no judgment call in them, because Tier A fails CI. `opinionated` rules are Tier A and off by default.
 5. Set `langs` to `lang::CODE_LANGS`, `lang::PROSE_LANGS` or, for a rule that reads `ctx.style`, `lang::STYLE_LANGS` unless the rule is narrower, and add fixtures under `tests/fixtures/<lang>/` for every language listed: one file carrying `expect:` markers and one clean file carrying none. `every_declared_lang_has_a_fixture_witness` fails when the marked file is missing. A rule declaring `Html` needs a witness under `tests/fixtures/html/`. Also declare `natlangs`: `lang::ALL_NATLANGS` when the rule has no natural-language lexicon (AST shape, punctuation, statistics), `&[NatLang::En]` otherwise. Add a `tests/fixtures/markdown/pt-br/` witness before declaring `NatLang::PtBr`; `natlang_witness` fails otherwise.
 6. Grep `src/` for each phrase before adding it to a panel. If another rule owns the span, drop the phrase.
 7. Keep the panel in the rule file. `prose_words.rs` holds the panels the prose density rules share and takes no new entries.
@@ -60,7 +60,8 @@ These bullets are SOLID, DDD, clean architecture, clean code, and YAGNI applied 
 ## Comments and docs
 
 - Clean code explains itself, so comments are rare. Rename, extract, or restructure before writing one.
-- Comment only a non-obvious why: a workaround, a subtle constraint, a deliberate tradeoff. One line, two at most.
+- Comment only a non-obvious why: a workaround, a subtle constraint, a deliberate tradeoff. Eight words at most, and no doc comments: this repo selects `opinionated`, so OPN001 and OPN002 fail CI.
+- Keep every file at or under 300 lines, inline tests aside (OPN003). Split by responsibility, never into `utils2`.
 - Never write a comment that restates the line under it. SLOP042 flags that pattern in linted code and the crate holds itself to it.
 - Evidence stays out of the source. Corpus rates, measurements, issue numbers, and rejected alternatives go in the commit message, the PR body, `bench/candidates.toml`, or the bench reports.
 - Delete a comment you come across that restates the code or carries evidence that belongs elsewhere.
@@ -80,11 +81,12 @@ These bullets are SOLID, DDD, clean architecture, clean code, and YAGNI applied 
 
 ## Invariants
 
-- Panel disjointness: no span may be flagged by two rules. Grep first, then drop the phrase whose owner already exists.
+- Panel disjointness: no span may be flagged by two rules. Grep first, then drop the phrase whose owner already exists. `opinionated` rules are exempt: they judge size and presence, not wording.
+- `ALL` in a select never enables `opinionated`. In `ignore`, suppressions and per-file ignores it does cover the group.
 - Cross-language disjointness: a token spelled the same in two languages lives in exactly one panel, the English one when it's slop in both. A pt-BR entry whose head word is also an English word must be a multi-word phrase.
 - `groups.rs` partitions `RULES` exactly. `ALL` is special-cased inside `groups::expand` and never joins the table.
 - Tier and `default_on` are separate axes: A plus on blocks CI, B plus on warns, B plus off is
-  opt-in. Tier C is the one exception: it means the threshold has not been scored against a
+  opt-in, A plus off is the `opinionated` group. Tier C is the one exception: it means the threshold has not been scored against a
   labelled corpus yet, so it is always `default_on: false`, enforced by
   `registry::tier_c_rules_are_default_off`. Custom rules keep their own rule: the user wrote
   them, so they are on whatever tier they declare.

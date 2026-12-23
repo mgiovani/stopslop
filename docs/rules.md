@@ -20,6 +20,7 @@ code or prefix does, including `--select`, `--ignore`, and the
 | `format` | Typographic and Markdown affectations |
 | `provenance` | Embedded image metadata that names how or by what an image was made |
 | `design` | Visual tells of generated UI, read from CSS, `style=`, and utility classes |
+| `opinionated` | House policy rather than AI tells: no docstrings, no comment over 8 words, no file over 300 lines. Never on unless you name it |
 
 ```bash
 stopslop --select artifact,structure   # the mechanical, high-confidence rules only
@@ -33,7 +34,23 @@ prints the full mapping.
 `ALL` is a reserved selector, not a group: `--select ALL` (or `select =
 ["ALL"]` in config) runs every registered rule plus any `[[custom-rule]]`
 entries from your config. SLOP010 is the one exception: it stays off until
-`--check-imports` is passed.
+`--check-imports` is passed. The `opinionated` group is the other: `ALL` in a
+select skips it, so ask for it by name.
+
+### Opinionated rules
+
+```toml
+extend-select = ["opinionated"]   # or "OPN", or one code such as "OPN003"
+```
+
+The `OPN` codes enforce one taste in clean code. Human code breaks them all the
+time, so a finding says nothing about who wrote a file. They are Tier A: once
+you opt in, they fail the run. `ignore = ["ALL"]`, per-file ignores and
+`ai-slop-ignore: ALL` do cover them.
+
+Some doc comments do real work: clap turns `///` into `--help` text, and
+FastAPI publishes docstrings. Move that text into a string argument, or list the
+file under `[per-file-ignores]`.
 
 ## Rules
 
@@ -98,13 +115,18 @@ entries from your config. SLOP010 is the one exception: it stays off until
 | SLOP057 | format | Decorative separator glyph | B, on | JS, TS, JSX, TSX, Python, Go, Rust, Markdown, MDX, Text, reST, HTML | en, pt-BR | A `·`, `•` or `→` between two tokens, with a space or no-break space on each side (`Home · Docs`). Checks prose, code string literals, JSX text, and HTML text and attributes. JSX and HTML entities count, and so do `\u` escapes in JavaScript and TypeScript strings. The file must contain at least two matches, with one finding per glyph. A tight `DALL·E` stays quiet, and so does a glyph that opens a line, list item, heading, quote or table cell. Prose skips code spans and blocks, front matter, HTML tags, `<pre>` and `<code>`, link destinations, image alt text, reST directives and doctests, and MDX comments, imports and exports. Code comments, Python docstrings and HTML script and style bodies are skipped |
 | SLOP058 | verbosity | High connective density | B, off | Markdown, MDX, Text, reST, HTML | en | At least two paragraphs of 50+ words and three or more sentences each use basic connectives for at least 10% of their words |
 | SLOP059 | verbosity | Sentence simplicity | B, off | Markdown, MDX, Text, reST, HTML | en | Across 15+ statements of six or more words, at most 10% contain an explicit subordination marker |
+| OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Type directives (`/** @type`), license headers, `# Safety` sections and generated files are exempt |
+| OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Linter directives, `SAFETY:` notes, license headers, PEP 723 script blocks and generated files are exempt |
+| OPN003 | opinionated | File over 300 lines | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A file with more than 300 lines, blank lines included. Rust's inline `#[cfg(test)]` modules do not count, and generated files are exempt. For another cap, use a `max-lines` [custom rule](configuration.md#file-rules) |
 
-Every rule is exactly one of four states, `--list-rules` prints the TIER,
+Every rule is exactly one of five states, `--list-rules` prints the TIER,
 DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any given rule at a glance:
 
 - **Tier A, on by default (14 rules)**: mechanical artifacts (SLOP001–009,
   SLOP011–013, SLOP046–047) with no legitimate reading. A finding here fails
   the run (exit 1) and blocks CI.
+- **Tier A, off by default (3 rules)**: the `opinionated` group. The checks are
+  mechanical, but the policy is a taste, so you opt in by name.
 - **Tier B, on by default (37 rules)**: everything else except SLOP010,
   SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
