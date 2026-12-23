@@ -16,7 +16,7 @@ fn javascript_extensions_match_typescript_fixtures() {
         let path = entry.unwrap().path();
         let (index, extensions): (_, &[&str]) = match path.extension().and_then(|e| e.to_str()) {
             Some("ts") => (0, &["js", "mjs", "cjs"]),
-            Some("tsx") => (1, &["jsx"]),
+            Some("tsx") => (1, &["jsx", "js"]),
             _ => continue,
         };
         let source = fs::read_to_string(&path).unwrap();

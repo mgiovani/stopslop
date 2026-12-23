@@ -2,6 +2,7 @@
 name = "stopslop"
 version = "0.7.1"
 edition = "2021"
+rust-version = "1.91"
 description = "A fast linter for AI slop in code, prose, stylesheets and images. No model, no API key, zero tokens."
 license = "MIT"
 repository = "https://github.com/mgiovani/stopslop"

@@ -131,11 +131,14 @@ releases.
 
 The `design` group reads three places a generated UI keeps its styling:
 `.css`/`.scss` files, `<style>` bodies and `style=`/`class=` attributes in
-`.html`, and `style={{ }}` objects plus `className` strings in `.jsx` and `.tsx`. One
+`.html`, and `style={{ }}` objects plus `className` strings in `.tsx`, `.jsx`
+and `.js`. In
+`.html` that includes markup the prose rules skip, such as `<svg>`,
+`<template>`, `<pre>` and `<code>`. One
 `StyleDoc` per file holds the declarations and the utility-class lists, so a
 rule never re-parses a stylesheet. SCSS parses with the plain CSS grammar:
 nesting and plain declarations work, but `$variables` and `@include` can hide a
-neighboring declaration. `.min.css` files are skipped. A suppression directive works in
+neighboring declaration. Minified files (`.min.css`, `.min.js`) are skipped. A suppression directive works in
 `/* */` inside a `.css` file, in a `//` comment that opens its line in a `.scss`
 file, and in an HTML comment for `.html`; a `/* */` comment inside a `<style>`
 body is not read as a directive.
