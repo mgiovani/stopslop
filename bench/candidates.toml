@@ -69,6 +69,7 @@ dropped = [
   "Cross-document verbatim lede reuse: a Rule never sees a second file; this belongs in the bench pipeline, not in a rule.",
   "Spectral ridge of the azimuthally averaged FFT (SLOP049) on 60 real (FFHQ, LSUN), 70 GAN (ProGAN, StyleGAN2) and 60 Midjourney images: median prominence 0.088 real, 0.088 GAN, 0.098 diffusion; p90 0.163, 0.162, 0.226. The splits do not separate on JPEG-dominated data, so the rule ships at Tier C, off by default, threshold 0.4 above the real max of 0.383 (two repo screenshots scored 0.28 and 0.35). Images under 256 px are skipped, not scored.",
   "Zero-width space and homoglyph perturbations: evasion attacks with no corpus evidence here, and security-linter territory.",
+  "Text-like line ratio for code files (arXiv 2605.04157): prose-shaped lines inside ERROR nodes over non-blank lines, at 5%, 10% and 25%. It separates only the adversarial Python cell. Human JSX in .ts files, Go files with cut-off block comments and Rosetta terminal transcripts reach the same ratios, so SLOP060 flags the line instead of scoring the file.",
   "Statistical features from the papers (whitespace averages, AST depth, TTR, readability indices, perplexity, Self-BLEU): each needs a model or a corpus-calibrated threshold the papers do not publish.",
 ]
 
@@ -149,16 +150,20 @@ density gate; this line-level count is an upper bound on what that gate would se
 
 [[candidate]]
 name = "Bare fence language tag left at the head of a source file"
+shipped = "SLOP003"
 kind = "code"
 langs = "code"
 scope = "file-first-line"
 ignorecase = true
 regex = '''^\s*(rust|python|typescript|javascript|golang|go|ts|js|py|bash|sh|json|cpp|java)[,:]?\s*$'''
 relation = "extend SLOP003; the same paste artifact with the backticks already stripped"
-tier = "B"
+tier = "A"
 notes = """Only a chat reply carries a fence, and when the backticks are removed the language
 tag survives as a line that is not valid syntax in any of these languages. The head-of-file
-scope is load-bearing: the same word appears mid-file as a legitimate identifier."""
+scope is load-bearing: the same word appears mid-file as a legitimate identifier. Shipped
+2026-12-23 on the first non-blank line only, without the json, cpp and java tags or a trailing
+comma or colon: 11 AI-side files, 5 of them in the semeval13 hybrid and adversarial cells, and no
+human file."""
 
 [[candidate]]
 name = "Literal backslash-n paragraph break in prose"
@@ -191,6 +196,7 @@ as a genre marker, and the doubled close as the separating form."""
 
 [[candidate]]
 name = "Chat prose leaked outside any comment or string"
+shipped = "SLOP060"
 kind = "code"
 langs = "code"
 scope = "line"
@@ -202,7 +208,27 @@ notes = """A prose sentence at file scope with no comment marker and no quotes, 
 does not parse: the chat reply minus the fence. This line regex is a weak proxy and hits
 docstrings and block-comment interiors, which is why the human rate is not zero; a real rule
 would read tree-sitter ERROR nodes and exclude comment and string spans, and only that
-implementation can be measured honestly."""
+implementation can be measured honestly. Compiled rule, 2026-12-23: 77/500 semeval13
+ai-adversarial Python, 19 files across the plain AI cells, and 3 human files (2 in rosetta
+Python, 1 in hairosetta TypeScript), all three real prose pasted outside a comment. Dropping the
+unindented requirement adds JSX text in .ts files and cut-off block comments from human code."""
+
+[[candidate]]
+name = "Updated-code lead-in: Here is the updated code"
+shipped = "SLOP011"
+kind = "prose"
+langs = "prose"
+natlangs = "en"
+scope = "line"
+ignorecase = true
+regex = '''^[ \t]*here(?: is|['\u2019]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):'''
+relation = "extend SLOP011; in code comments SLOP002 owns only the contracted Here's the form"
+tier = "A"
+notes = """Measured 2026-12-23: no human file and no AI file. The AI prose cells hold essays and
+answers, not code replies, so the corpus shows the phrase is rare in human docs and cannot show
+that it separates. The colon right after the noun is load-bearing: without it the pattern hits
+the updated code of conduct and an updated dress code. The adjectives full, complete and final are left out: the Rust book writes
+Here's the full code for reference."""
 
 [[candidate]]
 name = "Fabricated demo-data announcement in a comment"

@@ -1,0 +1,4 @@
+interpreters = dict(
+    fallback=
+    python
+)

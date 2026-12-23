@@ -18,6 +18,8 @@ You're asking about the rollback procedure, so here is the summary.
 As an AI language model, I do not have access to real-time information.
 ```
 
+Here is the updated rollback script:
+
 <!-- expect-line: 3 SLOP011 -->
 <!-- expect-line: 5 SLOP011 -->
 <!-- expect-line: 7 SLOP011 -->
@@ -25,3 +27,4 @@ As an AI language model, I do not have access to real-time information.
 <!-- expect-line: 11 SLOP011 -->
 <!-- expect-line: 13 SLOP011 -->
 <!-- expect-line: 15 SLOP011 -->
+<!-- expect-line: 21 SLOP011 -->
