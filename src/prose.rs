@@ -231,11 +231,12 @@ impl<'a> ProseDoc<'a> {
         let url_spans = merge_overlapping(url_spans);
         let words = masked.split_whitespace().count();
         let comments = scan_visible_comments(source, &masked, &line_starts);
+        let columns = ColumnMemo::default();
         let attr_values = scan
             .attrs
             .iter()
             .map(|&(s, e)| {
-                let (line, col) = compute_line_col(&line_starts, source, s);
+                let (line, col) = columns.line_col(&line_starts, source, s);
                 TextNode {
                     text: &source[s..e],
                     start_byte: s,

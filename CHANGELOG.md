@@ -5,13 +5,14 @@ migration notes live here.
 
 ## Unreleased
 
-### Changed
-
 - `exclude` and `[per-file-ignores]` globs resolve from the directory of the
   project's `stopslop.toml`, so a run from a subdirectory gives the same result
   as a run from the root.
 - `exclude` now applies to files named on the command line, including the file
   lists a pre-commit hook passes. Use `--no-config` to lint an excluded file.
+- Building from source needs Rust 1.91 or later.
+- Minified HTML and CSS on one long line no longer take quadratic time to
+  resolve finding columns.
 
 ## 0.7.1
 

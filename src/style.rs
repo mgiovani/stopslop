@@ -612,7 +612,7 @@ mod tests {
     fn line_col_survives_a_byte_inside_a_multibyte_character() {
         let doc = css("a { content: \"\u{e9}\" }\n");
         let mid = doc.source.find('\u{e9}').unwrap() + 1;
-        assert_eq!(doc.line_col(mid).0, 1);
+        assert_eq!(doc.line_col(mid), (1, 15));
         assert_eq!(doc.line_col(usize::MAX).0, 2);
     }
 
