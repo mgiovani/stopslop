@@ -60,6 +60,8 @@ Datasets in the registry, none committed to this repo:
 | Name | What it covers | Human split | Generators | License |
 |---|---|---|---|---|
 | Go 1.13 src | Go | pinned-2019 | n/a | BSD-3-Clause |
+| Hugo 0.61.0 | Go | pinned-2019 | n/a | Apache-2.0 |
+| Prometheus 2.14.0 | Go | pinned-2019 | n/a | Apache-2.0 |
 | CPython 3.8.0 Lib and Doc | Python and reStructuredText | pinned-2019 | n/a | PSF-2.0 |
 | Rust 1.40.0 std | Rust | pinned-2019 | n/a | MIT or Apache-2.0 |
 | TypeScript 3.7.2 src | TypeScript | pinned-2019 | n/a | Apache-2.0 |
