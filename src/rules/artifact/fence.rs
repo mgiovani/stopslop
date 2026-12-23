@@ -19,6 +19,22 @@ pub static RULE: RuleDef = RuleDef {
 
 static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*```[A-Za-z0-9_+-]*\s*$").unwrap());
 
+static LANGUAGE_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^\s*(?:python3?|py|typescript|tsx?|javascript|jsx?|rust|rs|golang|go|bash|sh|shell)\s*$",
+    )
+    .unwrap()
+});
+
+// mid-file, the same word is an identifier
+fn leading_language_tag(source: &str) -> Option<(usize, &str)> {
+    source
+        .split('\n')
+        .enumerate()
+        .find(|(_, line)| !line.trim().is_empty())
+        .filter(|(_, line)| LANGUAGE_TAG.is_match(line))
+}
+
 // offsets and line numbers must match the original
 pub(crate) fn blank_fence_lines(source: &str) -> Cow<'_, str> {
     if !source.contains("```") {
@@ -64,6 +80,16 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         }
         byte_offset += line.len() + 1; // +1 for the '\n' consumed by split
     }
+    if let Some((row, line)) = leading_language_tag(ctx.source) {
+        out.push(Diagnostic::at_fix(
+            rule,
+            ctx,
+            row + 1,
+            line.len() - line.trim_start().len() + 1,
+            "bare language tag opens the file, left over from a markdown code fence",
+            "delete the line",
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +120,25 @@ mod tests {
             Cow::Borrowed(_)
         ));
         assert_eq!(blank_fence_lines("x = 1 // ```"), "x = 1 // ```");
+    }
+
+    #[test]
+    fn finds_a_language_tag_only_on_the_first_non_blank_line() {
+        assert_eq!(leading_language_tag("python\nx = 1\n"), Some((0, "python")));
+        assert_eq!(
+            leading_language_tag("\n\nGo \r\npackage a\n"),
+            Some((2, "Go \r"))
+        );
+        for src in [
+            "",
+            "\n\n",
+            "f(\n    go\n)\n",
+            "# python\nx = 1\n",
+            "python = 1\n",
+            "gopher\n",
+        ] {
+            assert_eq!(leading_language_tag(src), None, "{src:?}");
+        }
     }
 
     #[test]

@@ -9,3 +9,5 @@ We review every pull request within a few business days and try to leave clear f
 The onboarding guide covers the basics, and if you're asking about advanced setup, the wiki has a deeper walkthrough.
 
 Thinking about scaling this process further, we plan to add a second reviewer for large changes next quarter.
+
+Here is the full script for reference, and here is the updated code of conduct it links to.

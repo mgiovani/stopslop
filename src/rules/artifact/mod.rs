@@ -1,4 +1,5 @@
 pub mod attribution;
+pub mod bare_prose;
 pub mod citation;
 pub mod demo_block;
 pub mod elision;
