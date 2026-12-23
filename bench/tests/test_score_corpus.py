@@ -1,13 +1,3 @@
-"""Unit tests for `bench/score_corpus.py` and `bench/corpus/*`.
-
-Runnable via `python3 bench/score_corpus.py --self-check` (which discovers this package) or
-directly via `python3 -m unittest discover -s bench/tests -t bench -v`. Both invocations put
-`bench/` on `sys.path`, which is what makes `import score_corpus` and `from corpus... import
-...` resolve; the explicit insert below is a fallback for running this file on its own.
-
-One `TestCase` per concern, ported from the single `self_check()` function this crate used to
-carry inline: every assertion there has a home here, none dropped.
-"""
 import argparse
 import json
 import os
@@ -65,8 +55,6 @@ class TestApplicableDesign(unittest.TestCase):
     DOC_LANGS = {"CSS": "css", "HTML": "html", "TSX": "tsx"}
 
     def documented_design_langs(self):
-        """{code: {lang}} read from the design rows of the docs/rules.md table, whose Languages
-        column mirrors each `RuleDef.langs`."""
         found = {}
         with open(self.RULES_DOC, encoding="utf-8") as fh:
             for line in fh:
@@ -225,7 +213,6 @@ class TestHfPaging(unittest.TestCase):
 
     def test_hf_get_cached_short_circuits_on_a_cache_hit(self):
         with tempfile.TemporaryDirectory() as tmp:
-            # `.invalid` is a reserved TLD (RFC 2606), so a bug here hangs, not lies.
             cache_path = os.path.join(tmp, "cached.json")
             with open(cache_path, "w", encoding="utf-8") as fh:
                 json.dump({"ok": True}, fh)
@@ -428,8 +415,6 @@ class TestCli(unittest.TestCase):
 
 
 class TestRuleVerdict(unittest.TestCase):
-    """Each branch of `rule_verdict`, which backs both the results.json scoreboard and (once
-    switched over) `bench/analyze_corpus.py`'s `candidate_verdict`."""
 
     def test_nodata_below_min_ai_files(self):
         self.assertEqual(rule_verdict(0, 100, MIN_AI_FILES - 1, 100), "nodata")
@@ -450,8 +435,7 @@ class TestRuleVerdict(unittest.TestCase):
         self.assertEqual(rule_verdict(20, 100, 20, 100), "chance")  # lift 1.0
 
     def test_constants_match_the_html_template(self):
-        # bench/report_template.html hardcodes MIN_AI_FILES = 15, SEPARATES_LIFT = 3,
-        # SEPARATES_RATE = 1; a drift here would silently desync the scoreboard from the page.
+        # report_template.html hardcodes these thresholds
         self.assertEqual((MIN_AI_FILES, SEPARATES_LIFT, SEPARATES_RATE), (15, 3, 1))
 
 
@@ -483,8 +467,6 @@ class TestScoreboard(unittest.TestCase):
                   "rules": {"SLOP003": {"files": 20, "findings": 25}}}]
         rows = scoreboard(cells, applicable, {"SLOP003": {}}, {"ai-ds": ["SLOP003"]}, dataset_meta_by_name)
         self.assertEqual(rows[0]["a"], {"f": 0, "t": 0, "r": 0.0}, "na_rules excludes the cell from pooling")
-        # dsHits and "any" are raw per-cell hit counts, independent of na_rules -- matching
-        # bench/report_template.html's `hits(c, code)`, which never consults na_rules either.
         self.assertEqual(rows[0]["ds_hits"], ["ai-ds"])
         self.assertEqual(rows[0]["any"], 20)
 
@@ -501,8 +483,6 @@ class TestReportResults(unittest.TestCase):
         )
 
     def test_results_payload_survives_json_dumps(self):
-        # Every set has to be converted at the payload boundary, and a stray set here is a
-        # crash at the end of a 20-minute run otherwise.
         fake_cell = {
             "files": 2, "empty": 0, "index": {"00000.py": {"generator": "gpt-4", "words": 3}},
             "hits": {"SLOP003": {"00000.py"}}, "totals": {"SLOP003": 1},

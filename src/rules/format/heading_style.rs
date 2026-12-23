@@ -16,32 +16,12 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Emoji, counted and reported separately from [`SYMBOL`] below: an arrow is not an emoji, and
-/// reporting one as "emoji used as ... marker" is simply wrong. Separate classes also mean
-/// separate thresholds, so one emoji plus one arrow no longer sum to the ≥2 that fires.
-///
-/// `\p{Emoji_Presentation}` (supported by the `regex` crate's default unicode feature, verified
-/// against 1.10) misses "text-default" emoji -- Emoji=Yes but needing a trailing U+FE0F to render
-/// colored -- so those are allow-listed explicitly, verified against Unicode's `emoji-data.txt`.
-/// Note 🛠 U+1F6E0 is astral AND text-default, so "high codepoint => Emoji_Presentation" is not a
-/// safe shortcut. `\p{Extended_Pictographic}` is deliberately NOT used as the base instead: it is
-/// a forward-compatibility superset for line-breaking/ZWJ and would match unassigned codepoints.
+// text-default emoji lack Emoji_Presentation, so are listed
 const EMOJI: &str = r"(?:\p{Emoji_Presentation}|[\u{27A1}\u{2714}\u{25AA}\u{26A0}\u{1F6E0}])";
 
-/// Plain `Sm`/`So` symbols with no emoji properties at all, used decoratively as markers.
-///
-/// Excluded on purpose: `»` U+00BB (quotation punctuation far more often than a bullet);
-/// U+2500-257F box drawing (structural ASCII-art glyphs -- a block/divider pattern, not a
-/// heading prefix); U+2014 em dash (`rules::emdash` owns it); `•` U+2022 (a *fake* bullet, since
-/// GFM won't parse it as a list marker at all -- a different tell needing a different message).
+// em dash is excluded: the emdash rule owns
 const SYMBOL: &str = r"[→⇒➔✓✗✘●▸★☆✦]";
 
-/// A marker directly after heading hashes, opening a bullet, or leading a bare line. `(?m)` so
-/// `^` is per-line. The gap between the marker-opener (`#`s / bullet char) and the marker is
-/// `[ \t]+`, NOT `\s+`: `\s` matches `\n`, so an unconstrained gap can glue an empty
-/// heading/bullet line to an unrelated marker-leading line on the NEXT line (a phantom cross-line
-/// match) -- the same "`\s` matches `\n`" anchoring bug this codebase already guards against
-/// elsewhere (see residue.rs's `[ \t]*` opener anchor).
 fn marker_re(class: &str) -> Regex {
     Regex::new(&format!(
         r"(?m)^[ \t]{{0,3}}(?:#{{1,6}}[ \t]+{class}|[-*+][ \t]+{class}|{class}[ \t]+\S)"
@@ -52,28 +32,17 @@ fn marker_re(class: &str) -> Regex {
 static EMOJI_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| marker_re(EMOJI));
 static SYMBOL_MARKER_RE: LazyLock<Regex> = LazyLock::new(|| marker_re(SYMBOL));
 
-/// Guard for (b): at least one pair of consecutive lowercase words somewhere outside heading
-/// lines — evidence the document actually uses sentence case, so an all-caps/style doc (which
-/// has nothing to contrast against) never fires.
 static SENTENCE_CASE_GUARD_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?-u:\b)[a-z]{2,}\s+[a-z]{2,}(?-u:\b)").unwrap());
 
-/// Markdown table separator row (e.g. `| --- | --- |`, `:-:|:-:`): evidence a body is a table,
-/// not thin prose, for sub-check (c) below.
 static TABLE_SEPARATOR_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$").unwrap()
 });
 
-/// HTML comments (incl. this harness's own `<!-- expect-line: ... -->` test markers): stripped
-/// out of a section body before word/sentence counting in sub-check (c) -- a trailing comment
-/// is not prose.
 static HTML_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<!--[\s\S]*?-->").unwrap());
 
-/// A sentence boundary, for the crude sentence count in sub-check (c): any run of `.`/`!`/`?`.
 static SENTENCE_END_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[.!?]+").unwrap());
 
-/// Heading text that opens a reference/appendix-style section: conventionally short by nature,
-/// not a slop signal. Matched as a case-insensitive prefix of the (trimmed) heading text.
 const REFERENCE_HEADINGS: &[&str] = &[
     "references",
     "appendix",
@@ -90,8 +59,6 @@ const REFERENCE_HEADINGS: &[&str] = &[
     "bibliography",
 ];
 
-/// Brazilian-Portuguese twin of [`REFERENCE_HEADINGS`], consulted only when `NatLang::PtBr` is
-/// enabled: exact lowercase prefixes, same shape as the English list.
 const REFERENCE_HEADINGS_PT_BR: &[&str] = &[
     "referências",
     "referencias",
@@ -125,12 +92,7 @@ const STOPWORDS: &[&str] = &[
     "as", "from", "into", "over", "per", "via", "vs", "is", "are",
 ];
 
-/// Brazilian-Portuguese twin of [`STOPWORDS`], consulted only when `NatLang::PtBr` is enabled.
-/// Under the default union, some of these are spelled the same as ordinary English words --
-/// "do" (of the) and "no" (in the) chief among them -- so an English heading using either as a
-/// capitalized word ("Do Not Panic") now has it excused from the title-case count too. That's a
-/// small English-side cost, and it's lenient: a heading with those words left lowercase still
-/// counts as title case, never the reverse.
+// do and no collide with English; lenient
 const STOPWORDS_PT_BR: &[&str] = &[
     "o", "os", "um", "uma", "e", "ou", "de", "da", "do", "das", "dos", "em", "no", "na", "nos",
     "nas", "por", "para", "com", "sem", "sobre", "ao", "à", "aos", "às", "que",
@@ -150,8 +112,6 @@ fn starts_capitalized(word: &str) -> bool {
         .is_some_and(|c| c.is_uppercase())
 }
 
-/// A heading (already known to have >=3 total words) is title-cased when >=80% of its
-/// non-stopword tokens start with an uppercase letter.
 fn is_title_case_heading(text: &str, use_pt_br: bool) -> bool {
     let non_stop: Vec<&str> = text
         .split_whitespace()
@@ -164,18 +124,7 @@ fn is_title_case_heading(text: &str, use_pt_br: bool) -> bool {
     capitalized * 100 >= 80 * non_stop.len()
 }
 
-/// (a) emoji-as-marker lines, (b) title-cased headings, and (c) thin sections, each an
-/// independent sub-check that emits at most one diagnostic, anchored at its first offender.
-/// Byte of the first marker line when at least two exist, else None.
-///
-/// Matching runs over `doc.masked` so fenced/inline code is excluded, but the match is then
-/// re-checked against `ctx.source`: masking blanks inline code to spaces, which MANUFACTURES the
-/// marker position this rule keys on. `` - `feat` → **Features** `` masks to `-        → ...`,
-/// where the arrow now looks like it directly follows the bullet even though real content sits
-/// between them in the source. Two of the rule's four hits across a 130-document corpus were this
-/// artifact, and it affects every character in both classes, not just arrows. `ctx.source` is
-/// already consulted elsewhere in this file (see the fence check in sub-check (c)) for the same
-/// "the mask hides the truth" reason.
+// masked inline code manufactures false marker positions
 fn marker_run(doc: &crate::prose::ProseDoc, ctx: &LintContext, re: &Regex) -> Option<usize> {
     let mut lines = 0usize;
     let mut first = None;
@@ -237,9 +186,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         }
     }
 
-    // Checked against ctx.source, not masked: masking blanks fence markers to spaces, which
-    // would hide a code-fenced body. Fires only at 2+ thin candidates -- a single short section
-    // is normal. Never on HTML, where one-sentence feature cards are the page's design.
     if doc.paragraphs.is_some() {
         return;
     }
@@ -370,8 +316,6 @@ mod tests {
         assert_eq!(diags[0].code, "SLOP021");
     }
 
-    /// Inline code blanks to spaces in `doc.masked`, so `` - `feat` → **Features** `` used to
-    /// look like a bullet immediately followed by an arrow. Real content sits between them.
     #[test]
     fn blanked_inline_code_does_not_manufacture_a_marker() {
         let src = "- `feat` \u{2192} **Features**\n- `fix` \u{2192} **Bug Fixes**\n- `docs` \u{2192} **Documentation**\n";
@@ -390,15 +334,12 @@ mod tests {
         );
     }
 
-    /// Separate counters: one emoji and one symbol are one of each, not two of anything.
     #[test]
     fn one_emoji_plus_one_symbol_does_not_reach_either_threshold() {
         let src = "- \u{1F680} Ship it fast.\n\u{2192} Then report the path.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// `\p{Emoji_Presentation}` misses text-default emoji (Emoji=Yes, needs U+FE0F to render
-    /// colored); they are allow-listed explicitly.
     #[test]
     fn flags_text_default_emoji_missed_by_the_property_class() {
         let src = "- \u{26A0} Check the quota first.\n- \u{2714} Then confirm the rollout.\n";
@@ -410,11 +351,9 @@ mod tests {
     #[test]
     fn mid_sentence_arrows_and_excluded_symbols_are_not_markers() {
         for src in [
-            // Technical notation, not a marker: the arrow is not in marker position.
             "The pipeline maps input \u{2192} output.\nIt then maps output \u{2192} report.\nFinally report \u{2192} archive.\n",
             // U+00BB is quotation punctuation.
             "\u{00BB} First quoted line.\n\u{00BB} Second quoted line.\n\u{00BB} Third quoted line.\n",
-            // Box drawing is structural ASCII art, a different pattern entirely.
             "\u{250C} root\n\u{251C} child\n\u{2514} leaf\n",
         ] {
             assert!(
@@ -428,8 +367,6 @@ mod tests {
 
     #[test]
     fn flags_title_case_headings_with_sentence_case_guard() {
-        // Each heading has a real 2-sentence body so this stays a pure title-case test -- an
-        // empty body would also trip the (c) thin-section sub-check, a different concern.
         let src = "# Getting Started With Setup\n\nThis is a normal sentence written in plain lowercase words.\n\n## Configuring Your Local Environment\n\nThis section walks through the environment variables read on startup. Override them locally when testing changes.\n\n## Reviewing The Final Report Now\n\nThis section explains where the report is generated. Reviewers check it before it ships to stakeholders.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -438,9 +375,6 @@ mod tests {
 
     #[test]
     fn empty_heading_does_not_glue_to_next_lines_emoji() {
-        // An empty heading followed by an unrelated emoji-leading line must not match as
-        // emoji-after-heading -- the gap can't cross the newline. Only the bullet is a real
-        // marker, staying under the >=2 threshold.
         let src = "##\n\u{1F680}Ship it now.\n\n- \u{1F4CC} Pin the release notes.\n- Plain bullet without any emoji here.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -461,8 +395,6 @@ mod tests {
 
     #[test]
     fn flags_thin_stacked_sections() {
-        // "Overview" has a real body (30 words); "Setup" and "Usage" are both near-empty --
-        // 2 thin candidates meets the >=2 floor, anchored at the first one ("Setup").
         let src = "# Guide\n\n## Overview\n\nThis section gives real explanatory detail about the guide so that it is clearly not a thin section by either word count or sentence count in this particular paragraph today.\n\n## Setup\n\nDone.\n\n## Usage\n\nRun it.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -472,33 +404,22 @@ mod tests {
 
     #[test]
     fn clean_single_thin_section_below_floor() {
-        // Only "Setup" is thin here; a single thin section under an otherwise normal document
-        // is completely ordinary and must not fire.
         let src = "# Guide\n\n## Overview\n\nThis section gives real explanatory detail about the guide so that it is clearly not a thin section by either word count or sentence count in this particular paragraph today.\n\n## Setup\n\nDone.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn clean_nested_and_reference_heading_thin_bodies_excluded() {
-        // "Configuration" nests a deeper heading (legitimate nesting); "Appendix" is
-        // reference-style. Neither counts toward the thin-section total, so this stays clean
-        // despite both looking near-empty.
         let src = "# Guide\n\n## Configuration\n\n### Basic Setup\n\nThis subsection has plenty of real detail about configuration options so that it is clearly not a thin section under any reasonable word or sentence count here today.\n\n## Appendix\n\nSee the reference table listed above for details.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn clean_code_and_table_bodies_excluded() {
-        // Both sections are near-empty by word count, but a body that's a code fence or a table
-        // is a legitimate structural pattern, not a thin section.
         let src = "# Guide\n\n## Example\n\n```\nfoo()\n```\n\n## Data\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// Each heading's lowercase word ("sobre"/"o", "de"/"para", "sem") is a Portuguese-only
-    /// stopword: none of the three headings clears the 80% per-heading threshold under English
-    /// alone (see `natlangs_gate_silences_pt_br_stopwords_under_en_only` below), only the union
-    /// (or Portuguese) does.
     #[test]
     fn flags_pt_br_title_case_headings_with_pt_br_stopwords() {
         let src = "# Vis\u{e3}o Geral sobre o Sistema\n\nThis is a normal sentence written in plain lowercase words.\n\n## Configura\u{e7}\u{e3}o de Ambiente para Desenvolvimento\n\nThis section walks through the environment variables read on startup. Override them locally when testing changes.\n\n## Testando Funcionalidades sem Erros\n\nThis section explains where the report is generated. Reviewers check it before it ships to stakeholders.\n";
@@ -514,17 +435,12 @@ mod tests {
         assert!(diagnostics_for_natlangs(src, &[NatLang::En]).is_empty());
     }
 
-    /// "Referências" is the Portuguese reference-heading set; a thin body under it must not count
-    /// toward the thin-section floor, same as English "Appendix" above.
     #[test]
     fn clean_pt_br_reference_heading_thin_body_excluded() {
         let src = "# Guide\n\n## Setup\n\nDone.\n\n## Refer\u{ea}ncias\n\nVer a lista completa no reposit\u{f3}rio.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// Under English-only, "Refer\u{ea}ncias" loses its reference-heading exemption, so its thin
-    /// body counts toward the floor alongside "Setup" -- the same source is clean under the union
-    /// (see `clean_pt_br_reference_heading_thin_body_excluded` above).
     #[test]
     fn natlangs_gate_silences_pt_br_reference_heading_exemption_under_en_only() {
         let src = "# Guide\n\n## Setup\n\nDone.\n\n## Refer\u{ea}ncias\n\nVer a lista completa no reposit\u{f3}rio.\n";

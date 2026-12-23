@@ -1,6 +1,3 @@
-//! Generic marker harness. Walks tests/fixtures/{typescript,python,go,rust,markdown,html,css}/** and, per file,
-//! diffs the rule engine's findings against inline `expect:`/`expect-line:` markers (§8 of PLAN).
-
 use regex::Regex;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -16,7 +13,6 @@ const LANG_DIRS: &[&str] = &[
     "css",
 ];
 
-/// The `opinionated` fixtures get their own run: every other fixture is full of comments.
 fn enabled_for(path: &Path) -> HashSet<&'static str> {
     let opinionated = path.components().any(|c| c.as_os_str() == "opinionated");
     let prefix = if opinionated { "OPN" } else { "SLOP" };
@@ -27,7 +23,6 @@ fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// Recursively collect every file under `dir`.
 fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -42,8 +37,6 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Parse `expect: SLOPNNN [SLOPMMM ...]` (same line) and `expect-line: NNN SLOPXXX` (anywhere)
-/// markers out of raw source text.
 fn parse_markers(source: &str) -> HashSet<(usize, String)> {
     let code_re = Regex::new(r"(?:SLOP|OPN)\d+").unwrap();
     let expect_line_re = Regex::new(r"expect-line:\s*(\d+)\s+((?:SLOP|OPN)\d+)").unwrap();
@@ -77,7 +70,6 @@ fn fixtures_match_markers() {
             let Some(lang) = Lang::from_path(&path) else {
                 continue;
             };
-            // Opt-in rules run too; SLOP010 stays off because check_imports is false.
             let settings = Settings {
                 enabled: enabled_for(&path),
                 deps: None,
@@ -103,20 +95,10 @@ fn fixtures_match_markers() {
             checked += 1;
         }
     }
-    // Passes trivially with empty fixture dirs (WP0 lands alone).
     let _ = checked;
 }
 
-/// Declared `(rule, lang)` pairs that intentionally have no fixture exercising them. A rule that
-/// merely lacks a language-specific AST arm does not belong here when a shared path still fires
-/// for that language (SLOP037 reaches Rust through its email-regex check, see
-/// fixtures/rust/slop_reinvent.rs). Every entry is checked in both directions below.
-///
-/// The three `Lang::Image` rules (SLOP046-048) also live here, for a different reason: their
-/// fixtures are binary PNG/JPEG/WebP bytes built in Rust, and a binary file cannot carry an
-/// inline `expect:` marker for this harness's `read_to_string` path to find. Their end-to-end
-/// coverage lives in its own harness, `tests/image_fixtures.rs`, which builds those bytes and
-/// asserts against `stopslop::engine::lint_image` directly.
+// image rules are covered in image_fixtures.rs
 const UNEXERCISED_LANGS: &[(&str, Lang)] = &[
     ("SLOP046", Lang::Image),
     ("SLOP047", Lang::Image),
@@ -124,10 +106,7 @@ const UNEXERCISED_LANGS: &[(&str, Lang)] = &[
     ("SLOP049", Lang::Image),
 ];
 
-// Tsx shares every dispatch arm with Ts and prose rules never dispatch on lang, so a
-// witness in one member covers the family. A no-op for a single member inside a family goes unseen.
-// HTML is its own family: it reaches the rules through a different masking path, so a Markdown
-// witness proves nothing about it.
+// HTML masks differently, so needs its own witness
 fn family(lang: Lang) -> Lang {
     match lang {
         Lang::Tsx => Lang::Ts,
@@ -163,7 +142,7 @@ fn every_declared_lang_has_a_fixture_witness() {
 
     let mut missing = Vec::new();
     for rule in stopslop::registry::RULES {
-        // SLOP010 is opt-in; its languages are covered by unit tests in src/rules/structure/imports.rs.
+        // SLOP010 is covered by imports.rs unit tests
         if !enabled.contains(rule.code) {
             continue;
         }

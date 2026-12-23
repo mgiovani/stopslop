@@ -4,17 +4,13 @@ use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
 use std::borrow::Cow;
 use tree_sitter::{Node, Parser, Point, Range};
 
-/// One `property: value` pair, wherever it was written: a CSS declaration, a `style="..."`
-/// attribute, or a `style={{ ... }}` object. Offsets are absolute in the source file.
 #[derive(Debug, Clone)]
 pub struct Decl<'a> {
-    /// Lowercase, kebab-case (`backgroundClip` in a JSX object arrives as `background-clip`).
+    // lowercase kebab-case, even from JSX objects
     pub property: Cow<'a, str>,
     pub value: &'a str,
     pub value_start: usize,
     pub start: usize,
-    /// Declarations written together share a block id: the CSS rule body, the attribute, or the
-    /// object literal.
     pub block: usize,
 }
 
@@ -22,17 +18,12 @@ pub struct Decl<'a> {
 pub struct ClassToken<'a> {
     pub text: &'a str,
     pub start: usize,
-    /// The variants in front of the utility, colons included (`md:hover:`).
     pub variant: &'a str,
-    /// See `utility`.
     pub utility: &'a str,
 }
 
-/// Declarations and utility-class lists of a Css, Html or Tsx file, collected once per file so
-/// the `design` rules never re-parse a `<style>` body or re-split a `style=` attribute.
 pub struct StyleDoc<'a> {
     pub decls: Vec<Decl<'a>>,
-    /// One token list per `class=` / `className=` attribute, across every string it holds.
     pub class_lists: Vec<Vec<ClassToken<'a>>>,
     source: &'a str,
     line_starts: Vec<usize>,
@@ -40,8 +31,7 @@ pub struct StyleDoc<'a> {
 }
 
 impl<'a> StyleDoc<'a> {
-    // ponytail: SCSS `$var:` and `@include` produce ERROR nodes that can swallow a neighbouring
-    // declaration; a full SCSS grammar would recover them.
+    // shortcut: SCSS can swallow declarations; needs grammar
     pub fn from_css(index: &NodeIndex<'_>, source: &'a str) -> Self {
         let mut decls = Vec::new();
         for node in index.nodes(&["declaration"]) {
@@ -50,8 +40,6 @@ impl<'a> StyleDoc<'a> {
         Self::finish(source, decls, Vec::new(), compute_line_starts(source))
     }
 
-    /// The doc of a parsed code file: stylesheet declarations for `Css`, `style=` and `className`
-    /// for `Tsx`. `None` for any other lang; Html builds through `from_html`.
     pub fn for_code(
         lang: Lang,
         index: &NodeIndex<'_>,
@@ -65,9 +53,7 @@ impl<'a> StyleDoc<'a> {
         }
     }
 
-    /// `<style>` bodies are re-parsed with the CSS grammar over their included ranges, so every
-    /// offset stays absolute; `class=` and `style=` come from the attribute values the prose
-    /// scan already collected.
+    // included ranges keep every offset absolute
     pub fn from_html(doc: &ProseDoc<'a>, source: &'a str) -> Self {
         let line_starts = compute_line_starts(source);
         let mut decls = Vec::new();
@@ -139,7 +125,6 @@ impl<'a> StyleDoc<'a> {
         }
     }
 
-    /// Declarations grouped by the block they were written in.
     pub fn blocks(&self) -> impl Iterator<Item = &[Decl<'a>]> {
         self.decls.chunk_by(|a, b| a.block == b.block)
     }
@@ -149,9 +134,7 @@ impl<'a> StyleDoc<'a> {
     }
 }
 
-/// The Tailwind utility a class token names: variants (`md:hover:`) and a leading or trailing
-/// important marker (`!`) stripped. Colons inside an arbitrary value (`bg-[url(a:b)]`) are not
-/// variant separators.
+// colons inside brackets are not variant separators
 pub fn utility(token: &str) -> &str {
     split_variant(token).1
 }
@@ -171,8 +154,7 @@ fn split_variant(token: &str) -> (&str, &str) {
     (variant, rest.trim_start_matches('!').trim_end_matches('!'))
 }
 
-/// Parses each `<style>` body on its own: a stray quote or CDATA marker in one would otherwise
-/// swallow every stylesheet after it.
+// a stray quote would swallow later stylesheets
 fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
     let mut parser = Parser::new();
     parser
@@ -189,9 +171,7 @@ fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
         .collect()
 }
 
-/// Splits `a: b; c: d` into (property, value, value_start, start) with offsets shifted by
-/// `base`. A `;` inside parentheses or quotes (a `url(data:...;base64,...)`) does not end a
-/// declaration.
+// semicolons inside url() or quotes never split
 fn split_declarations(text: &str, base: usize) -> Vec<(&str, &str, usize, usize)> {
     let mut out = Vec::new();
     let mut depth = 0usize;
@@ -253,8 +233,6 @@ fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
     });
 }
 
-/// A `class="..."` or `style="..."` attribute, given as the `name="value"` span the prose scan
-/// recorded. Values holding template syntax are skipped: they are not literal CSS.
 fn html_attribute<'a>(
     attr: &'a str,
     attr_start: usize,
@@ -337,7 +315,7 @@ fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
 
 fn kebab_case(camel: &str) -> String {
     let mut out = String::with_capacity(camel.len() + 4);
-    // React spells -ms-transform as `msTransform`, the only prefix with a lowercase first letter.
+    // msTransform: React's only lowercase vendor prefix
     if camel.starts_with("ms") && camel[2..].starts_with(|c: char| c.is_ascii_uppercase()) {
         out.push('-');
     }
@@ -392,8 +370,6 @@ fn strings_within<'s, 'a>(
         .take_while(move |s| s.end_byte <= end)
 }
 
-/// The text between the opening quote and its closing twin; an unterminated literal keeps its
-/// last character.
 fn unquote(raw: &str) -> &str {
     let Some(quote) = raw.chars().next() else {
         return raw;

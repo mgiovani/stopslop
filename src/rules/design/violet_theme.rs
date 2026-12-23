@@ -17,8 +17,7 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const TOKENS: &[&str] = &["primary", "ring", "accent", "sidebar-primary", "chart-1"];
-/// Names a generic design system rarely defines together; two of them in one block mark it as a
-/// shadcn theme rather than a site that happens to call its brand color `--primary`.
+// two markers separate shadcn from a plain --primary
 const MARKERS: &[&str] = &[
     "primary-foreground",
     "secondary-foreground",
@@ -33,7 +32,7 @@ const MARKERS: &[&str] = &[
 const MIN_MARKERS: usize = 2;
 const FIX: &str = "set --primary to the brand color";
 
-/// `--color-primary` is the Tailwind v4 `@theme` spelling of shadcn's `--primary`.
+// Tailwind v4 spells --primary as --color-primary
 fn token_name(property: &str) -> &str {
     let name = property.strip_prefix("--").unwrap_or("");
     name.strip_prefix("color-").unwrap_or(name)
@@ -45,7 +44,6 @@ fn is_violet_value(value: &str) -> bool {
         .is_some_and(is_violet)
 }
 
-/// One finding per theme block, anchored on its first violet token.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {

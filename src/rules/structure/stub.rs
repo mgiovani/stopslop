@@ -51,11 +51,6 @@ fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnos
     }
 }
 
-/// @abstractmethod / @overload on the immediate wrapper; nearest enclosing class's
-/// superclasses containing Protocol/ABC(Meta); nearest enclosing class's own name
-/// suggesting an informal abstract base/mixin (Base/Abstract/Mixin); or a class method
-/// whose entire body is a message-carrying `raise NotImplementedError("...")` — all
-/// common Python idioms for interface methods that never import the abc module.
 fn is_exempt_python(ctx: &LintContext, func: Node) -> bool {
     if let Some(parent) = func.parent() {
         if parent.kind() == "decorated_definition" {
@@ -102,8 +97,6 @@ fn is_exempt_python(ctx: &LintContext, func: Node) -> bool {
     false
 }
 
-/// The function body's sole statement after stripping a leading docstring, or `None` if
-/// there's more than one (or zero).
 fn sole_body_stmt(body: Node) -> Option<Node> {
     let mut cursor = body.walk();
     let mut stmts: Vec<Node> = body.named_children(&mut cursor).collect();
@@ -117,11 +110,7 @@ fn sole_body_stmt(body: Node) -> Option<Node> {
     (stmts.len() == 1).then(|| stmts[0])
 }
 
-/// The body must be exactly one of: pass / `...` / `raise NotImplementedError(...)`. A
-/// docstring followed by `pass`/`...` is a documented no-op hook, not a stub -- cpython-lib
-/// (pinned 2019 human stdlib) puts 42 of 135 SLOP008 findings on a body whose first statement
-/// is a docstring. A docstring in front of `raise NotImplementedError` still flags: it documents
-/// the interface, not an intentional no-op.
+// docstring plus pass is a documented no-op
 fn is_stub_body_python(ctx: &LintContext, body: Node) -> bool {
     let Some(stmt) = sole_body_stmt(body) else {
         return false;
@@ -135,8 +124,6 @@ fn is_stub_body_python(ctx: &LintContext, body: Node) -> bool {
     stmt.kind() == "raise_statement" && ctx.node_text(&stmt).contains("NotImplementedError")
 }
 
-/// The same leading-docstring shape `sole_body_stmt` strips before counting the remainder,
-/// checked again here because that helper (shared with `is_exempt_python`) discards the fact.
 fn has_leading_docstring(body: Node) -> bool {
     let mut cursor = body.walk();
     let first = body.named_children(&mut cursor).next();
@@ -146,8 +133,6 @@ fn has_leading_docstring(body: Node) -> bool {
     })
 }
 
-/// `raise NotImplementedError("explains why")` — a non-empty string-literal argument is
-/// near-always deliberate interface documentation, not an AI-left stub.
 fn raises_with_message(ctx: &LintContext, raise: Node) -> bool {
     let Some(call) = raise.named_child(0).filter(|n| n.kind() == "call") else {
         return false;
@@ -191,7 +176,6 @@ fn is_stub_body_rust(ctx: &LintContext, body: Node) -> bool {
     matches!(ctx.node_text(&m), "todo" | "unimplemented")
 }
 
-/// Any ancestor `mod_item` preceded by a `#[cfg(test)]`-ish `attribute_item` sibling.
 pub(crate) fn is_cfg_test_ancestor(ctx: &LintContext, node: Node) -> bool {
     let mut cur = node;
     while let Some(parent) = cur.parent() {
@@ -336,10 +320,8 @@ mod tests {
 
     #[test]
     fn python_message_carrying_not_implemented_exempt() {
-        // AuthBase/cookiejar-style: raise with an explanatory message, no ABC/Base/Mixin needed.
         let src = "class C:\n    def __call__(self, r):\n        raise NotImplementedError(\"Auth hooks must be callable.\")\n";
         assert_eq!(lint(Lang::Python, src).len(), 0);
-        // Sanity: a message-less raise on a plain (non-Base/Mixin) class is still flagged.
         let src2 = "class C:\n    def f(self):\n        raise NotImplementedError\n";
         assert_eq!(lint(Lang::Python, src2).len(), 1);
     }

@@ -4,9 +4,6 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, Lang};
 use crate::registry::RuleDef;
 
-/// Off by default (issue #61): pinned 2019 standard libraries write long rationale comments on
-/// purpose, so 20.38% (450/2,208) of verified human files cross the cap against 0.50% (25/5,000)
-/// AI, and length-matched codemirage Python inverts the same way (5.80% vs 0.20%).
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP043",
     name: "Comment that runs long",
@@ -18,9 +15,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// Steidl, Hummel & Jürgens (ICPC 2013): developers keep 30-plus-word inline comments for their
-// global information, which belongs in doc comments and READMEs. Measured here: 6-10% of human
-// plain comment blocks exceed 40 words; this repo was at 21%.
 const MAX_WORDS: usize = 40;
 const FIX: &str = "keep the reason in a sentence or two; the rest belongs in a doc comment, the \
 README or the commit message";
@@ -45,8 +39,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Go has no doc-comment syntax: a `//` outside a function body (on a type, a field, a grouped
-/// const or var) is godoc, so only comments inside function bodies are judged there.
 fn function_bodies(ctx: &LintContext) -> Vec<(usize, usize)> {
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     for n in ctx.nodes(&["function_declaration", "method_declaration", "func_literal"]) {
@@ -64,8 +56,6 @@ fn inside(ranges: &[(usize, usize)], c: &TextNode) -> bool {
     i > 0 && c.end_byte <= ranges[i - 1].1
 }
 
-/// A license header is boilerplate nobody wrote for this file, and commented-out code isn't
-/// prose (it fails the symbol-density test the same way a line of code would).
 fn is_exempt(block: &[TextNode]) -> bool {
     let body: String = block
         .iter()

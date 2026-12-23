@@ -1,5 +1,3 @@
-"""The markdown report: per-dataset tables, per-lang summary matrices, and the provenance
-divider between verified and unverified human splits."""
 import subprocess
 
 from .common import APPLICABLE, PROVENANCE_NOTE, UNSCOREABLE_NOTE, VERIFIED
@@ -7,8 +5,6 @@ from .metrics import LOW_SUPPORT, MIN_GENERATOR_FILES, density, dist, fmt_ratio,
 
 
 def generator_table(cell, applicable, na_rules):
-    """rule x generator hit%, generators with >= MIN_GENERATOR_FILES files, rules with
-    >= LOW_SUPPORT total hits in this cell."""
     by_generator = {}
     for name, meta in cell["index"].items():
         by_generator.setdefault(meta.get("generator", "unknown"), []).append(name)
@@ -32,8 +28,6 @@ def generator_table(cell, applicable, na_rules):
 
 
 def detail_table(by_label, lang, na_rules):
-    """One markdown table for a (dataset, lang) pair: rule rows, human/ai(+robustness)
-    columns, precision/prior/lift when both human and ai are present."""
     applicable = APPLICABLE[lang]
     human, ai = by_label.get("human"), by_label.get("ai")
     robustness = [l for l in ("ai-paraphrased", "ai-refined", "ai-adversarial") if l in by_label]
@@ -109,10 +103,6 @@ def detail_table(by_label, lang, na_rules):
 
 
 def lang_summary_matrix(lang, datasets_built, registry, only):
-    """rows = APPLICABLE[lang] + the two union rows; columns = each dataset with a cell of
-    this lang, H%/A% (blank when a side is absent, n/a for a dataset's na_rules). `only`
-    restricts the columns to a set of dataset names, which is how the verified and unverified
-    halves of the report get their own matrices."""
     cols = []  # (dataset_name, header_suffix, by_label)
     for name, by_lang in datasets_built.items():
         if lang not in by_lang or name not in only:
@@ -159,13 +149,10 @@ def has_human(ds):
 
 
 def is_verified(ds):
-    """A dataset's human split counts toward the pooled human rates only when its provenance
-    clears the bar; an AI-only dataset has no human split to qualify and is never pooled."""
     return has_human(ds) and ds.get("human_provenance") in VERIFIED
 
 
 def split_by_provenance(names, registry):
-    """(verified, unverified) dataset names: the divider the report and the HTML page draw."""
     verified = [n for n in names if is_verified(registry[n])]
     return verified, [n for n in names if n not in set(verified)]
 

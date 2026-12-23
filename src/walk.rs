@@ -8,8 +8,7 @@ use std::sync::Mutex;
 pub struct Stats {
     pub files: u64,
     pub skipped: u64,
-    /// Files whose lint panicked and was skipped. Non-zero makes the run exit non-zero however
-    /// clean the findings look, so a crashed rule can never read as a passing lint.
+    // a crashed rule must never read as passing
     pub panicked: u64,
     pub lines: u64,
     pub wall_secs: f64,
@@ -28,34 +27,24 @@ impl Stats {
     }
 }
 
-/// Per-file body shared by `lint_paths` (parallel walk) and `lint_files` (fixed list).
 #[derive(Default)]
 struct Accumulator {
     diags: Mutex<Vec<Diagnostic>>,
-    // Atomics, not the diags Mutex: the walk is parallel and one relaxed add per file is cheaper
-    // than taking the diag lock that already runs per file.
+    // atomics are cheaper than the diagnostics lock
     files: AtomicU64,
     skipped: AtomicU64,
     panicked: AtomicU64,
     lines: AtomicU64,
 }
 
-/// A file this size is generated, vendored, or a data blob that got a source extension, not
-/// something anyone reads a review comment about. The 20 MB stress input lints in ~1.7 s, so
-/// this leaves ordinary large documents alone and only catches the pathological ones (issue
-/// #21, H2). A documented constant rather than a flag: nobody has asked to tune it.
+// larger files are generated blobs, not code
 const MAX_FILE_BYTES: u64 = 64 << 20;
 
 fn over_size_limit(bytes: usize) -> bool {
     bytes as u64 > MAX_FILE_BYTES
 }
 
-/// Runs one file's lint so a panicking rule costs that file instead of the run. Without this a
-/// panic unwinds out of the walker's closure, aborts every other worker, and poisons the
-/// diagnostics `Mutex`, so a whole scan is lost to one bad rule on one bad input.
-///
-/// The caller reports the file and counts it in `Stats::panicked`, which makes the run exit
-/// non-zero: a crashed rule must never read as a clean lint (issue #21, H1).
+// one panic would poison the Mutex, losing everything
 fn isolated<T>(lint: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(lint)).ok()
 }
@@ -121,9 +110,6 @@ impl Accumulator {
         }
     }
 
-    /// `None` from `engine::lint_image` is "these bytes are no container format we know", which
-    /// is a skip, not a clean file. Images have no lines, so `self.lines` is left alone rather
-    /// than faked.
     fn lint_image(&self, path: &Path, cwd: &Path, bytes: &[u8], settings: &Settings) {
         let display = display_path(path, cwd);
         match isolated(|| engine::lint_image(display, bytes, settings)) {
@@ -162,15 +148,13 @@ impl Accumulator {
     }
 }
 
-/// `[glob]` -> negated-glob override matching config `exclude` entries, shared by both entry
-/// points so config excludes apply the same way to a walked root or a git-selected file list.
 fn exclude_override(cwd: &Path, exclude: &[String]) -> anyhow::Result<Option<Override>> {
     if exclude.is_empty() {
         return Ok(None);
     }
     let mut ov = OverrideBuilder::new(cwd);
     for glob in exclude {
-        // Gitignore syntax anchors on a leading `/`; a bare `a.md` would match at any depth.
+        // leading slash anchors; bare globs match anywhere
         let anchored = glob.strip_prefix('.').filter(|g| g.starts_with('/'));
         ov.add(&format!("!{}", anchored.unwrap_or(glob)))?;
     }
@@ -178,7 +162,7 @@ fn exclude_override(cwd: &Path, exclude: &[String]) -> anyhow::Result<Option<Ove
 }
 
 fn excluded(ov: &Override, path: &Path, directory: bool) -> bool {
-    // An absolute path is outside the project, where a parent's name says nothing about it.
+    // parent names outside the project mean nothing
     let depth = if path.is_absolute() { 1 } else { usize::MAX };
     path.ancestors()
         .take(depth)
@@ -209,7 +193,6 @@ pub(crate) fn lint_paths_from(
         }
     }
     let overrides = exclude_override(Path::new("."), exclude)?;
-    // Dedup roots (canonicalized) so passing the same path twice doesn't double-report.
     let mut seen = std::collections::HashSet::new();
     let roots: Vec<&PathBuf> = roots
         .iter()
@@ -221,7 +204,6 @@ pub(crate) fn lint_paths_from(
         .filter(|r| seen.insert(r.canonicalize().unwrap_or_else(|_| (*r).clone())))
         .collect();
     let Some((first, rest)) = roots.split_first() else {
-        // Every root was excluded, or a library caller passed none.
         return Ok((Vec::new(), Stats::default()));
     };
     let mut builder = WalkBuilder::new(first);
@@ -258,9 +240,6 @@ pub(crate) fn lint_paths_from(
     Ok(acc.finish())
 }
 
-/// Sequential entry point over a fixed file list (from `git::changed_files`), rather than a
-/// walked directory tree. A diff-sized file list is small; `lint_paths` above is the parallel
-/// shape to copy if a pre-commit ever needs to lint thousands of files at once.
 pub fn lint_files(
     files: &[PathBuf],
     exclude: &[String],
@@ -281,7 +260,6 @@ pub(crate) fn lint_files_from(
     let ov = exclude_override(Path::new("."), exclude)?;
     let acc = Accumulator::default();
     for path in files {
-        // Config `exclude` globs keep applying to git-selected files, same as a walked root.
         if ov
             .as_ref()
             .is_some_and(|ov| excluded(ov, &crate::paths::glob_path(&cwd, base, path), false))
@@ -303,7 +281,6 @@ mod tests {
     use super::*;
     use crate::engine::resolve_enabled;
 
-    /// Passing the same root twice must not duplicate findings.
     #[test]
     fn duplicate_root_does_not_duplicate_findings() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go");
@@ -327,8 +304,6 @@ mod tests {
         );
     }
 
-    /// Recursively collects `.go` files under `dir`, mirroring what the `ignore` walk should see
-    /// (the fixture dir isn't gitignored) so the test has an independent expected count.
     fn go_files(dir: &std::path::Path) -> Vec<PathBuf> {
         let mut out = Vec::new();
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -342,8 +317,6 @@ mod tests {
         out
     }
 
-    /// A panicking rule must cost its file and nothing else. The default hook still prints the
-    /// panic, which is the point -- the run reports it and keeps going.
     #[test]
     fn isolated_turns_a_panic_into_none_and_passes_a_value_through() {
         let hook = std::panic::take_hook();
@@ -354,7 +327,6 @@ mod tests {
         assert_eq!(isolated(|| 7), Some(7));
     }
 
-    /// The limit is a ceiling, not a target: a file exactly at it still gets linted.
     #[test]
     fn size_limit_is_exclusive_at_the_boundary() {
         assert!(!over_size_limit(MAX_FILE_BYTES as usize));
@@ -416,9 +388,6 @@ mod tests {
         assert_eq!(stats.files, 0);
     }
 
-    /// `-j 1` and `-j 4` must find the same diagnostics on the same tree; only wall time should
-    /// differ. Both sides go through `Accumulator::finish`'s sort, so a plain equality check is
-    /// enough -- the explicit re-sort here just makes that guarantee visible at the call site.
     #[test]
     fn threads_1_and_4_produce_identical_diagnostics() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go");
@@ -444,8 +413,6 @@ mod tests {
             !from_paths.is_empty(),
             "fixture dir should produce findings"
         );
-        // Diagnostic has no PartialEq; comparing Debug output is equivalent and avoids adding one
-        // just for this test.
         assert_eq!(format!("{from_files:?}"), format!("{from_paths:?}"));
     }
 
@@ -516,8 +483,6 @@ mod tests {
         assert_eq!(stats.skipped, files.len() as u64);
     }
 
-    /// Table-free CRC-32 (poly 0xEDB88320), bit by bit -- same algorithm `src/image.rs`'s own
-    /// unit tests use, so this builds a byte-valid PNG the real walk can read off disk.
     fn crc32(bytes: &[u8]) -> u32 {
         let mut crc: u32 = 0xFFFF_FFFF;
         for &b in bytes {
@@ -561,9 +526,6 @@ mod tests {
         }
     }
 
-    /// F: a real, parseable image with metadata must produce the expected finding and count as a
-    /// linted file, through the actual walk (`tests/image_fixtures.rs` calls `lint_image`
-    /// directly and never exercises this path).
     #[test]
     fn walk_lints_a_real_png_on_disk_and_finds_slop046() {
         let dir = tempfile::tempdir().unwrap();
@@ -578,8 +540,6 @@ mod tests {
         assert_eq!(stats.skipped, 0);
     }
 
-    /// F: a `.png` whose bytes match no image magic must count as skipped, not as a silently
-    /// clean linted file, matching how a non-UTF-8 text file is already counted.
     #[test]
     fn walk_skips_a_png_named_file_with_non_image_bytes_without_panicking() {
         let dir = tempfile::tempdir().unwrap();

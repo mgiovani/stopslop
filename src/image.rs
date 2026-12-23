@@ -1,10 +1,4 @@
-//! Byte-level metadata extraction for `Lang::Image`'s three container formats. This is the whole
-//! I/O-free byte layer image rules read: `ImageDoc::parse` never touches a filesystem path
-//! (`walk.rs` reads the bytes), and its output is immutable once built, same as `ProseDoc`.
-//!
-//! Format is decided by magic bytes, never the file extension: a `.png` whose bytes are really a
-//! JPEG parses as a JPEG. `Lang::from_path` only sees the extension, so a mismatch between the
-//! two is exactly the tell some rules exist to catch.
+// format comes from magic bytes, never the extension
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageFormat {
@@ -15,18 +9,10 @@ pub enum ImageFormat {
 
 #[derive(Debug, Clone)]
 pub struct MetaField {
-    /// tEXt/iTXt keyword, a segment name ("Exif", "XMP", "c2pa", "IPTC"), or a raw PNG chunk type
-    /// ("caBX", "eXIf").
     pub key: String,
-    /// UTF-8-lossy text, or a `printable` extract for a binary payload. Empty when `compressed`.
-    /// A UTF-16 EXIF `UserComment` evades `printable` too: its 0x00 high bytes break every run.
+    // UTF-16 EXIF UserComment evades the printable extract
     pub value: String,
-    /// Byte offset where the containing chunk/segment record starts in the file: the length
-    /// prefix for PNG and JPEG, the FourCC for WebP (whichever field each format's walk reads
-    /// first when it finds the record).
     pub offset: usize,
-    /// zTXt, or an iTXt with its compression flag set: the keyword decoded above is readable, but
-    /// the value is zlib-compressed and `value` is left empty rather than the compressed bytes.
     pub compressed: bool,
 }
 
@@ -34,22 +20,12 @@ pub struct MetaField {
 pub struct ImageDoc {
     pub format: ImageFormat,
     pub fields: Vec<MetaField>,
-    /// Raw file bytes, kept so a rule that needs pixels can decode on demand.
     pub bytes: Vec<u8>,
 }
 
-/// Hard cap on collected fields per file. A hostile PNG can carry millions of zero-length chunks;
-/// this bounds the `Vec` regardless of how many the walk finds, in the same spirit as
-/// `MAX_FIELD_BYTES` bounding each one. Measured on nine real generated and camera images
-/// (C2PA, EXIF, IPTC, A1111 and ComfyUI samples): the busiest carries 3 fields, so 256 leaves
-/// roughly 85x headroom over anything seen in practice.
+// hostile PNGs can carry millions of empty chunks
 const MAX_FIELDS: usize = 256;
 
-/// Hard cap on one field's value, in bytes, truncated (not dropped) at a UTF-8 char boundary. A
-/// C2PA manifest or an embedded ComfyUI workflow graph can run to megabytes; no rule needs more
-/// than a bounded prefix to see the tell it's looking for. Measured against the same corpus: the
-/// largest real field value is 16,933 bytes (a camera EXIF blob), so 64 KiB leaves roughly 3.9x
-/// headroom.
 const MAX_FIELD_BYTES: usize = 64 * 1024;
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -106,43 +82,24 @@ fn truncate_value(mut s: String) -> String {
     s
 }
 
-/// Latin-1 is a direct byte-to-codepoint mapping for 0..=255, unlike UTF-8 -- this is what PNG
-/// `tEXt`/`zTXt` keywords and values are specified to carry. Each `0x80..=0xFF` byte doubles to
-/// two UTF-8 bytes, so the input is capped at `MAX_FIELD_BYTES / 2` first: PNG chunk data is
-/// u32-length and attacker-controlled, and doubling the whole chunk into a String before
-/// `truncate_value` gets to trim it is exactly the allocation `MAX_FIELD_BYTES` exists to bound.
+// cap input first: Latin-1 bytes double in UTF-8
 fn latin1_lossy(bytes: &[u8]) -> String {
     let cap = bytes.len().min(MAX_FIELD_BYTES / 2);
     bytes[..cap].iter().map(|&b| b as char).collect()
 }
 
-/// `String::from_utf8_lossy` over a run of lone continuation bytes emits a 3-byte U+FFFD per
-/// input byte, so the input is capped at `MAX_FIELD_BYTES / 3` first for the same reason
-/// `latin1_lossy` caps its own input above: PNG and WebP payload sizes are u32 and
-/// attacker-controlled. JPEG's segment payloads are u16-bounded (max ~64 KiB) and skip this --
-/// see `parse_jpeg`'s XMP arm.
+// cap input first: lossy UTF-8 can triple size
 fn utf8_lossy_bounded(bytes: &[u8]) -> String {
     let cap = bytes.len().min(MAX_FIELD_BYTES / 3);
     String::from_utf8_lossy(&bytes[..cap]).into_owned()
 }
 
-/// Splits `data` at its first `0x00`, returning `(before, after)`, or `None` when there is no
-/// null byte -- a malformed field the caller skips rather than misreads.
 fn split_null(data: &[u8]) -> Option<(&[u8], &[u8])> {
     let pos = data.iter().position(|&b| b == 0)?;
     Some((&data[..pos], &data[pos + 1..]))
 }
 
-/// PNG chunk walk: `length` (u32 BE, data only), 4-byte ASCII type, `length` bytes of data, then
-/// a 4-byte CRC this parser never validates (the metadata tell doesn't depend on it). Every
-/// bound comes from `checked_add` + `slice::get`, so a hostile length can only shorten the walk,
-/// never panic or allocate past what `bytes` already holds.
-///
-/// A chunk type that isn't all-ASCII-alphabetic is skipped rather than stopping the whole walk:
-/// its length field is still structurally present, so `pos` can still advance past it, and only
-/// an exact match on a known `chunk_type` ever produces a field, so treating a bogus type like
-/// any other unrecognized one can't misread it as a real chunk. Without this, one planted bogus
-/// chunk would hide every real chunk after it.
+// skip bogus chunk types, or they hide others
 fn parse_png(bytes: &[u8]) -> Vec<MetaField> {
     let mut fields = Vec::new();
     let mut pos = PNG_SIGNATURE.len();
@@ -219,9 +176,6 @@ fn parse_png(bytes: &[u8]) -> Vec<MetaField> {
     fields
 }
 
-/// keyword\0 compression-flag compression-method language-tag\0 translated-keyword\0 text. The
-/// text is UTF-8 only when the compression flag is 0; a set flag means it's zlib-compressed, so
-/// `value` is left empty (see `MetaField::compressed`'s doc comment).
 fn parse_itxt(data: &[u8], offset: usize) -> Option<MetaField> {
     let (keyword, rest) = split_null(data)?;
     let &compression_flag = rest.first()?;
@@ -246,10 +200,7 @@ const JPEG_XMP_PREFIX: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const JPEG_C2PA_PREFIX: &[u8] = b"JP";
 const JPEG_IPTC_PREFIX: &[u8] = b"Photoshop 3.0\0";
 
-/// JPEG segment walk, starting right after SOI (`FFD8`). `0xFF` fill bytes between segments are
-/// skipped per the JPEG spec (any number may precede a marker); `0xD0..=0xD9` and `0x01` carry no
-/// length and are stepped over whole. Stops at SOS (`FFDA`): everything past it is
-/// entropy-coded scan data, not another segment.
+// past SOS is scan data, not segments
 fn parse_jpeg(bytes: &[u8]) -> Vec<MetaField> {
     let mut fields = Vec::new();
     let mut pos = 2usize;
@@ -276,8 +227,6 @@ fn parse_jpeg(bytes: &[u8]) -> Vec<MetaField> {
             break;
         };
         let seg_len = u16::from_be_bytes(len_bytes.try_into().unwrap()) as usize;
-        // seg_len counts its own two bytes, so it can never be smaller than that and still name
-        // a valid segment.
         if seg_len < 2 {
             break;
         }
@@ -299,8 +248,7 @@ fn parse_jpeg(bytes: &[u8]) -> Vec<MetaField> {
                 );
             }
             0xE1 if payload.starts_with(JPEG_XMP_PREFIX) => {
-                // seg_len is u16, so payload is already <= ~64 KiB -- no separate
-                // utf8_lossy_bounded cap needed the way PNG/WebP's u32 payloads need one.
+                // u16 segment length already bounds the payload
                 push_field(
                     &mut fields,
                     "XMP".to_string(),
@@ -334,9 +282,7 @@ fn parse_jpeg(bytes: &[u8]) -> Vec<MetaField> {
     fields
 }
 
-/// WebP RIFF chunk walk, starting right after the `RIFF` + size + `WEBP` header. Chunk sizes are
-/// little-endian (unlike PNG/JPEG's big-endian lengths) and payloads are padded to an even byte
-/// that the size field itself does not count.
+// little-endian; even padding is not counted in size
 fn parse_webp(bytes: &[u8]) -> Vec<MetaField> {
     let mut fields = Vec::new();
     let mut pos = 12usize;
@@ -380,15 +326,7 @@ fn parse_webp(bytes: &[u8]) -> Vec<MetaField> {
     fields
 }
 
-/// Runs of 4+ printable-ASCII bytes (`0x20..=0x7E`), joined by `\n`. This is the whole reason the
-/// crate needs no CBOR decoder, no zlib and no EXIF IFD parser: CBOR encodes text as
-/// length-prefixed raw UTF-8 and TIFF stores ASCII tag values verbatim, so `trainedAlgorithmicMedia`,
-/// a C2PA claim-generator string and an EXIF `Software` value all survive into this extract as
-/// literal substrings between the binary framing bytes that break the runs around them.
-///
-/// this can't tell which EXIF tag a string came from -- every run reads the same
-/// whether it was tag `0x0131` (Software) or `0x010F` (Make). Upgrade path: parse IFD0 and read
-/// tag `0x0131` by its actual offset once a rule needs that precision.
+// shortcut: cannot tell which EXIF tag a string
 fn printable(bytes: &[u8]) -> String {
     let mut out = String::new();
     let mut run_start = None;
@@ -405,9 +343,6 @@ fn printable(bytes: &[u8]) -> String {
             }
             _ => {}
         }
-        // Cap the run in progress, not just between runs: an unbroken printable run (a JSON or
-        // base64 blob) would otherwise scan and allocate the whole payload before the
-        // between-runs check above ever fires.
         if let Some(start) = run_start {
             let remaining = MAX_FIELD_BYTES.saturating_sub(out.len());
             if i + 1 - start >= remaining {
@@ -429,20 +364,14 @@ fn push_printable_run(out: &mut String, run: &[u8]) {
     if !out.is_empty() {
         out.push('\n');
     }
-    // `run` is ASCII 0x20..=0x7E by construction, so this is always valid UTF-8.
     out.push_str(std::str::from_utf8(run).unwrap());
 }
 
-/// Side of the square luma crop the spectral rule transforms; a power of two for the radix-2 FFT.
 pub const CROP: usize = 256;
 
-/// Hard cap on decoded pixels. A decompression bomb declares its dimensions in a few header bytes;
-/// checking them before the decoder allocates keeps the cost bounded regardless of file size.
+// check before decoding: guards against decompression bombs
 const MAX_PIXELS: usize = 64 * 1024 * 1024;
 
-/// Centre `CROP`x`CROP` luma crop (0..255, row-major) of a PNG or JPEG, or `None` when the format
-/// is unsupported (WebP), the image is smaller than the crop, over `MAX_PIXELS`, or won't decode.
-/// Decoding is deliberately outside `ImageDoc::parse`: only the opt-in spectral rule pays for it.
 pub fn luma_crop(bytes: &[u8], format: ImageFormat) -> Option<Vec<f32>> {
     let (w, h, channels, pixels) = match format {
         ImageFormat::Png => decode_png(bytes)?,
@@ -499,8 +428,6 @@ fn decode_jpeg(bytes: &[u8]) -> Option<(usize, usize, usize, Vec<u8>)> {
 mod tests {
     use super::*;
 
-    /// Table-free CRC-32 (poly 0xEDB88320), bit by bit, so the test PNGs below carry a real CRC
-    /// per chunk without vendoring a lookup table stopslop's own parser never reads.
     fn crc32(bytes: &[u8]) -> u32 {
         let mut crc: u32 = 0xFFFF_FFFF;
         for &b in bytes {
@@ -612,7 +539,6 @@ mod tests {
     #[test]
     fn png_declared_length_past_end_stops_without_panic() {
         let mut bytes = png(&[("tEXt", &text_chunk("before", "ok"))]);
-        // A second chunk header claiming far more data than actually follows.
         bytes.extend_from_slice(&500_000u32.to_be_bytes());
         bytes.extend_from_slice(b"tEXt");
         bytes.extend_from_slice(b"short");
@@ -673,9 +599,6 @@ mod tests {
     #[test]
     fn parse_reports_format_from_magic_bytes_alone() {
         let jpeg_bytes = jpeg(&[]);
-        // `Lang::from_path` would resolve a ".png" file to `Lang::Image` from the extension
-        // alone; `ImageDoc::parse` takes no path or extension and only ever looks at these
-        // bytes, so it must report the real format regardless of what a caller named the file.
         let doc = ImageDoc::parse(&jpeg_bytes).unwrap();
         assert_eq!(doc.format, ImageFormat::Jpeg);
     }
@@ -694,7 +617,7 @@ mod tests {
             out.extend_from_slice(payload);
         }
         out.extend_from_slice(&[0xFF, 0xDA, 0, 0]); // SOS: entropy data begins
-        out.push(0xAB); // one byte of "scan data" that must never be parsed as a segment
+        out.push(0xAB);
         out
     }
 
@@ -786,7 +709,6 @@ mod tests {
 
     #[test]
     fn jpeg_malformed_segment_missing_length_bytes_stops_without_panic() {
-        // SOI, then a marker with only one byte of its two-byte length field before EOF.
         let bytes = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00];
         let doc = ImageDoc::parse(&bytes).unwrap();
         assert!(doc.fields.is_empty());
@@ -794,7 +716,6 @@ mod tests {
 
     #[test]
     fn jpeg_malformed_segment_length_below_two_stops_without_panic() {
-        // A segment length must count its own two bytes, so 1 can never be valid.
         let bytes = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x01];
         let doc = ImageDoc::parse(&bytes).unwrap();
         assert!(doc.fields.is_empty());
@@ -802,7 +723,6 @@ mod tests {
 
     #[test]
     fn jpeg_malformed_segment_length_past_end_stops_without_panic() {
-        // Declared length claims far more payload than actually follows.
         let bytes = vec![0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0xFF, 0x00];
         let doc = ImageDoc::parse(&bytes).unwrap();
         assert!(doc.fields.is_empty());
@@ -840,8 +760,6 @@ mod tests {
 
     #[test]
     fn webp_too_short_for_header_is_not_recognized() {
-        // Fewer than the 12 bytes `RIFF` + size + `WEBP` needs; ImageDoc::parse must fall through
-        // to `None` rather than reading past the end of `bytes`.
         assert!(ImageDoc::parse(b"RIFF").is_none());
     }
 
@@ -876,24 +794,15 @@ mod tests {
         let bytes = png(&[("tEXt", &text_chunk("k", &huge)), ("IEND", &[])]);
         let doc = ImageDoc::parse(&bytes).unwrap();
         assert_eq!(doc.fields.len(), 1);
-        // `latin1_lossy` caps its own input at MAX_FIELD_BYTES / 2 (its worst-case 2x expansion
-        // guard), so a pure-ASCII value that never actually expands still lands there, not at
-        // MAX_FIELD_BYTES -- see `latin1_lossy_caps_input_before_worst_case_expansion` below for
-        // the case that does need the full 2x margin.
         assert_eq!(doc.fields[0].value.len(), MAX_FIELD_BYTES / 2);
     }
 
-    /// A1: `printable` must cap the run it's scanning, not just the gap between runs, or a single
-    /// unbroken printable run scans and allocates the whole input before ever checking the cap.
     #[test]
     fn printable_caps_a_single_unbroken_run() {
         let huge = vec![b'a'; MAX_FIELD_BYTES * 4];
         assert_eq!(printable(&huge).len(), MAX_FIELD_BYTES);
     }
 
-    /// A2: `latin1_lossy` must cap its input slice itself, not rely on a caller's `truncate_value`
-    /// downstream -- called directly (bypassing `push_field`), a huge all-high-bit input used to
-    /// return an unbounded 2x-expanded String.
     #[test]
     fn latin1_lossy_caps_input_before_worst_case_expansion() {
         let huge = vec![0x80u8; MAX_FIELD_BYTES * 4]; // every byte doubles to 2 UTF-8 bytes
@@ -902,8 +811,6 @@ mod tests {
         assert!(out.is_char_boundary(out.len()));
     }
 
-    /// Same as above for the `from_utf8_lossy` family (3x worst case), used by `parse_itxt`'s
-    /// value and both WebP arms.
     #[test]
     fn utf8_lossy_bounded_caps_input_before_worst_case_expansion() {
         let huge = vec![0x80u8; MAX_FIELD_BYTES * 4]; // a lone continuation byte -> 3-byte U+FFFD
@@ -912,8 +819,6 @@ mod tests {
         assert!(out.is_char_boundary(out.len()));
     }
 
-    /// `truncate_value`'s existing test only ever truncates single-byte ASCII, which would still
-    /// pass with a broken char-boundary back-off. This drives it with two-byte chars instead.
     #[test]
     fn truncate_value_backs_off_to_a_char_boundary_with_multi_byte_chars() {
         let s: String = std::iter::repeat_n('\u{80}', MAX_FIELD_BYTES).collect();
@@ -930,9 +835,6 @@ mod tests {
         data
     }
 
-    /// A3: `push_field` truncated `value` but not `key`. A `tEXt` chunk whose null separator sits
-    /// near the end of a huge chunk is an almost-entirely-keyword chunk, so pre-fix this key was
-    /// an unbounded String retained in the returned `ImageDoc`.
     #[test]
     fn text_chunk_key_is_truncated_when_null_separator_is_far_into_the_chunk() {
         let keyword = vec![b'k'; MAX_FIELD_BYTES * 4];
@@ -942,8 +844,6 @@ mod tests {
         assert!(doc.fields[0].key.len() <= MAX_FIELD_BYTES);
     }
 
-    /// Same bug, `parse_itxt`'s path: it built its `MetaField` inline instead of going through
-    /// `push_field`, so it had the same untruncated-`key` gap.
     #[test]
     fn itxt_key_is_truncated_when_null_separator_is_far_into_the_chunk() {
         let mut data = vec![b'k'; MAX_FIELD_BYTES * 4];

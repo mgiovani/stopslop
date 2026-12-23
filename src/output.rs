@@ -23,8 +23,6 @@ pub fn emit(
     }
 }
 
-/// Tier A blocks a build and Tier B does not, so a flat list buries the distinction that decides
-/// whether anyone has to act. Groups under one heading per tier, heaviest first.
 fn emit_markdown(diags: &[Diagnostic], w: &mut impl Write) -> std::io::Result<()> {
     if diags.is_empty() {
         return writeln!(w, "No stopslop findings.");
@@ -154,16 +152,9 @@ struct SarifTool {
 struct SarifDriver {
     name: &'static str,
     information_uri: &'static str,
-    /// One entry per enabled rule, so this stays bounded by the rule table however large the
-    /// document is -- unlike `results`, which is one entry per finding.
     rules: Vec<serde_json::Value>,
 }
 
-/// The `results` array, serialized straight off the diagnostics slice. Collecting it into a
-/// `Vec<serde_json::Value>` first held one owned map, string, and nested location object alive
-/// per finding until the whole document had been written: on `headings_20mb.md` (~195k findings)
-/// that peaked at 398 MB against `--format json`'s 143 MB for the same run. Serializing lazily
-/// keeps one result alive at a time (issue #21).
 struct SarifResults<'a>(&'a [Diagnostic]);
 
 impl serde::Serialize for SarifResults<'_> {
@@ -173,8 +164,7 @@ impl serde::Serialize for SarifResults<'_> {
         for d in self.0 {
             seq.serialize_element(&SarifResult {
                 rule_id: d.code,
-                // SARIF 2.1.0 restricts result.level to none/note/warning/error, so Tier C maps
-                // to `note` -- GitHub's `notice` is a workflow-command level and is invalid here.
+                // SARIF has no notice level for C
                 level: match d.tier {
                     Tier::A => "error",
                     Tier::B => "warning",
@@ -378,8 +368,6 @@ mod tests {
         );
     }
 
-    /// The streamed `results` array must carry everything the `json!` tree carried: the tier's
-    /// SARIF level, the fix folded into the message, and the 1-based region.
     #[test]
     fn sarif_result_carries_level_fix_and_region() {
         let diags = vec![Diagnostic {
@@ -437,14 +425,11 @@ mod tests {
         let a = body.find("Tier A").expect("Tier A heading");
         let b = body.find("Tier B").expect("Tier B heading");
         assert!(a < b, "blocking tier must come first:\n{body}");
-        // fail-on-tier = "B" makes Tier B gate, so its heading must never say it can't.
         assert!(body.contains("gates only with fail-on-tier"), "{body}");
         assert!(body.contains("`b.rs:1:2` **SLOP001**"), "{body}");
         assert!(body.contains("`a.md:1:2` **SLOP018**"), "{body}");
     }
 
-    /// A tier with no findings must not print an empty heading -- a "Tier A" header over nothing
-    /// reads as a build failure.
     #[test]
     fn markdown_omits_a_tier_with_no_findings() {
         let body = markdown_of(&[diag("SLOP018", Tier::B, "./a.md")]);
@@ -498,9 +483,6 @@ mod tests {
         assert_eq!(doc["stats"]["lines"], 42);
     }
 
-    /// SARIF 2.1.0 restricts `result.level` to none/note/warning/error. A value outside that
-    /// set (GitHub's workflow-command `notice`, say) is silently dropped by code scanning, so
-    /// the mapping is pinned here rather than left to the next reader to re-derive.
     #[test]
     fn sarif_level_uses_only_spec_valid_values() {
         let diags = [

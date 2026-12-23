@@ -6,8 +6,6 @@ use crate::registry::RuleDef;
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// `CODE_LANGS` plus `Html`: an elision comment shows up in a generated page's `<!-- ... -->` the
-/// same way it shows up in a `//`/`#` code comment (issue #29).
 const LANGS: &[Lang] = &[
     Lang::Ts,
     Lang::Tsx,
@@ -38,12 +36,7 @@ static RE_B: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\.\.\.\s*(existing code|rest of|unchanged|other methods|remaining)").unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RE_A`: a line-initial comment opening with an ellipsis then a
-/// "rest/remaining/unchanged" word or a "no change" phrase. `mant[ée]m`/`continua`/`permanece`
-/// and the `sem altera[çc][ãa]o`/`sem mudan[çc]as?` phrases are added on top of the bare nouns
-/// (`resto`, `restante`) because "kept as-is" is the more common way an assistant phrases this in
-/// Portuguese. ASCII-only panel, so the trailing `(?-u:\b)` is safe (issue #21) -- every
-/// alternative ends on an ASCII letter, none borders an accented one.
+// every alternative ends ASCII, so boundary is safe
 static RE_A_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?im)^\s*(?://|#|\*+|<!--)\s*\.\.\.?\s*(?:o |a |os |as )?(?:resto|restante|demais|existente|inalterad[oa]s?|manter|mant[ée]m|continua|permanece|sem altera[çc][ãa]o|sem altera[çc][õo]es|sem mudan[çc]as?)(?-u:\b)",
@@ -51,8 +44,6 @@ static RE_A_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RE_B`: the phrase anywhere in the comment, same scope as
-/// `RE_A_PT_BR`.
 static RE_B_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)\.\.\.\s*(?:c[óo]digo existente|resto d[oa]|restante d[oa]|demais m[ée]todos|o restante|sem altera[çc][õo]es|inalterad[oa])",
@@ -60,9 +51,6 @@ static RE_B_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// True iff everything from the start of `start_byte`'s line up to `start_byte` is whitespace,
-/// i.e. the node is the first non-whitespace thing on its line (kills trailing-after-code FPs
-/// and TS `...rest` spread, which is code with no comment node at all).
 fn is_first_on_line(source: &str, start_byte: usize) -> bool {
     let line_start = source[..start_byte].rfind('\n').map(|i| i + 1).unwrap_or(0);
     source[line_start..start_byte]
@@ -77,9 +65,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         if c.is_doc || !is_first_on_line(ctx.source, c.start_byte) {
             continue;
         }
-        // Panel disjointness: an HTML comment SLOP013 already reads as an unfilled template
-        // placeholder (`<!-- TODO ... rest of form -->`) must fire only SLOP013, not also this
-        // rule on the "rest of" it also contains.
+        // SLOP013 owns TODO placeholders; avoid double firing
         if (en && RE_HTML_COMMENT.is_match(c.text))
             || (pt && RE_HTML_COMMENT_PT_BR.is_match(c.text))
         {
@@ -121,7 +107,6 @@ mod tests {
     #[test]
     fn first_on_line_detection() {
         let src = "let x = 1; // ...rest\n// ...rest\n";
-        // trailing-after-code comment starts at the position right after "let x = 1; "
         let trailing_start = src.find("// ...rest").unwrap();
         assert!(!is_first_on_line(src, trailing_start));
         let leading_start = src.rfind("// ...rest").unwrap();
@@ -139,8 +124,6 @@ mod tests {
 
     #[test]
     fn ignores_pt_br_comment_without_ellipsis() {
-        // No leading "..." -- ordinary Portuguese comment describing what's elsewhere, not an
-        // elision marker.
         assert!(!RE_A_PT_BR.is_match("// resto da lógica fica no módulo de auth"));
         assert!(!RE_B_PT_BR.is_match("// resto da lógica fica no módulo de auth"));
     }

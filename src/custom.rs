@@ -1,13 +1,3 @@
-//! User-defined phrase and whole-file rules loaded from `[[custom-rule]]` config entries
-//! (house-specific banned words and file limits no one wants to write a Rust module for). Codes
-//! are auto-assigned SLOP900, SLOP901, ... in declaration order; `groups::group_of` special-cases the SLOP9 prefix as "custom" the same
-//! way Wave 1 special-cased `ALL` -- these codes deliberately never join the static `GROUPS`
-//! table, whose `groups_partition_every_rule` test requires every member to also be in `RULES`.
-//!
-//! Custom rules can't live in the static `RULES` slice: `RuleDef.check` is a plain `fn` pointer,
-//! and each custom rule carries its own compiled `Regex` a fn pointer can't close over. They run
-//! as a second pass in `engine::lint_file`/`lint_prose`, after the static rule loop.
-
 use crate::config::CustomRuleConfig;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
@@ -16,10 +6,6 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use regex::Regex;
 
 pub struct CustomRule {
-    // Carries code/name/tier so `Diagnostic::at`/`at_fix` work unmodified; other fields go
-    // unused since custom rules dispatch through `engine`'s own pass, not `RULES`, with
-    // `files`/`ctx.prose` deciding language scope. cheaper than a second
-    // `Diagnostic::at` shape.
     def: RuleDef,
     message: &'static str,
     fix: Option<&'static str>,
@@ -48,9 +34,6 @@ impl CustomRule {
 
 fn noop_check(_: &'static RuleDef, _: &LintContext, _: &mut Vec<Diagnostic>) {}
 
-/// Compiles every `[[custom-rule]]` entry. An invalid regex, `tier`, or `files` glob is a config
-/// error (exit 2 via `anyhow`) naming the offending entry's index and pattern -- never a silent
-/// skip, since a silently-dropped house rule is worse than a startup failure.
 pub fn load(configs: &[CustomRuleConfig]) -> anyhow::Result<Vec<CustomRule>> {
     configs
         .iter()
@@ -84,9 +67,7 @@ fn build_one(index: usize, c: &CustomRuleConfig) -> anyhow::Result<CustomRule> {
         })?)
     };
 
-    // Config loads once per process, so leaking to `&'static str` is free -- never repeated,
-    // freed only at exit. `Cow<'static, str>` is the alternative, but touches every
-    // rule module for no benefit.
+    // leaking is fine: config loads once per process
     let code: &'static str = Box::leak(format!("SLOP{}", 900 + index).into_boxed_str());
     let name: &'static str = Box::leak(format!("custom rule: {label}").into_boxed_str());
     let message: &'static str = Box::leak(c.message.clone().into_boxed_str());
@@ -101,8 +82,6 @@ fn build_one(index: usize, c: &CustomRuleConfig) -> anyhow::Result<CustomRule> {
             name,
             tier,
             langs: &[],
-            // Custom rules are user regexes, not a lexicon -- engine's natlang gate never
-            // consults this field for them (see engine::lint_file/lint_prose's 2nd pass).
             natlangs: crate::lang::ALL_NATLANGS,
             default_on: true,
             path_gated: false,
@@ -120,8 +99,6 @@ fn compile(index: usize, label: &str, pattern: &str) -> anyhow::Result<Regex> {
         .map_err(|e| anyhow::anyhow!("custom-rule[{index}] ({label}): invalid regex: {e}"))
 }
 
-/// Validates the `kind`/predicate combination and returns the matcher plus a label naming the
-/// entry in errors and `--list-rules`.
 fn build_matcher(index: usize, c: &CustomRuleConfig) -> anyhow::Result<(Matcher, String)> {
     let predicates = [
         ("max-lines", c.max_lines.is_some()),
@@ -178,11 +155,6 @@ fn matches_path(rule: &CustomRule, display_path: &str) -> bool {
     rule.files.as_ref().is_none_or(|g| g.is_match(path))
 }
 
-/// Phrase rules: prose langs scan `ProseDoc::masked` (fenced/inline code already blanked), same
-/// as every built-in prose rule, so a custom phrase inside a code fence never fires. Code langs
-/// scan `ctx.comments`/`ctx.strings`, same idiom as `rules::placeholder`/`rules::type_escape`:
-/// one diagnostic per matching node, anchored at the node's own start. File rules read the raw
-/// `ctx.source` and yield at most one diagnostic per file.
 pub fn check(rule: &CustomRule, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     if !matches_path(rule, &ctx.display_path) {
         return;
@@ -223,7 +195,6 @@ fn check_phrase(rule: &CustomRule, re: &Regex, ctx: &LintContext, out: &mut Vec<
     }
 }
 
-/// 1-based line and char column of a byte offset.
 fn line_col(source: &str, offset: usize) -> (usize, usize) {
     let before = &source[..offset];
     let line = before.matches('\n').count() + 1;
@@ -271,9 +242,6 @@ mod tests {
         );
     }
 
-    // `CustomRule` deliberately doesn't derive `Debug` (its `Regex`/`GlobSet` fields would drag
-    // that requirement everywhere for no reason), so tests can't use `unwrap_err`/`expect_err`
-    // (both require `T: Debug`). This sidesteps the bound instead of adding a derive just for it.
     fn err_string(r: anyhow::Result<Vec<CustomRule>>) -> String {
         match r {
             Ok(_) => panic!("expected a config error"),
@@ -350,9 +318,6 @@ mod tests {
         assert_eq!(out.len(), 1);
     }
 
-    /// Same normalization `[per-file-ignores]` gets: scanning `.` prefixes display paths with
-    /// `./`, and a `files` glob that only worked for one spelling of the scan target reads as
-    /// the rule simply not firing.
     #[test]
     fn files_glob_ignores_dot_slash_on_either_side() {
         for (glob, path) in [

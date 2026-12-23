@@ -3,7 +3,6 @@ use crate::lang::Lang;
 use crate::suppress::comment_body;
 use std::collections::HashSet;
 
-/// Consecutive own-line comments read as one comment, so they are judged as one.
 pub(crate) fn blocks<'c, 'a>(
     ctx: &LintContext<'a>,
     comments: &'c [TextNode<'a>],
@@ -34,8 +33,7 @@ pub(crate) fn blocks<'c, 'a>(
     out
 }
 
-/// The `DO NOT EDIT` / `@generated` marker may follow a license header (protoc-gen-go does), so
-/// every comment ahead of the first line of code is checked.
+// generated marker may follow a license header
 pub(crate) fn is_generated(ctx: &LintContext) -> bool {
     let first_code = first_code_byte(ctx.source);
     ctx.comments
@@ -64,7 +62,7 @@ fn first_code_byte(source: &str) -> usize {
     offset
 }
 
-/// tree-sitter-rust ends a `///` node after its newline, which is not another line of comment.
+// Rust doc nodes include the trailing newline
 pub(crate) fn end_line(c: &TextNode) -> usize {
     c.line + c.text.trim_end().matches('\n').count()
 }
@@ -73,7 +71,6 @@ fn is_leading(ctx: &LintContext, c: &TextNode) -> bool {
     context::is_leading(ctx.source, c.start_byte, c.col - 1)
 }
 
-/// Rustdoc ignores `////` banners and the empty `/**/`, though `TextNode::is_doc` is true.
 pub(crate) fn is_doc(c: &TextNode) -> bool {
     c.is_doc && !c.text.starts_with("////") && c.text != "/**/"
 }
@@ -139,7 +136,7 @@ pub(crate) fn word_count(raw: &str) -> usize {
         .count()
 }
 
-/// Go has no doc-comment syntax: godoc is whatever comment touches a top-level declaration.
+// godoc is any comment touching a top-level declaration
 pub(crate) fn godoc_lines(ctx: &LintContext) -> HashSet<usize> {
     if ctx.lang != Lang::Go {
         return HashSet::new();

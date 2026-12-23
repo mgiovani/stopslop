@@ -18,30 +18,18 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Documentation that narrates a change instead of describing the current state.
-///
-/// The catalog's `no longer (uses|needs|requires|supports)` alternative is deliberately DROPPED:
-/// it can't be implemented deterministically. Unlike every other alternative here, "no longer
-/// requires X" is indistinguishable by regex from an ordinary PRESENT-TENSE capability
-/// description ("a traffic spike no longer requires an emergency deploy") that never narrates a
-/// change at all -- it just describes what's true now. Concretely, it false-positives on real,
-/// non-slop prose elsewhere in this repo's own fixture corpus (clean_hedging.md), with no nearby
-/// textual signal (no "before"/"previously"/"used to") to disambiguate the two readings.
+// no longer requires is ordinary present tense
 static DIFF_ANCHOR_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)((?:was|were) (?:added|introduced|removed|renamed|replaced|changed|updated) (?:to|in|for|with)|this (?:replaces|supersedes|deprecates) the (?:old|previous|former|legacy)|previously,? (?:this|it|the \w+) (?:was|used|had|would)|we(?:'ve| have) (?:changed|updated|switched|migrated|moved) (?:this|it|the)|now uses \w+ instead of|used to (?:be|use|have|require)|in the old (?:version|implementation|code))(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `DIFF_ANCHOR_RE`. Measured against a 318-document,
-/// 1.3-million-word human corpus and dropped above 2 hits: `foi/foram adicionado/introduzido/removido/... em/para` (18 human hits,
-/// 14 docs -- ordinary encyclopedic history), `costumava ser` (3), `mudamos/atualizamos isso` (1).
-/// Every alternative ends on an ASCII letter, so the trailing `(?-u:\b)` is valid throughout.
+// was-added phrasings are ordinary human history
 static DIFF_ANCHOR_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:(?:isso|isto|este|esta) substitui (?:o|a) (?:antig|anterior|legad|velh)[oa]s?|anteriormente,? (?:isso|isto|ele|ela|o \w+|a \w+) (?:era|usava|tinha|fazia)|agora usa \w+ em vez de|na (?:vers[ãa]o|implementa[çc][ãa]o) (?:antiga|anterior)|no c[óo]digo (?:antigo|anterior|legado))(?-u:\b)")
         .unwrap()
 });
 
-/// Headings under which diff-anchored narration is expected and exempt.
 const EXEMPT_HEADINGS: &[&str] = &[
     "changelog",
     "release notes",
@@ -53,9 +41,6 @@ const EXEMPT_HEADINGS: &[&str] = &[
     "deprecations",
 ];
 
-/// Brazilian-Portuguese twin of `EXEMPT_HEADINGS`. File-prefix exemptions
-/// (`EXEMPT_FILE_PREFIXES`) stay as-is: CHANGELOG/RELEASE/... basenames are the same in
-/// Portuguese repos.
 const EXEMPT_HEADINGS_PT_BR: &[&str] = &[
     "changelog",
     "histórico de mudanças",
@@ -74,7 +59,6 @@ const EXEMPT_HEADINGS_PT_BR: &[&str] = &[
     "depreciações",
 ];
 
-/// Basenames (uppercased) that exempt the whole file.
 const EXEMPT_FILE_PREFIXES: &[&str] = &[
     "CHANGELOG",
     "RELEASE",
@@ -84,10 +68,6 @@ const EXEMPT_FILE_PREFIXES: &[&str] = &[
     "UPGRADING",
 ];
 
-/// Directory components that exempt the whole file, alongside the basename-prefix check: cpython-
-/// doc ships its release notes as `Doc/whatsnew/3.8.rst`, whose version-number basename escapes
-/// every `EXEMPT_FILE_PREFIXES` entry (issue #61) even though the directory itself says exactly
-/// what the basename doesn't.
 const EXEMPT_DIRS: &[&str] = &["whatsnew", "changelog", "release-notes"];
 
 fn file_exempt(display_path: &str) -> bool {
@@ -105,8 +85,6 @@ fn file_exempt(display_path: &str) -> bool {
         })
 }
 
-/// True if the nearest heading at or before `byte` is one of the exempt "this document narrates
-/// change on purpose" section titles.
 fn under_exempt_heading(doc: &ProseDoc, byte: usize) -> bool {
     doc.headings
         .iter()
@@ -119,10 +97,6 @@ fn under_exempt_heading(doc: &ProseDoc, byte: usize) -> bool {
         })
 }
 
-/// Scans the masked prose stream for diff-anchored narration (headings in scope, frontmatter
-/// and URLs skipped). The whole file is exempt when its basename looks like a changelog/release
-/// note; a match is exempt when it falls under an exempt heading (a changelog embedded in
-/// ordinary docs). One diagnostic per matching line.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     if file_exempt(&ctx.display_path) {
@@ -216,9 +190,6 @@ mod tests {
 
     #[test]
     fn clean_no_longer_requires_is_deliberately_unclaimed() {
-        // "no longer requires" is dropped from the panel (see the static's doc comment): it
-        // reads just as naturally as a present-tense capability description as it does diff
-        // narration, and this rule must stay silent on it either way.
         let src = "A traffic spike no longer requires an emergency deploy.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -265,7 +236,6 @@ mod tests {
         assert_eq!(diags[0].line, 7);
     }
 
-    /// One sample per `DIFF_ANCHOR_PT_BR` top-level alternative.
     #[test]
     fn flags_each_pt_br_diff_anchor_alternative() {
         let cases = [
@@ -282,8 +252,6 @@ mod tests {
         }
     }
 
-    /// Every one of these has human hits in the pt-BR corpus (see `DIFF_ANCHOR_PT_BR`'s doc
-    /// comment) and stays out of the panel.
     #[test]
     fn clean_pt_br_dropped_shapes() {
         for src in [

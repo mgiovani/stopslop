@@ -26,8 +26,7 @@ static SUBORDINATOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:after|although|because|before|unless|whereas|when|whenever|where|wherever|while|if|since|though|whether|who|whom|whose|which|that)(?-u:\b)").unwrap()
 });
 
-// Missing English markers mean nothing in another language. `is`, `in`, `it` and `was` stay out
-// because German and Dutch spell them the same way.
+// is/in/it/was omitted: German and Dutch share them
 static ENGLISH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:the|and|of|from|they|this|are|with)(?-u:\b)").unwrap()
 });

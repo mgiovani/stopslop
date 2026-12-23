@@ -1,8 +1,3 @@
-"""One-off per-dataset fetchers -- everything `registry.DATASETS` points its `fetch` key at,
-other than the git-based ones in `git.py`. Each returns either a flat list of (text, meta) for
-a single-cell dataset, or a dict label -> list[(text, meta)] for a multi-cell one; `None` (or a
-`None` value for one label) means "skipped under --skip-failures", never a crash.
-"""
 import ast
 import csv
 import json
@@ -37,8 +32,6 @@ def fetch_hf_filter_cell(ds, cell, limit, cache_dir, skip_failures):
 
 
 def fetch_hf_text_rows(ds, cell, limit, cache_dir, skip_failures):
-    """One text column of a whole config, spread-sampled with `/rows`: for a dataset whose
-    every row belongs to the cell (Design2Code's pages, one WebSight version's pages)."""
     what = f"{ds['name']}/{cell['label']}/{cell['lang']}"
     rows = hf_rows_sample(ds["dataset"], cell.get("config", "default"), ds.get("split", "train"),
                           limit, cache_dir, what, skip_failures)
@@ -137,7 +130,6 @@ def fetch_hc3(ds, limit, cache_dir, skip_failures):
 
 
 def parse_mage_src(src):
-    """`<domain>_human` or `<domain>_machine_<mode>_<model>` -> (domain, generator)."""
     if src.endswith("_human"):
         return src[: -len("_human")], "human"
     marker = "_machine_"
@@ -151,8 +143,6 @@ def parse_mage_src(src):
 
 def fetch_mage(ds, limit, cache_dir, skip_failures):
     out = {}
-    # `human_domains` is an exclusion here: MAGE's human `src` values are `<domain>_human`,
-    # and the only domain past the human bar is SciGen (arXiv papers up to 2021).
     excluded = " and ".join(f'"src"<>\'{d}_human\'' for d in ds.get("human_domains_excluded", ()))
     for label_value, key in ((1, "human"), (0, "ai")):
         where = f'"label"={label_value}' + (f" and {excluded}" if excluded and key == "human" else "")
@@ -168,8 +158,6 @@ def fetch_mage(ds, limit, cache_dir, skip_failures):
     return out
 
 
-# Vietnamese-only letters. FAIDSet mixes English and Vietnamese with no language column, so
-# one of these in a row is what keeps it out of the English cell.
 VIETNAMESE = re.compile(r"[đĐăĂơƠưƯẠ-ỹ]")
 
 FAIDSET_LABELS = {"human": "human-written", "ai": "LLM-generated", "ai-collab": "human–LLM collaborative"}
@@ -196,8 +184,6 @@ def fetch_faidset(ds, limit, cache_dir, skip_failures):
 
 
 def parse_beemo_edits(raw):
-    """`llama-3.1-70b_edits` / `gpt-4o_edits` hold a Python-literal list of one-key dicts
-    (`[{'P1': "..."}]`), one polished rewrite per prompt variant."""
     try:
         edits = ast.literal_eval(raw) if isinstance(raw, str) else raw
     except (SyntaxError, ValueError):
@@ -236,8 +222,6 @@ def fetch_aidev(ds, limit, cache_dir, skip_failures):
 
 
 def fetch_apt_eval(ds, limit, cache_dir, skip_failures):
-    """The polished rows and the human originals they were polished from live in two files:
-    `merged_apt_eval_dataset.csv` holds only polished text, `original.csv` only the sources."""
     human_items, polished = [], []
     for url, sink in ((ds["url_human"], human_items), (ds["url_file"], polished)):
         path = fetch(url, os.path.join(cache_dir, os.path.basename(url)), ds["name"], skip_failures, hf_headers())
@@ -294,21 +278,11 @@ def fetch_diplomatrix(ds, limit, cache_dir, skip_failures):
     return spread_pair(human_items, ai_items, limit)
 
 
-# One row per function; every column but `docstring` a rule can read is checked in
-# `naples-code`'s `na_rules`. Columns confirmed live via a byte-range GET on the file.
 NAPLES_CODE_GENERATORS = ("chatgpt_code", "dsc_code", "qwen_code")
 
 
 def fetch_naples_code(ds, limit, cache_dir, skip_failures):
-    """`python_dataset.jsonl` is 651 MB; stream it and stop once both samples are full
-    instead of downloading the whole file like `fetch()` would. The lines actually read are
-    cached (`sample.head.jsonl`), so a rerun at the same or a smaller `--limit` never touches
-    the network again, and only a `--limit 0` run ever reads past the first few hundred rows.
-
-    reading from the front of the file is a head sample, not `hf_filter_sample`'s
-    spread sample -- Zenodo has no query endpoint to spread-page against. Upgrade path: fetch
-    the whole file once and spread-sample the rows in memory, if head bias ever shows up.
-    """
+    # shortcut: head sample; Zenodo has no query endpoint
     cache_path = os.path.join(cache_dir, "sample.head.jsonl")
     want = limit or None
     if os.path.exists(cache_path):
@@ -352,8 +326,6 @@ def fetch_naples_code(ds, limit, cache_dir, skip_failures):
 
 
 def fetch_gpt2_output(ds, limit, cache_dir, skip_failures):
-    """Two flat JSONL files, one per class -- the class is which file, exactly like
-    `fetch_ghostbuster`'s directory layout."""
     out = {}
     for label, url, generator in (
         ("human", ds["url_human"], "human"),
@@ -374,15 +346,10 @@ def fetch_gpt2_output(ds, limit, cache_dir, skip_failures):
     return out
 
 
-# The two machine-humanized variants: a paraphraser rewrote existing ai text rather than
-# generating it, so these never pool with plain `ai`.
 PAN25_PARAPHRASE_MODELS = ("gpt-4-turbo-paraphrase", "gemini-pro-paraphrase")
 
 
 def fetch_pan25(ds, limit, cache_dir, skip_failures):
-    """Zenodo ships one zip holding `train.jsonl` (and a `val.jsonl` this bench does not use);
-    `fetch()` downloads the zip once, and the stdlib `zipfile` module reads `train.jsonl`
-    straight out of it, no extraction to disk needed."""
     path = fetch(ds["url_file"], os.path.join(cache_dir, "pan25.zip"), ds["name"], skip_failures)
     if path is None:
         return None
@@ -405,11 +372,6 @@ def fetch_pan25(ds, limit, cache_dir, skip_failures):
 
 
 def fetch_local_cell(directory, limit, label):
-    """A plain directory of files: `--local` points anywhere, `generate_corpus.py`'s synth
-    cells point at `<dir>/synth/<cell>/ai/<lang>/` and leave an `index.json` one level up
-    (at `<dir>/synth/<cell>/index.json`, keyed by the `ai/<lang>/NNNNN.ext` relative path)
-    recording each file's real `generator`; read it when present, fall back to `label`
-    otherwise (a plain `--local` directory has no such index)."""
     if not os.path.isdir(directory):
         raise SystemExit(f"{directory}: no such directory")
     cell_dir = os.path.dirname(os.path.dirname(directory))

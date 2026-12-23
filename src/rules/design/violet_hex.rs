@@ -24,8 +24,7 @@ static HEX: LazyLock<Regex> = LazyLock::new(|| {
 
 const FIX: &str = "use a design token";
 
-/// A custom property (`--brand: #6366f1`) is where the token the fix asks for gets defined, so
-/// its value is never flagged.
+// custom properties define tokens, so never flag them
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     let declared = style

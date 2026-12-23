@@ -1,10 +1,3 @@
-//! A rule can declare `natlangs: &[.., NatLang::PtBr, ..]` for a lexicon that was never actually
-//! tuned on Portuguese -- the enum compiles either way. This harness makes the declaration prove
-//! itself: every PtBr-declaring rule needs a pt-BR fixture that fires it, and every pt-BR fixture
-//! marker needs a rule that actually declares PtBr, so a stray marker can't hide a missing
-//! declaration either. Copies `parse_markers`/`collect_files` from `tests/integration.rs` (a
-//! separate test crate, so importing isn't an option) rather than growing the frozen harness.
-
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -87,17 +80,12 @@ fn every_ptbr_rule_has_a_pt_br_fixture_witness() {
     assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
 
-/// Code-lang fixture dirs this witness scans. Mirrors `LANG_DIRS`'s code-only members in
-/// tests/integration.rs (a separate test crate, so importing isn't an option -- see this file's
-/// top doc comment).
 const CODE_LANG_DIRS: &[&str] = &["typescript", "python", "go", "rust"];
 
 fn code_fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// Tsx shares every dispatch arm with Ts (same reasoning as `family` in tests/integration.rs), so
-/// a witness in either member proves the pair; every other code lang stands alone.
 fn code_family(lang: Lang) -> Lang {
     match lang {
         Lang::Tsx => Lang::Ts,
@@ -113,7 +101,6 @@ fn is_pt_br_fixture_name(path: &Path) -> bool {
         .is_some_and(|n| NAME_RE.is_match(n))
 }
 
-/// rule code -> code-language families a `slop_*_pt_br.<ext>` fixture actually exercises.
 fn pt_br_code_witnessed_families() -> HashMap<String, HashSet<Lang>> {
     let root = code_fixtures_root();
     let mut witnessed: HashMap<String, HashSet<Lang>> = HashMap::new();
@@ -137,17 +124,8 @@ fn pt_br_code_witnessed_families() -> HashMap<String, HashSet<Lang>> {
     witnessed
 }
 
-/// The code-language rules that read natural language out of comments and carry a Portuguese
-/// panel. Every other code rule declares `ALL_NATLANGS` because it matches AST shape, not
-/// words, and a Portuguese fixture would prove nothing about it. Add a rule here in the PR that
-/// gives its panel Portuguese entries; the reverse check below fails when a `*_pt_br` fixture
-/// names a rule that is not listed.
 const PT_BR_LEXICON_CODE_RULES: &[&str] = &["SLOP001", "SLOP002", "SLOP004", "SLOP009", "SLOP042"];
 
-/// The code-lang twin of `every_ptbr_rule_has_a_pt_br_fixture_witness`: each rule in
-/// `PT_BR_LEXICON_CODE_RULES` needs a hand-written `slop_*_pt_br.<ext>` fixture (with an
-/// `expect:`/`expect-line:` marker for that rule) per declared code-language family, so the
-/// PtBr declaration proves itself there too, not only on the prose side the other test covers.
 #[test]
 fn every_ptbr_code_rule_has_a_pt_br_fixture_witness_per_family() {
     let enabled = resolve_enabled(&["SLOP".to_string()], &[], &[], &[], &[], false);
@@ -180,7 +158,7 @@ fn every_ptbr_code_rule_has_a_pt_br_fixture_witness_per_family() {
             .map(code_family)
             .collect();
         if families.is_empty() {
-            continue; // no code-lang exposure; the prose witness test above covers this rule
+            continue;
         }
         let have = witnessed.get(rule.code);
         for lang in &families {

@@ -75,8 +75,7 @@ pub struct Cli {
     #[arg(
         help = "Subtract findings recorded in a baseline file, so only new findings are reported. Bare `--baseline` uses `.stopslop-baseline.json`; `--baseline=PATH` picks another file"
     )]
-    // require_equals is load-bearing: without it, `--baseline .` would eat the `.` scan path as
-    // the baseline filename instead of leaving it as a positional.
+    // without require_equals, --baseline eats the scan path
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = baseline::DEFAULT_PATH)]
     pub baseline: Option<PathBuf>,
     #[arg(
@@ -120,16 +119,9 @@ pub enum Format {
     Markdown,
 }
 
-/// Cap on worker threads per available core, applied to `-j/--threads` before it reaches
-/// `ignore::WalkBuilder::threads`. A reviewer once ran `stopslop -j 100000`, which spawned
-/// ~12k OS threads and froze the machine; 4 per core is generous headroom over what a
-/// directory walk can ever keep busy, while still letting `-j` ask for more than one thread
-/// per core on a real multi-core box.
+// uncapped -j can spawn enough threads to freeze
 const MAX_THREADS_PER_CORE: usize = 4;
 
-/// `0` keeps meaning "auto" (the walker sizes itself, same as today). A nonzero request above
-/// `available * MAX_THREADS_PER_CORE` is silently capped rather than handed to the walker
-/// unvalidated -- see `MAX_THREADS_PER_CORE`'s doc comment for the incident this guards against.
 fn effective_threads(requested: usize, available: usize) -> usize {
     if requested == 0 {
         return 0;
@@ -143,13 +135,10 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
         print!("{}", crate::config::REFERENCE);
         return Ok(0);
     }
-    // Config is discovered before the --list-rules early-return: custom rules need to appear in
-    // that listing, and they only exist once the config is loaded.
     let config = Config::discover(cli.config.as_deref(), cli.no_config)?;
     let cwd = std::env::current_dir()?;
     let base = config.glob_dir.as_deref().unwrap_or(&cwd);
     let custom_rules = custom::load(&config.custom_rule)?;
-    // Resolved before any field of `config` is partially moved out below.
     let natlangs = config.natlangs()?;
 
     let select = if !cli.select.is_empty() {
@@ -162,8 +151,6 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
     } else {
         config.ignore
     };
-    // Unlike select/ignore, extend-select and extend-ignore are additive from BOTH sources at
-    // once (Ruff semantics): CLI doesn't replace config here, it adds on top of it.
     let extend_select: Vec<String> = config
         .extend_select
         .into_iter()
@@ -175,8 +162,7 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
         .chain(cli.extend_ignore)
         .collect();
     let check_imports = cli.check_imports || config.check_imports;
-    // Resolved before the walk so a bad spelling is a startup config error, not a surprise after
-    // a full scan has already printed its findings.
+    // parse before the walk so typos fail early
     let fail_on = match cli.fail_on_tier.or(config.fail_on_tier) {
         Some(s) => Tier::parse(&s).ok_or_else(|| {
             anyhow::anyhow!("invalid fail-on-tier {s:?}, expected \"A\", \"B\" or \"C\"")
@@ -203,9 +189,7 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
         print!("{}", render_rules(&custom_rules, &enabled));
         return Ok(0);
     }
-    // An empty resolved set from a non-empty select would otherwise lint nothing and exit 0 with
-    // only a warning, indistinguishable from a clean run; a partial typo among patterns still
-    // just warns.
+    // an empty selection would exit 0 like clean
     if !select.is_empty() && enabled.is_empty() {
         anyhow::bail!(
             "--select matched no rule code (patterns: {})",
@@ -265,9 +249,7 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
             None => walk::lint_paths_from(&paths, &config.exclude, &settings, threads, base),
         }
     })?;
-    // Applied before baseline so a path-scoped ignore composes with it instead of the two
-    // fighting over ownership, and `--write-baseline` doesn't fossilize findings the config
-    // already excluded.
+    // before baseline, so ignored findings are not recorded
     let diags = apply_per_file_ignores(diags, &config.per_file_ignores, &cwd, base)?;
 
     if let Some(path) = cli.write_baseline {
@@ -276,7 +258,6 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
         return Ok(0);
     }
 
-    // CLI wins over config, and an explicit empty `baseline = ""` in config means "no baseline".
     let baseline_path = cli
         .baseline
         .or_else(|| config.baseline.filter(|p| !p.as_os_str().is_empty()));
@@ -285,8 +266,6 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
         None => diags,
     };
 
-    // Captured before `stats` is shadowed by the `--stats` Option: the exit code must reflect a
-    // panicked file whether or not the user asked for the stats block.
     let panicked = stats.panicked;
     let stats = cli.stats.then(|| stats.with_wall(started.elapsed()));
     let stdout = std::io::stdout();
@@ -311,14 +290,7 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
     Ok(exit_code(&diags, fail_on, panicked))
 }
 
-/// One stderr line when crates.io has a newer stable release, checked at most once per 24h
-/// (update-informer caches under the platform cache dir). Skipped in CI, on opt-out, and when
-/// stderr is not a terminal, so scripts and the pr-comment workflow never see it. Every failure
-/// (offline, timeout, unwritable cache) is swallowed: this must never change the exit code.
-///
-/// The request carries an explicit timeout because this runs AFTER output, on the way out: with
-/// the crate's own default, a half-open network held the process open long after the lint the
-/// user was waiting on had finished (issue #21, H3).
+// update check must never change the exit code
 fn update_notice() {
     let opted_out = ["CI", "STOPSLOP_NO_UPDATE_CHECK", "NO_UPDATE_NOTIFIER"]
         .iter()
@@ -327,11 +299,8 @@ fn update_notice() {
         return;
     }
     let current = env!("CARGO_PKG_VERSION");
-    // Two seconds: above a healthy crates.io round trip, below what a hung one used to cost.
     let informer = update_informer::new(update_informer::registry::Crates, "stopslop", current)
         .timeout(std::time::Duration::from_secs(2));
-    // The crate reports the newest published version, not crates.io's max_stable_version, so a
-    // pre-release is filtered here rather than advertised.
     if let Ok(Some(latest)) = informer.check_version() {
         let latest = latest.semver();
         if latest.pre.is_empty() {
@@ -343,10 +312,6 @@ fn update_notice() {
     }
 }
 
-/// 2 if any file was skipped because a rule panicked, else 1 if any finding is at or above
-/// `fail_on` in severity, else 0. A crashed rule outranks the findings: the report is
-/// incomplete, so a clean-looking 0 would be a lie. Split out of `run` so both contracts are
-/// testable without a filesystem walk.
 fn exit_code(diags: &[Diagnostic], fail_on: Tier, panicked: u64) -> i32 {
     if panicked > 0 {
         2
@@ -357,9 +322,6 @@ fn exit_code(diags: &[Diagnostic], fail_on: Tier, panicked: u64) -> i32 {
     }
 }
 
-/// `[per-file-ignores]` post-filter: a glob whose value list (codes and/or group names, expanded
-/// through `groups::expand`) matches a diagnostic's code drops that diagnostic for paths matching
-/// the glob. An invalid glob is a config error (exit 2), never a silent skip.
 fn apply_per_file_ignores(
     diags: Vec<Diagnostic>,
     per_file_ignores: &std::collections::BTreeMap<String, Vec<String>>,
@@ -386,9 +348,6 @@ fn apply_per_file_ignores(
         .collect())
 }
 
-/// `code  group  tier  on-by-default  active  natlang  name`, grouped-name column included so
-/// `--select <group>` is discoverable without reading the docs. ACTIVE is the resolved set
-/// under this run's config and flags; DEFAULT is the built-in state.
 fn render_rules(
     custom_rules: &[custom::CustomRule],
     enabled: &std::collections::HashSet<&'static str>,
@@ -427,9 +386,9 @@ fn render_rules(
             cr.code(),
             "custom",
             cr.tier().label(),
-            "on", // custom rules are always on by default -- the user explicitly wrote them
+            "on",
             active(cr.code()),
-            "en", // custom rules are user regexes, not a validated lexicon in any one language
+            "en",
             cr.name(),
         )
         .unwrap();
@@ -476,8 +435,6 @@ mod tests {
         assert_eq!(exit_code(&[], Tier::B, 0), 0);
     }
 
-    /// A panicked file outranks the findings: the report is incomplete, so exit 2 even when what
-    /// did get linted is clean, and even when a Tier A finding would otherwise have said 1.
     #[test]
     fn a_panicked_file_exits_2_whatever_the_findings_say() {
         assert_eq!(exit_code(&[], Tier::A, 1), 2);
@@ -503,8 +460,6 @@ mod tests {
         assert_eq!(kept[0].path, "src/a.md");
     }
 
-    /// The value list accepts group names, expanded via `groups::expand` (here "rhetoric" covers
-    /// SLOP036 -- see groups.rs).
     #[test]
     fn per_file_ignores_value_list_accepts_group_names() {
         let mut ignores = BTreeMap::new();
@@ -514,9 +469,6 @@ mod tests {
         assert!(kept.is_empty());
     }
 
-    /// Scanning `.` (the default) prefixes every display path with `./`; scanning `docs` does not.
-    /// The regression this guards: `docs/**` matched under one invocation and silently nothing
-    /// under the other, so a per-file-ignore looked simply broken depending on how you invoked it.
     #[test]
     fn per_file_ignores_glob_ignores_dot_slash_on_either_side() {
         for (glob, path, cwd) in [
@@ -578,8 +530,6 @@ mod tests {
         assert_eq!(effective_threads(32, 8), 32); // exactly at the cap (8 * 4)
     }
 
-    /// The incident this guards against: `-j 100000` on an 8-core machine must not reach
-    /// `WalkBuilder::threads` unclamped.
     #[test]
     fn effective_threads_clamps_an_absurd_request() {
         assert_eq!(effective_threads(100_000, 8), 32);
@@ -590,11 +540,6 @@ mod tests {
         assert_eq!(effective_threads(4, 1), 4);
         assert_eq!(effective_threads(5, 1), 4);
     }
-
-    // --- cli::run integration tests ---
-    //
-    // `default_cli` sets `no_config: true` so a run is isolated from this repo's own
-    // `stopslop.toml`. `fixture_dir` holds one Tier A finding (SLOP012) and one clean file.
 
     fn default_cli(paths: Vec<PathBuf>) -> Cli {
         Cli {
@@ -642,8 +587,6 @@ mod tests {
         assert_eq!(run(cli).unwrap(), 1);
     }
 
-    /// SLOP004 is a real code, so it doesn't trip the "matched no rule code" path, but it's
-    /// `CODE_LANGS`-only and so can never fire on these `.md` fixtures.
     #[test]
     fn run_select_of_a_rule_that_does_not_fire_exits_0() {
         let dir = fixture_dir();
@@ -682,9 +625,6 @@ mod tests {
         assert_eq!(run(cli).unwrap(), 1);
     }
 
-    /// `no_config` wins over an explicit `--config` path (see `Config::discover`), so an
-    /// `ignore = ["SLOP012"]` file placed there never applies and the Tier A finding still
-    /// fails the run.
     #[test]
     fn run_no_config_bypasses_an_explicit_config_file() {
         let dir = fixture_dir();

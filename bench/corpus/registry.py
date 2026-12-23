@@ -1,37 +1,3 @@
-"""The dataset registry: `DATASETS` names, for each entry, a `kind` (the calling convention
-`orchestrate.fetch_dataset` dispatches on) and a `fetch` callable (the implementation -- a
-function from `fetchers.py` or `git.py`), plus its natural language, source, license, caveats
-and the `cells` it contributes. `SYNTH_CELLS` and `discover_synth_datasets` fold in whatever
-`bench/generate_corpus.py` has written under `<dir>/synth/`.
-
-Rejected datasets, and why, so nobody re-proposes them:
-  - HumanVsAICode: function-level Python, redundant with AIGCodeSet/Droid/CodeMirage.
-  - CSC15011: no dataset card, no stated license.
-  - AICD-Bench: rows carry only `code` and `label`, no language column to split cells by.
-  - MultiAIGCD: the archive it ships from is unpublished.
-  - HybridCodeAuthorship: no public download under that name.
-  - Whodunit: labels live in filenames, not a queryable column.
-  - RAID: 21 GB, and its `/filter` endpoint errored on every query tried this session; its
-    attack-robustness column is worth a phase-2 pass once `/filter` is stable.
-  - DetectRL: no stated license.
-  - OUTFOX: ships as pickles, not a stdlib-readable format.
-  - MGTBench, MGTBench 2.0: Google Drive / parquet-only with the viewer disabled.
-  - MultiSocial: Zenodo, request-access only.
-  - LLM-DetectAIve: no published data.
-  - COLING multilingual GT detection: verified to carry no Portuguese config.
-  - IberAuTexTification, MULTITuDE: gated behind a request-access form.
-  - Carolina: distributed via a download script, not a stable direct URL.
-  - python-docs-pt-br: `.po` gettext catalogs need a real parser this crate does not carry;
-    phase 2.
-  - Wikipedia-PT (TucanoBR, 2023 dump) and the legacy `wikipedia` 20220301.pt snapshot: both
-    postdate the human bar, and no pre-2020 Portuguese snapshot is reachable without parsing
-    a full XML dump.
-
-CoDET-M4 ships both `code` and a `cleaned_code` companion column with comments and docstrings
-stripped; not every `code` row keeps them intact. SLOP001-004, SLOP042 and SLOP043 read
-comments/docstrings almost exclusively, so the report prints `n/a` for those six rules on
-this dataset instead of a number that would measure the extraction pass, not the code.
-"""
 import os
 
 from .common import JS_PROXY
@@ -970,8 +936,6 @@ DATASETS = {
     },
 }
 
-# Synthesized cells written by bench/generate_corpus.py (not part of this file's ownership);
-# included automatically when present, silently absent otherwise.
 SYNTH_CELLS = {
     "synth-pt-wiki": {"lang": "prose", "natlang": "pt"},
     "synth-pt-essay": {"lang": "prose", "natlang": "pt"},
@@ -997,8 +961,5 @@ def discover_synth_datasets(root):
     return found
 
 
-# The two `kind` families `orchestrate.fetch_dataset` dispatches on: CELL_KINDS fetches one
-# cell at a time, DATASET_KINDS fetches every cell of a dataset at once. `"local"` is the
-# third, closed member `self_check` asserts against.
 CELL_KINDS = ("hf_filter", "hf_text_rows", "url_csv", "git_tag", "git_before", "git_pinned")
 DATASET_KINDS = ("hf_rows", "url_jsonl", "url_json", "url_table", "git_multi")

@@ -1,7 +1,3 @@
-"""Shared constants and the dependency-free helpers every other `bench/corpus` module builds
-on: deterministic sampling, an atomic download primitive, and the applicability/provenance
-vocabulary the scorer, the report and `bench/analyze_corpus.py` all read.
-"""
 import hashlib
 import os
 import shutil
@@ -9,8 +5,7 @@ import time
 import urllib.error
 import urllib.request
 
-# datasets-server builds its DuckDB index lazily and answers 500 meanwhile; a six-step ladder
-# (~3 minutes) lost nine Droid and CodeMirage cells in one 500-per-cell run on 2026-09-05.
+# datasets-server builds indexes lazily, answering 500 meanwhile
 RETRY_SLEEPS = (5, 10, 20, 40, 60, 60, 90, 120, 120, 120)
 MANIFEST = "fetched.json"
 RESULTS_SCHEMA = 1
@@ -30,9 +25,6 @@ EXT = {
 }
 JS_PROXY = "javascript written as .ts; SLOP007 cannot fire"
 
-# Applicable rules per lang, hand-transcribed from each RuleDef.langs in src/rules/<group>/*.rs.
-# SLOP010 needs a manifest no cell carries, so it never fires; left out on purpose.
-# add a langs column to `--list-rules`, read it here once that exists.
 APPLICABLE = {
     "python": (
         "SLOP001", "SLOP002", "SLOP003", "SLOP004", "SLOP006", "SLOP008",
@@ -86,40 +78,20 @@ UNSCOREABLE_NOTE = (
 
 
 def sample_indices(n_total, limit):
-    """Evenly spaced positions across `[0, n_total)`; `limit` falsy or `>= n_total` means all.
-
-    `i * n_total // limit` is strictly increasing for `0 <= i < limit <= n_total`, so this
-    always returns exactly `limit` distinct, ascending indices spread over the whole range --
-    a deterministic spread sample, never a head slice.
-    """
     if not limit or limit >= n_total:
         return list(range(n_total))
     return [i * n_total // limit for i in range(limit)]
 
 
 def spread_labeled(by_label, limit):
-    """{label: ...}, each list independently spread-sampled to `limit` -- the shared tail of
-    every fetcher that splits one source into more than two labeled lists (`fetch_beemo`,
-    `fetch_pan25`, `fetch_faidset`); `spread_pair` is the two-label case of this."""
     return {label: [items[i] for i in sample_indices(len(items), limit)] for label, items in by_label.items()}
 
 
 def spread_pair(human_items, ai_items, limit):
-    """{"human": ..., "ai": ...}, each independently spread-sampled to `limit` -- the shared
-    tail of every fetcher that splits one source into a human list and an ai list."""
     return spread_labeled({"human": human_items, "ai": ai_items}, limit)
 
 
 def fetch(url, dest, what, skip_failures, headers=None):
-    """Download once with `hf_get_cached`'s retry ladder, and land the file atomically.
-
-    A download killed halfway leaves a truncated file the next run would treat as cached, then
-    report a smaller corpus with nothing to say why. Retries a connection error or 5xx on
-    `RETRY_SLEEPS`; a non-retryable 4xx, or exhausted retries, is a hard `SystemExit` naming
-    `what` unless `skip_failures`, which returns `None` instead so the caller can skip this
-    item. `headers` forwards to the request -- pass `hf_headers()` for a Hugging Face resolve
-    URL, since a gated dataset needs the same bearer token there as on `/rows` and `/filter`.
-    """
     if os.path.exists(dest):
         return dest
     os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
@@ -130,16 +102,13 @@ def fetch(url, dest, what, skip_failures, headers=None):
         part = f"{dest}.part"
         try:
             req = urllib.request.Request(url, headers=headers or {})
-            # `fetch` streams a whole file (csv/jsonl/json resolves up to tens of MB); a
-            # page-sized API response would time out well before this, so the longer bound
-            # only bites a genuine stall, not a slow-but-live transfer.
             with urllib.request.urlopen(req, timeout=120) as resp, open(part, "wb") as out:
                 shutil.copyfileobj(resp, out)
         except urllib.error.HTTPError as e:
             last_err = f"HTTP {e.code}"
             if e.code >= 500:
                 continue
-            break  # not retryable: a real 4xx means the URL itself is wrong
+            break
         except (urllib.error.URLError, TimeoutError) as e:
             last_err = f"connection error: {getattr(e, 'reason', e)}"
             continue
@@ -155,8 +124,6 @@ def _slug(text):
 
 
 def read_text_files(clone_dir, files, limit, meta=None):
-    """Sample `files` (paths under `clone_dir`) and read them; `meta(path)` supplies each item's
-    metadata, defaulting to a human file named by its path."""
     idx = sample_indices(len(files), limit)
     items = []
     for i in idx:

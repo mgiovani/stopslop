@@ -18,9 +18,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// Rust has no language-specific pattern here: candidates considered (fold sums, manual min/max,
-// to_string+format! chains) have too many legitimate uses to clear this family's near-zero
-// false-positive bar. Rust still gets the cross-language email-regex check below.
+// Rust-specific candidates false-positive too often
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     match ctx.lang {
         Lang::Ts | Lang::Tsx => check_ts(rule, ctx, out),
@@ -32,10 +30,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     check_email_regex(rule, ctx, out);
 }
 
-/// Byte offset -> 1-based (line, col) for the raw-source regex scans below (this rule's AST
-/// walks use `ctx.pos` instead; this is only for `Regex::find_iter(ctx.source)` matches).
-/// `line_starts` is built lazily by the caller: most files have no match, and a file with many
-/// matches must not rescan from byte 0 per match (issue #21, the shape #3 and #20 fixed).
+// binary search: rescanning per match is quadratic
 fn byte_pos(source: &str, line_starts: &[usize], byte: usize) -> (usize, usize) {
     let line = line_starts.partition_point(|&start| start <= byte);
     let col = source[line_starts[line - 1]..byte].chars().count() + 1;
@@ -48,18 +43,7 @@ fn line_starts(source: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Comment and string spans merged into one sorted, non-overlapping list, so this rule can
-/// binary-search them with `prose::span_contains` instead of scanning.
-///
-/// `ctx.in_comment_or_string` scans every comment and every string per query, which this rule
-/// asks once per regex match: measured on generated `.ts` files where matches and spans grow
-/// together, `--select SLOP037` went 13.3 ms at 500 matches to 631.5 ms at 16,000, climbing
-/// towards the 4x per doubling of a clean quadratic (issue #21).
-///
-/// The merge is what makes the search correct: `strings` NESTS, because a `template_string`
-/// node contains the `string` nodes inside its `${}` interpolations, and a `partition_point`
-/// over a nested list would find the inner span and miss that the byte is still inside the
-/// outer one.
+// strings nest inside templates, so merge spans
 fn masked_spans(ctx: &LintContext) -> Vec<(usize, usize)> {
     let mut spans: Vec<(usize, usize)> = ctx
         .comments
@@ -81,8 +65,6 @@ static SPLIT_AMP_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\.split\s*\(\s*['"]&['"]\s*\)"#).unwrap());
 static SPLIT_EQ_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\.split\s*\(\s*['"]=['"]\s*\)"#).unwrap());
-// Body capture assumes a brace-free loop body (true for the manual left-pad idiom this hunts);
-// a body with nested braces just won't match, which only costs recall, never a false positive.
 static LEFT_PAD_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"while\s*\(\s*(\w+)\.length\s*<[^)]*\)\s*\{([^{}]*)\}").unwrap());
 
@@ -186,8 +168,7 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
     }
 }
 
-/// Cheap textual check for `<ident> = ...+...` (no regex compile per call): find `ident`, then
-/// the next `=`, then a `+` before the statement's `;` (or end of the captured body slice).
+// textual check avoids compiling regex per call
 fn concat_reassigns(ident: &str, body: &str) -> bool {
     let Some(after_ident) = body.split_once(ident).map(|(_, rest)| rest) else {
         return false;
@@ -468,12 +449,7 @@ fn looks_like_email_regex(text: &str) -> bool {
         .any(|m| m.as_str().contains("\\s@") || m.as_str().contains("A-Za-z0-9"))
 }
 
-/// Python/Go/Rust have no regex-literal syntax: a hand-rolled email pattern in those languages
-/// is necessarily a string handed to `re.compile`/`regexp.MustCompile`/`Regex::new`, so this
-/// scans the already-extracted string nodes (skipping `is_doc` docstrings, same exemption
-/// `SLOP009` uses) rather than `ctx.source` + `in_comment_or_string` — that combo would
-/// self-defeat here, since a string literal's own content always reads back as "inside a
-/// string". TS/TSX additionally gets a real `/regex/` literal via the AST's `regex` node kind.
+// in_comment_or_string would reject every string literal
 fn check_email_regex(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for s in ctx.strings {
         if s.is_doc {
@@ -543,9 +519,6 @@ mod tests {
         out
     }
 
-    /// `masked_spans` + `span_contains` must answer exactly what the linear
-    /// `LintContext::in_comment_or_string` scan answers, byte for byte, on a source that nests a
-    /// string inside a template literal -- the nesting case the merge pass exists for.
     #[test]
     fn in_span_matches_the_linear_scan_for_every_byte() {
         let src =

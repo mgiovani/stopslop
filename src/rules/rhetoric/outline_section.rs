@@ -17,8 +17,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// (a) Heading titles that are the outline-shaped placeholder itself, matched in full (not a
-/// substring) and case-insensitively.
 const FILLER_HEADINGS: &[&str] = &[
     "challenges",
     "challenges and legacy",
@@ -34,21 +32,12 @@ const FILLER_HEADINGS: &[&str] = &[
     "conclusion and future outlook",
 ];
 
-/// (b) Body phrase: a vague "faces/remains several/numerous/many challenges" hand-wave, plus
-/// the bare "despite these challenges".
 static FILLER_BODY_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(despite these challenges|despite (?:its|these|the) [^.\n]{0,40}?(?:faces?|remains?) (?:several|numerous|many|a number of) (?:challenges|obstacles|hurdles|limitations))(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `FILLER_HEADINGS`, matched the same way (exact heading text,
-/// lowercased). Listed as literal accented strings rather than regex classes, since headings are
-/// matched by exact `[&str]` comparison, not by regex. Measured against a 318-document,
-/// 1.3-million-word human corpus and dropped: the bare `Desafios` heading (6 human docs), `Impacto e legado` (2), `Legado e
-/// impacto` (1). Also deliberately excluded despite 0 human hits: `Considerações finais` and
-/// `Perspectivas futuras`, the mandated names of the conclusion section in Brazilian academic
-/// writing (ABNT-style monographs) that the corpus does not contain -- flagging every human
-/// monograph's conclusion heading would be a false positive by construction.
+// ABNT-mandated conclusion headings are excluded on purpose
 const FILLER_HEADINGS_PT_BR: &[&str] = &[
     "desafios e oportunidades",
     "desafios e perspectivas",
@@ -60,17 +49,12 @@ const FILLER_HEADINGS_PT_BR: &[&str] = &[
     "conclusão e perspectivas futuras",
 ];
 
-/// Brazilian-Portuguese twin of `FILLER_BODY_RE`. `entraves` and `desafios` end on an ASCII
-/// letter, `limitações` ends on the ASCII `s` after the class, so the trailing `(?-u:\b)` is
-/// valid throughout.
+// every alternative must end in an ASCII letter
 static FILLER_BODY_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:apesar (?:desses|destes|dos|das) desafios|apesar d[eoa]s? [^.\n]{0,40}?(?:enfrenta|enfrentam|permanece|permanecem|ainda h[áa]) (?:v[áa]rios|diversos|in[úu]meros|muitos|uma s[ée]rie de) (?:desafios|obst[áa]culos|limita[çc][õo]es|entraves))(?-u:\b)")
         .unwrap()
 });
 
-/// Scans headings for exact-match outline-shaped titles, and the masked prose stream (headings
-/// in scope, frontmatter and URLs skipped) for the vague-limitation body phrase. One diagnostic
-/// per heading match, and one per matching line for the body phrase.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let en = ctx.natlangs.contains(&NatLang::En);
@@ -197,8 +181,6 @@ mod tests {
 
     #[test]
     fn clean_heading_that_only_partially_matches() {
-        // Full-match required: a heading merely containing "challenges" as a substring of a
-        // longer, specific title must not fire.
         let src = "# Scaling Challenges In The Payments Pipeline\n\nBody text follows here.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -217,7 +199,6 @@ mod tests {
         }
     }
 
-    /// One sample per `FILLER_BODY_PT_BR` top-level alternative.
     #[test]
     fn flags_each_pt_br_filler_body_alternative() {
         let cases = [
@@ -231,9 +212,6 @@ mod tests {
         }
     }
 
-    /// The bare `Desafios` heading and the near-miss headings measured and dropped for the
-    /// pt-BR corpus, plus the two ABNT-mandated conclusion headings excluded on purpose (see
-    /// `FILLER_HEADINGS_PT_BR`'s doc comment).
     #[test]
     fn clean_pt_br_dropped_and_excluded_headings() {
         for src in [

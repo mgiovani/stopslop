@@ -26,8 +26,7 @@ static ACCENT: LazyLock<Regex> = LazyLock::new(|| {
 
 const FIX: &str = "use the project's brand color token";
 
-/// One diagnostic per class list keeps a styled button quiet. A v3 `tw-` config prefix is not
-/// read: that needs the project's tailwind config.
+// shortcut: v3 tw- prefix needs the tailwind config
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for list in &style.class_lists {

@@ -28,9 +28,6 @@ fn python_msg(name: &str) -> String {
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    // Guarded twice on purpose: engine only calls rules with settings.enabled containing the
-    // code, which is only inserted under --check-imports (see engine::resolve_enabled) — but
-    // ctx.deps is the authoritative signal per PLAN §4 SLOP010, so check it directly too.
     let Some(deps) = ctx.deps else {
         return;
     };
@@ -42,8 +39,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Css | Lang::Image => {} // rule.langs excludes prose, css and images; never reached
     }
 }
-
-// --- Python: `import x[.y][ as z]`, `import a, b`, `from x import y` ---
 
 fn check_python(
     rule: &'static RuleDef,
@@ -75,7 +70,7 @@ fn check_python(
     }
     for node in ctx.nodes(&["import_from_statement"]) {
         if let Some(module_node) = node.child_by_field_name("module_name") {
-            // relative_import (leading dots, e.g. `from . import x`) -> always skip.
+            // dotted_name excludes relative imports
             if module_node.kind() == "dotted_name" {
                 if let Some(top) = first_identifier_text(module_node, ctx) {
                     flag_python(rule, ctx, deps, module_node, top, out);
@@ -112,15 +107,12 @@ fn flag_python(
         return;
     }
     if is_import_error_guarded(node, ctx) {
-        return; // `try: import x / except ImportError:` = optional-dependency idiom, not slop
+        return;
     }
     let (line, col) = ctx.pos(&node);
     out.push(Diagnostic::at(rule, ctx, line, col, python_msg(name)));
 }
 
-/// True if `node` sits inside a `try` block whose `try_statement` has an `except` clause
-/// catching `ImportError`/`ModuleNotFoundError` (or a bare `except:`) — the standard
-/// optional-dependency idiom.
 fn is_import_error_guarded(node: Node, ctx: &LintContext) -> bool {
     let mut cur = node.parent();
     while let Some(n) = cur {
@@ -130,8 +122,6 @@ fn is_import_error_guarded(node: Node, ctx: &LintContext) -> bool {
                 if child.kind() != "except_clause" {
                     continue;
                 }
-                // except_clause's named children are [type?, body]; a bare `except:` has
-                // only the body block, so a single named child means no type was given.
                 let mut nc = child.walk();
                 let named: Vec<Node> = child.named_children(&mut nc).collect();
                 if named.len() <= 1 {
@@ -173,8 +163,6 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, deps: &DepIndex, out: &mu
         }
     }
 }
-
-// --- Go: `import_spec` (covers both single and grouped `import (...)` forms) ---
 
 fn check_go(rule: &'static RuleDef, ctx: &LintContext, deps: &DepIndex, out: &mut Vec<Diagnostic>) {
     if deps.go.is_empty() {
@@ -222,9 +210,6 @@ fn check_rust(
     }
 }
 
-/// Top-level item names declared in this file (enum/struct/union/type alias/mod). A bare
-/// `use LocalEnum::*;` brings a same-crate item's members into scope and is not an external
-/// package import — even though its leftmost segment looks just like a crate name.
 fn local_item_names<'a>(ctx: &LintContext<'a>) -> std::collections::HashSet<&'a str> {
     let mut names = std::collections::HashSet::new();
     for node in ctx.nodes(&[
@@ -241,8 +226,6 @@ fn local_item_names<'a>(ctx: &LintContext<'a>) -> std::collections::HashSet<&'a 
     names
 }
 
-/// Leftmost segment of a `use` argument. Returns `None` (skip) for `crate`/`self`/`super`
-/// roots and other shapes we don't resolve (metavariables, malformed trees).
 fn rust_first_segment<'a>(node: Node, ctx: &LintContext<'a>) -> Option<&'a str> {
     match node.kind() {
         "identifier" => Some(ctx.node_text(&node)),
@@ -456,7 +439,6 @@ mod tests {
         assert_eq!(lint(Lang::Python, src, &deps).len(), 0);
         let src_bare = "try:\n    import fastapi_auth\nexcept:\n    pass\n";
         assert_eq!(lint(Lang::Python, src_bare, &deps).len(), 0);
-        // Sanity: the same import outside a try/except is still flagged.
         assert_eq!(lint(Lang::Python, "import fastapi_auth\n", &deps).len(), 1);
     }
 
@@ -740,10 +722,7 @@ mod tests {
         );
     }
 
-    // --- fixture-dir integration drives the real engine::lint_file pipeline. Display paths
-    // strip the fixtures prefix so is_test_path() sees only "<lang>/file" -- SLOP010 is
-    // path_gated and exempts "tests"/"fixtures" segments, which would otherwise silently skip
-    // the rule.
+    // strip fixtures prefix or the rule skips
     fn fixtures_dir(lang: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/imports")
@@ -753,7 +732,6 @@ mod tests {
     fn lint_fixture(lang: Lang, dir_lang: &str, file: &str) -> Vec<Diagnostic> {
         let dir = fixtures_dir(dir_lang);
         let mut deps = DepIndex::discover(std::slice::from_ref(&dir), &[]);
-        // Display paths drop the fixtures prefix (see above), so re-key the sibling modules.
         let siblings = deps
             .python_local
             .get(&dir.to_string_lossy().into_owned())

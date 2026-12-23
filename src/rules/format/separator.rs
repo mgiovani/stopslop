@@ -32,25 +32,21 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// One separator in a breadcrumb or footer is ordinary; the tell is the habit of repeating it.
 const MIN_MATCHES: usize = 2;
 
 const SEPARATORS: [char; 3] = ['\u{B7}', '\u{2022}', '\u{2192}'];
 
-/// Longest entity this rule decodes (`&#x2192;`), so a stray `&` never scans far for its `;`.
+// fits the longest entity, &#x2192;
 const MAX_ENTITY_BYTES: usize = 10;
 
 static LITERAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[·•→]").unwrap());
 
-/// A JavaScript string literal decodes escapes; JSX text and attribute strings decode entities.
 static ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\\u([0-9a-fA-F]{4})|\\u\{([0-9a-fA-F]{1,6})\}|\\x([0-9a-fA-F]{2})").unwrap()
 });
 
 static ENTITY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&#?[0-9A-Za-z]{1,8};").unwrap());
 
-/// Reports each spaced separator glyph once the file holds `MIN_MATCHES` of them, anchored at the
-/// glyph. A glyph that opens its line separates nothing, so it stays quiet.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let glyphs = match ctx.lang {
         Lang::Ts | Lang::Tsx => typescript_glyphs(ctx),
@@ -99,8 +95,7 @@ fn typescript_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
     accepted(ctx.source, candidates)
 }
 
-/// Start bytes of `title="..."`-style attribute strings, which JSX reads verbatim: `\u00b7` there
-/// is six characters, not a middle dot. `title={"..."}` is a JS string and still decodes.
+// JSX attribute strings are verbatim, no escapes
 fn jsx_attribute_strings(ctx: &LintContext) -> BTreeSet<usize> {
     ctx.nodes(&["jsx_attribute"])
         .into_iter()
@@ -149,7 +144,6 @@ static HTML_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</?[A-Za-z][^<>
 static MDX_MODULE_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^(?:import|export) .*$").unwrap());
 
-/// Spans from each `open` to the next `close`. An `open` nothing closes hides nothing.
 fn delimited(text: &str, open: &str, close: &str) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut at = 0;
@@ -163,7 +157,6 @@ fn delimited(text: &str, open: &str, close: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-/// reST directives and comments with their indented bodies, and doctest blocks.
 fn rst_literal_lines(doc: &ProseDoc) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut directive: Option<usize> = None;
@@ -195,7 +188,7 @@ fn multiline_code_spans(source: &str, doc: &ProseDoc) -> Vec<(usize, usize)> {
         return Vec::new();
     }
     let mut masked = doc.masked.clone();
-    // A multiline opener can claim a delimiter already paired by the line-local code mask.
+    // multiline openers can claim already-paired delimiters
     for span in &doc.code_spans {
         masked.replace_range(span.start..span.end, &source[span.start..span.end]);
     }
@@ -258,7 +251,7 @@ fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
     hidden.extend(doc.comments.iter().map(|c| (c.start_byte, c.end_byte)));
     hidden.sort_unstable();
     let hidden = merge_overlapping(hidden);
-    // `masked` keeps comment text for the rules that read it, so literal glyphs need the filter.
+    // masked keeps comment text, so filter it
     let mut candidates: Vec<Candidate> = literals(&doc.masked, 0)
         .filter(|&(from, ..)| {
             !span_contains(&hidden, from)
@@ -284,14 +277,11 @@ static BLOCK_MARKERS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:^|\|)[ \t\x{A0}]*(?:(?:>|[-*+]|#{1,6}|\d{1,9}[.)])[ \t\x{A0}]*)*$").unwrap()
 });
 
-/// True when only list, quote, heading or table-cell markers come before the glyph on its line.
 fn opens_block(source: &str, byte: usize) -> bool {
     let line = source[..byte].rfind('\n').map_or(0, |i| i + 1);
     BLOCK_MARKERS.is_match(&source[line..byte])
 }
 
-/// Separator glyphs among the candidates that sit between two tokens, deduped by byte because
-/// string literals nest and an attribute value overlaps the masked stream.
 fn accepted(source: &str, candidates: Vec<Candidate>) -> Vec<(usize, char)> {
     let found: BTreeSet<(usize, char)> = candidates
         .into_iter()
@@ -330,8 +320,6 @@ fn decode_escape(escape: &str) -> Option<char> {
     u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
 }
 
-/// A space or NBSP on each side, then a non-space char: `a · b`, never `a·b` or a line-leading
-/// `→ b`.
 fn flanked(source: &str, start: usize, end: usize) -> bool {
     let gap = |c: char| c == ' ' || c == '\u{A0}';
     let before = source[..start].strip_suffix(gap);

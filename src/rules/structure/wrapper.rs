@@ -25,9 +25,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Shared across all five languages: every grammar's call node exposes `function` and
-/// `arguments` fields (Python's node kind is `call`, the others `call_expression`, but the
-/// field names line up), so this one check works for all of them.
+// all grammars share function and arguments fields
 fn call_matches_forward<'a>(
     ctx: &LintContext<'a>,
     call: Node<'a>,
@@ -56,9 +54,6 @@ fn call_matches_forward<'a>(
     Some(callee)
 }
 
-/// A node's named children with comments stripped out -- a trailing `// note` on the same
-/// source line as an opening brace parses as a named `comment` child of the body, which would
-/// otherwise miscount an actual single-statement body as having two statements.
 fn non_comment_children<'a>(node: Node<'a>) -> Vec<Node<'a>> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
@@ -135,7 +130,7 @@ fn check_ts_arrow(
         return;
     };
     if parent.kind() != "variable_declarator" {
-        return; // only the named `const f = (a, b) => g(a, b);` shape counts
+        return;
     }
     let Some(name_node) = parent.child_by_field_name("name") else {
         return;
@@ -228,9 +223,7 @@ fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnos
         let Some(params) = python_params(ctx, params_node) else {
             continue;
         };
-        // A method whose sole body forwards `self`/`cls` along with the rest of its params is a
-        // call-site adapter, not a wrapper worth deleting: cpython-lib's 9 SLOP039 findings in 5
-        // files are all this shape.
+        // forwarding self or cls is an adapter
         if params.first().is_some_and(|&p| p == "self" || p == "cls") {
             continue;
         }
@@ -359,8 +352,7 @@ fn check_rust(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnosti
     }
 }
 
-/// A preceding `attribute_item` sibling (`#[...]`) directly on this function -- `pub`/
-/// `pub(crate)` is a child `visibility_modifier`, not a sibling, so it never trips this.
+// pub is a child node, not a sibling
 fn has_attribute(node: Node) -> bool {
     node.prev_sibling()
         .is_some_and(|s| s.kind() == "attribute_item")
@@ -388,11 +380,8 @@ fn rust_sole_return_call(body: Node) -> Option<Node> {
         return None;
     }
     match stmts[0].kind() {
-        // implicit tail-expression return: `g(a, b)`, no semicolon, bare in the block
         "call_expression" => Some(stmts[0]),
-        // `g(a, b);` (semicolon, no `return`) discards the value and returns unit --
-        // semantically different from a forward, so it must stay disqualified rather than
-        // treated as equivalent.
+        // without return, a semicolon discards the value
         "expression_statement" => {
             let inner = stmts[0].named_child(0)?;
             if inner.kind() != "return_expression" {
@@ -482,8 +471,6 @@ mod tests {
 
     #[test]
     fn ts_trailing_comment_on_brace_line_still_flagged() {
-        // A `// note` on the same line as the opening `{` parses as a named `comment` child of
-        // the body; it must not be miscounted as a second statement.
         let src = "function f(a, b) { // note\n  return g(a, b);\n}\n";
         assert_eq!(lint(Lang::Ts, src).len(), 1);
     }
@@ -523,8 +510,6 @@ mod tests {
         assert_eq!(lint(Lang::Python, src).len(), 0);
     }
 
-    /// A first def that fails the sole-return-call guard, then a real forwarder: a `continue`
-    /// mistakenly turned into `return` would drop the second def too.
     #[test]
     fn python_first_def_fails_guard_second_still_flagged() {
         let src =
@@ -585,8 +570,6 @@ mod tests {
 
     #[test]
     fn rust_semicolon_discarded_call_clean() {
-        // `g(a, b);` with a semicolon and no `return` discards the value and returns `()` --
-        // not an equivalent forward, even though it superficially looks like one.
         assert_eq!(lint(Lang::Rust, "fn f(a: A, b: B) { g(a, b); }\n").len(), 0);
     }
 
@@ -603,8 +586,6 @@ mod tests {
 
     #[test]
     fn rust_ref_type_still_flagged() {
-        // `&A` is part of the parameter's type, not its pattern -- `a` itself is still a plain
-        // identifier binding, so this is a wrapper like any other.
         assert_eq!(lint(Lang::Rust, "fn f(a: &A) -> R { g(a) }\n").len(), 1);
     }
 }

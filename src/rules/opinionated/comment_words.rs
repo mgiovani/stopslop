@@ -41,7 +41,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Tools read these: clippy wants `SAFETY:` on unsafe blocks, uv runs PEP 723 `/// script`.
+// clippy wants SAFETY, uv reads PEP 723
 fn is_required(c: &TextNode) -> bool {
     let body = comments::body_of(c.text);
     body.starts_with("SAFETY:") || body.starts_with("/// script")

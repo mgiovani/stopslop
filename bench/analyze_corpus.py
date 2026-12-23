@@ -1,28 +1,3 @@
-"""Deterministic analysis over the corpus `bench/score_corpus.py` materialized and scored.
-
-usage: python3 bench/analyze_corpus.py --report target/corpus/analysis.md --json target/corpus/analysis.json
-       python3 bench/analyze_corpus.py --only candidates
-       python3 bench/analyze_corpus.py --self-check
-
-Three passes, none of which calls a model:
-
-  candidates  compile every `[[candidate]]` in bench/candidates.toml and measure it on the
-              cells, so a proposed tell is a number before it is a rule.
-  messages    split each rule's hit rate by which message fired, so "SLOP030 fires on 23% of
-              human prose" becomes "23%, and four fifths of it is the `this` opener".
-  phrases     the n-grams that appear in a far larger share of AI files than of verified human
-              files, which is where the next candidate comes from.
-
-Everything is measured against **verified** human splits: a dataset whose human side postdates
-the 2019 bar (see each dataset's `human_provenance` in `bench/corpus/registry.py`) is reported separately and never pooled
-into a human rate, a lift or a precision. AI splits other than plain `ai` (paraphrased,
-refined, adversarial, polished, edited) are robustness variants and are likewise reported
-separately, never pooled.
-
-A hit rate here is evidence that a shape appears in a corpus. It is never a claim that a file
-was AI-written, and a candidate that separates two splits is a hypothesis worth a fixture,
-not a rule.
-"""
 import argparse
 import json
 import math
@@ -31,22 +6,16 @@ import re
 import sys
 import tomllib
 
-# bench/ is on sys.path[0] when run as `python3 bench/analyze_corpus.py`, which is where the
-# `corpus` package lives.
 from corpus.common import APPLICABLE, EXT, VERIFIED, sample_indices  # noqa: F401  (re-exported)
 from corpus.lint import clip
 from corpus.metrics import MIN_AI_FILES, SEPARATES_LIFT, SEPARATES_RATE, lift, pct, precision, rule_verdict
 
-# Phrase differential: how many n-grams to keep per lang, and how many example lines each.
 TOP_PHRASES = 150
 PHRASE_EXAMPLES = 3
-# Longest n-gram considered. Beyond four words the surviving phrases are whole sentences from
-# one document, which the per-file support floor already rejects.
 MAX_N = 4
 # Flagged lines quoted per split for a candidate.
 CAND_EXAMPLES = 6
-# Per-message rows below this share of the rule's files fold into one "rarer" row.
-# Percent on the pct() 0-100 scale, like SEPARATES_RATE: 2% is 2.0, and 0.02 folded nothing.
+# pct scale is 0-100, not a fraction
 MESSAGE_FLOOR = 2.0
 
 SCOPES = ("line", "comment", "file-first-line", "last-block", "file")
@@ -56,11 +25,7 @@ LINE_COMMENT = {"python": "#", "go": "//", "rust": "//", "typescript": "//", "ts
 CODE_LANGS = tuple(LINE_COMMENT)
 
 WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*", re.UNICODE)
-# GPT-2 byte-pair markers for a leading space and a newline. MAGE passed part of its text
-# through a tokenizer and back, so left alone these rank as their own vocabulary.
 BPE_MARKERS = re.compile(r"[ĠĊ]")
-# Stopword-only n-grams ("of the", "que a") carry no tell; a phrase mixing a stopword with a
-# content word is kept, because that is what an idiom looks like.
 STOPWORDS = frozenset("""
 a an and are as at be been but by can could do does for from had has have he her his i if in
 is it its me my no not of on or our she so than that the their them then there these they
@@ -71,20 +36,7 @@ por que se sem seu seus sua suas um uma umas uns é são foi ser tem têm mais m
 
 
 def blank_strings(text, lang):
-    """Replace string-literal bodies with spaces, keeping every newline, so a comment scan
-    never reads a sentence that lives inside a quoted string.
-
-    Comments are tracked in the same pass, one-directionally: once a line comment (`#`, `//`)
-    or a block comment (`/* */`) opens, a quote character inside it is left alone instead of
-    opening a string, because a comment's contents can never be code. Comment text itself
-    passes through unchanged here; `comment_lines` is what reads it.
-
-    quote-and-comment state machine only, no escapes beyond backslash and no
-    raw-string or template-literal awareness; a Rust `r#"..."#`, a Go raw string containing a
-    backslash right before its closing backtick, a JS/TS regex literal holding `//`, or a
-    nested Rust `/* */` can each desynchronize it. Move to tree-sitter if a candidate ever
-    turns on one of those differences.
-    """
+    # shortcut: no raw strings; tree-sitter if needed
     marker = LINE_COMMENT.get(lang)
     block = marker == "//"
     out, quote, i = [], None, 0
@@ -146,12 +98,6 @@ def blank_strings(text, lang):
 
 
 def comment_lines(text, lang):
-    """`(line_no, comment_text)` for every comment line, marker stripped.
-
-    Docstrings fall out with the strings, which is deliberate: a docstring is documentation
-    the language records, and the candidates scoped to `comment` are about the marginal notes
-    a model leaves beside code.
-    """
     marker = LINE_COMMENT.get(lang)
     if marker is None:
         return []
@@ -184,9 +130,6 @@ def comment_lines(text, lang):
 
 
 def paragraph_blocks(text):
-    """`(line_no, block_text)` for each blank-line-separated block, with the line the block
-    starts on. A prose file with no blank line is one block, which is what the AI answers
-    pasted out of an API payload look like."""
     blocks, current, start = [], [], 1
     for n, line in enumerate(text.split("\n"), 1):
         if line.strip():
@@ -203,7 +146,6 @@ def paragraph_blocks(text):
 
 
 def scope_lines(text, lang, scope):
-    """`(line_no, text)` pairs a candidate of this scope is measured against."""
     if scope == "comment":
         return comment_lines(text, lang)
     lines = [(n, line) for n, line in enumerate(text.split("\n"), 1) if line.strip()]
@@ -251,14 +193,10 @@ def compile_candidate(cand):
     return re.compile(cand["regex"], re.IGNORECASE if cand.get("ignorecase") else 0)
 
 
-# Candidates spell Brazilian Portuguese "pt-BR" (the crate's own NatLang name); datasets record
-# it as "pt" (score_corpus.py's `natlang`). Everything else passes through unchanged.
 NATLANG_ALIASES = {"pt-br": "pt"}
 
 
 def candidate_natlangs(cand):
-    """The candidate's declared natlangs, normalized to dataset spelling, or `None` when it
-    declares none and is therefore unrestricted."""
     raw = cand.get("natlangs")
     if not raw:
         return None
@@ -266,16 +204,6 @@ def candidate_natlangs(cand):
 
 
 def cell_matches_natlangs(results, cell, natlangs):
-    """Whether `cell` may count toward a candidate that declared `natlangs`.
-
-    A cell whose dataset states no natural language (every code dataset: `natural_language`
-    is "n/a (code)") is never excluded here -- there is nothing to compare against, and a code
-    candidate's `natlangs` documents the language its regex is written for, not a per-file
-    label the corpus carries. Only a cell whose dataset states "en"/"pt" and it isn't the one
-    requested is dropped, which is the dilution this function exists to stop: a candidate
-    declaring `natlangs = "en"` was, until this check existed, measured over the pt-BR prose
-    cells too.
-    """
     if natlangs is None:
         return True
     stated = natlang_of(results, cell)
@@ -304,8 +232,6 @@ def is_verified_human(results, cell):
 
 
 def cell_class(results, cell):
-    """Which pool a cell belongs to: verified human, unverified human, plain AI, or an AI
-    robustness variant. Nothing outside `human` and `ai` is ever pooled."""
     if cell["label"] == "human":
         return "human" if is_verified_human(results, cell) else "human-unverified"
     return "ai" if cell["label"] == "ai" else "ai-variant"
@@ -328,8 +254,6 @@ def selected_cells(results, args, langs=None):
 # Pass a: candidates.
 # --------------------------------------------------------------------------------------
 
-# A dataset naming one of these in its na_rules had its comments stripped by the publisher
-# (codet_m4, naples-code), so a `scope = "comment"` candidate can never match its cells.
 COMMENT_RULES = ("SLOP042", "SLOP043")
 
 
@@ -339,8 +263,6 @@ def cell_has_comments(results, cell):
 
 
 def measure_candidates(results, root, candidates, args):
-    """One walk over the corpus, evaluating every candidate whose lang scope includes the
-    cell; a file is read once and its scope lines are computed once per scope."""
     compiled = [(c, compile_candidate(c), candidate_langs(c), candidate_natlangs(c)) for c in candidates]
     tallies = {c["name"]: {} for c in candidates}
     for cell in selected_cells(results, args):
@@ -382,8 +304,6 @@ def pool(results, tally, wanted_class):
     return {"files": files, "hit": hit, "rate": pct(hit, files)}
 
 
-# bench/report_template.html's sbRows reads rule_verdict's key straight off results.json's
-# scoreboard; this table is the only place left that needs the reader-facing label.
 VERDICT_LABEL = {"nodata": "too few hits", "sep": "separates", "weak": "leans AI",
                   "inv": "leans human", "chance": "at chance"}
 
@@ -427,18 +347,8 @@ def candidate_rows(results, root, data, args):
 # --------------------------------------------------------------------------------------
 
 def message_rows(results, args):
-    """For each rule, which of its messages fired and how the files carrying them split
-    between verified human and plain AI cells.
-
-    Pooling does not require a dataset to hold both splits: under the 2019 human bar no code
-    dataset does, so for a code rule the human side is the pinned checkouts and the AI side is
-    a different corpus. That is a topic difference as well as an authorship one, and the
-    report says so rather than dropping every code rule to zero.
-    """
     cells = selected_cells(results, args)
     pools = {"human": {}, "ai": {}}
-    # Denominators are per rule, not per pool: a prose rule never runs on the code cells, so
-    # counting them would divide its rate by files it could not have fired on.
     totals = {"human": {}, "ai": {}}
     for cell in cells:
         klass = cell_class(results, cell)
@@ -475,8 +385,6 @@ def message_rows(results, args):
 # --------------------------------------------------------------------------------------
 
 def cell_text_lines(text, lang):
-    """The lines a phrase count should read: prose as written, code through its comments,
-    because an identifier is not a phrase anybody chose."""
     if lang == "prose":
         return [line for line in text.split("\n") if line.strip()]
     return [body for _n, body in comment_lines(text, lang)]
@@ -487,8 +395,6 @@ def tokenize(line):
 
 
 def file_ngrams(lines, n):
-    """The distinct n-grams in one file, as a set: a phrase repeated in a document counts
-    once, so a single verbose file cannot carry a phrase into the table."""
     out = set()
     for line in lines:
         words = tokenize(line)
@@ -503,14 +409,7 @@ def natlang_of(results, cell):
 
 
 def paired_cells(results, args, langs, natlang=None):
-    """Cells from (dataset, lang) pairs that hold both a verified human split and a plain AI
-    split.
-
-    Topic control, and the reason the phrase pass is not run over every cell: a dataset with
-    only one side contributes its subject matter to the differential and nothing else, so a
-    corpus of agent pull requests would rank `github`, `codex` and `merge` as AI style. Within
-    a pair, both splits answer the same prompts or come from the same repositories.
-    """
+    # one-sided datasets would rank topics as style
     by_pair = {}
     for cell in selected_cells(results, args, langs=langs):
         if natlang and natlang_of(results, cell) != natlang:
@@ -525,12 +424,6 @@ def paired_cells(results, args, langs, natlang=None):
 
 
 def lang_paired_cells(results, args, langs):
-    """Verified human and plain AI cells of the same corpus lang, from any dataset.
-
-    The fallback for code, where no dataset clears the human bar on both sides: the pinned
-    2019 checkouts have no AI split and every dataset that does was collected later. Topic is
-    therefore not controlled here, and the report says so.
-    """
     out = [c for c in selected_cells(results, args, langs=langs)
            if cell_class(results, c) in ("human", "ai")]
     by_lang = {}
@@ -540,12 +433,6 @@ def lang_paired_cells(results, args, langs):
 
 
 def phrase_pass(results, root, cells):
-    """n-gram presence counts over the verified-human and plain-AI halves of `cells`.
-
-    Support is monotone in `n` (every occurrence of a 3-gram contains its 2-gram prefix), so
-    each pass only extends the phrases that survived the previous one. That prune is what
-    keeps four passes over ~20k files inside a few seconds.
-    """
     docs = []  # (class, dataset, filename, lines) per file
     for cell in cells:
         klass = cell_class(results, cell)
@@ -554,9 +441,6 @@ def phrase_pass(results, root, cells):
     totals = {"human": sum(1 for d in docs if d[0] == "human"), "ai": sum(1 for d in docs if d[0] == "ai")}
     if not totals["ai"]:
         return {}, totals
-    # Every length that clears the floor stays: "in conclusion" and "in conclusion the" are
-    # different tells. `kept` is only the prune, sound because a phrase cannot appear in more
-    # files than its own prefix does.
     surviving, kept = {}, None
     for n in range(1, MAX_N + 1):
         counts = {}
@@ -580,8 +464,6 @@ def phrase_rows(results, root, cells, label, topic_matched):
         if a < MIN_AI_FILES or all(w in STOPWORDS for w in gram):
             continue
         h_rate, a_rate = pct(h, totals["human"]), pct(a, totals["ai"])
-        # Laplace smoothing on the human side: a phrase absent from every human file would
-        # otherwise sort by nothing but its AI count.
         ratio = a_rate / (h_rate + pct(1, max(1, totals["human"])))
         rows.append({"phrase": " ".join(gram), "human": h, "ai": a,
                      "human_rate": h_rate, "ai_rate": a_rate, "ratio": round(ratio, 2)})
@@ -591,8 +473,6 @@ def phrase_rows(results, root, cells, label, topic_matched):
 
 
 def phrase_examples(results, root, groups):
-    """Attach up to `PHRASE_EXAMPLES` real lines to each kept phrase; a second walk, because
-    the counting pass keeps no text."""
     for g in groups:
         phrases = {p["phrase"]: [] for p in g["phrases"]}
         if not phrases:
@@ -607,9 +487,7 @@ def phrase_examples(results, root, groups):
                 break
             for _name, text in cell_files(root, cell):
                 for line in cell_text_lines(text, cell["lang"]):
-                    # tokenize() (and so the counting pass) reads a phrase through this same
-                    # substitution; searching the raw line here could never match a phrase
-                    # whose count came from a BPE-marked MAGE line.
+                    # must match the substitution tokenize applies
                     clean = BPE_MARKERS.sub(" ", line)
                     for p in list(pending):
                         if len(phrases[p]) >= PHRASE_EXAMPLES:
@@ -625,13 +503,6 @@ def phrase_examples(results, root, groups):
 
 
 def phrase_groups(results, root, args):
-    """One differential per natural language for prose, plus one for code comments.
-
-    Prose pairs within a dataset, so both sides answer the same prompts. Code cannot: no
-    dataset clears the human bar on both sides, so its human side is the pinned 2019
-    checkouts and its AI side is somebody else's corpus, and the ranking carries their topic
-    difference as well as their style difference.
-    """
     groups = []
     for nat, label in (("en", "prose, English"), ("pt", "prose, Portuguese")):
         cells = paired_cells(results, args, {"prose"}, natlang=nat)
@@ -655,8 +526,6 @@ def fmt_rate(hit, files, rate):
     return f"{rate:.2f}% ({hit}/{files})"
 
 
-# Verdict category first, lift only breaking ties inside it. A data-starved candidate with a
-# clean human side reads "inf", so sorting on lift first put it above real "leans AI" rows.
 VERDICT_RANK = {"separates": 0, "leans AI": 1, "at chance": 2, "leans human": 3, "too few hits": 4}
 
 
@@ -807,15 +676,12 @@ def _check_comment_scanning():
     assert comment_lines("/* one\n * two */\nlet x = 1\n", "typescript") == [(1, "one"), (2, "two")]
     assert comment_lines("code\n", "prose") == []
 
-    # An apostrophe inside a comment must not open a string and swallow every comment after
-    # it: the defect that lost 30%+ of the comments in 230 of 499 cpython-lib files.
     assert comment_lines("x = 1  # Django's default apps\nx = 2\n# real comment\n", "python") == [
         (1, "Django's default apps"), (3, "real comment")]
     assert comment_lines("let s = 1  // it's fine\nlet t = 2\n// real comment\n", "typescript") == [
         (1, "it's fine"), (3, "real comment")]
     assert comment_lines("/* it's a note */\nlet x = 1\n// after\n", "typescript") == [
         (1, "it's a note"), (3, "after")]
-    # Go raw strings use backticks; a `//` inside one is not a comment.
     assert comment_lines('const usage = `see https://x.io for // details`\n// real\n', "go") == [(2, "real")]
 
     assert paragraph_blocks("a\n\nb\nc\n") == [(1, "a"), (3, "b\nc")]
@@ -848,8 +714,6 @@ def _check_phrase_tokenizing():
     assert tokenize("It's a test, isn't it?") == ["it's", "a", "test", "isn't", "it"]
     assert tokenize("ĠconclusionĊthe end") == ["conclusion", "the", "end"]
     assert file_ngrams(["a b a b"], 2) == {("a", "b"), ("b", "a")}
-    # phrase_examples searches lines through this same substitution, or a phrase counted from
-    # a BPE-marked MAGE line could never find an example to quote.
     assert re.compile(r"\bthe end\b").search(BPE_MARKERS.sub(" ", "ĠconclusionĊthe end"))
 
 
@@ -860,8 +724,6 @@ def _check_candidate_verdict():
     assert candidate_verdict({"rate": 4.0, "hit": 40, "files": 1000}, {"rate": 4.0, "hit": 40, "files": 1000}) == "at chance"
     assert candidate_verdict({"rate": 9.0, "hit": 90, "files": 1000}, {"rate": 2.0, "hit": 20, "files": 1000}) == "leans human"
 
-    # A "too few hits" row can still carry lift "inf" (clean human side, a handful of AI
-    # hits); it must not outrank a real "leans AI" row in the report.
     fake_rows = [
         {"measured": {"verdict": "too few hits", "lift": "inf"}},
         {"measured": {"verdict": "leans AI", "lift": 2.5}},
@@ -886,8 +748,6 @@ def _check_cell_classification():
 
 
 def _check_candidates_toml():
-    # The shipped regexes must still match the shape they were written for. The backslash-n
-    # one is two literal backslashes; a TOML edit turning it into a newline measures nothing.
     here = os.path.dirname(os.path.abspath(__file__))
     data = load_candidates(os.path.join(here, "candidates.toml"))
     by_name = {c["name"]: c for c in data["candidate"]}
@@ -921,8 +781,6 @@ def _check_message_rows():
         "an unverified human split must not enter the pooled human count"
     assert rows[0]["human_files"] == 100, "a prose rule's denominator must exclude the code cells"
 
-    # MESSAGE_FLOOR is on the pct() 0-100 scale: a message at 0.3% must fold, one at 5%/6%
-    # must not. At the old 0.02 value nothing ever folded.
     floor_rows = message_rows({
         "cells": [
             {"dataset": "pinned", "label": "human", "lang": "prose", "files": 1000,

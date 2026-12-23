@@ -1,21 +1,3 @@
-"""Labelled real / GAN / diffusion image sets for the image-metadata and spectral rules.
-
-Run from the repo root: `python -m bench.corpus.images` (Pillow only for the resize step,
-so `uv run --with pillow python -m bench.corpus.images`).
-
-Writes original bytes (no re-encode) to `bench/corpus/.cache/images/<class>/`. PNG or JPEG
-only, at least 256x256. `real_resized/` holds real images downscaled 0.5x (PNG and JPEG q=75).
-
-Sources (dataset id, license from the dataset card, why it is labelled):
-  real       marcosv/ffhq-dataset           FFHQ (Karras et al. 2018), HF copy is JPEG, CC BY-NC-SA 4.0
-  real       Oliver1515/ProGAN-Eval         label 0_real: LSUN (2015) photos, no card license
-  gan        Oliver1515/ProGAN-Eval         label 1_fake: ProGAN LSUN samples (only 45 exist), no card license
-  gan        gojay/StyleGAN2-Face           StyleGAN2 faces, no card license
-  diffusion  Photoroom/midjourney-v6-recap  Midjourney v6, MIT
-  diffusion  bitmind/GenImage_MidJourney    GenImage Midjourney subset, no card license
-
-Budget: at most MAX_DOWNLOADS files in total, and two consecutive failures stop the run.
-"""
 import io
 import json
 import os
@@ -74,7 +56,6 @@ def pages_dir(dataset):
 
 
 def rows_for(dataset, split):
-    """Yield rows in golden-ratio page order; a page fetch failure is a hard stop."""
     probe = hf_rows_page(dataset, "default", split, 0, 1, pages_dir(dataset), dataset, False)
     total = probe["num_rows_total"]
     windows = spread_page_offsets(total, min(60, -(-total // 100)))

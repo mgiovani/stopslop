@@ -1,15 +1,6 @@
-//! End-to-end fixtures for the image rules (SLOP046-048), built byte-for-byte in Rust rather
-//! than committed as binary files -- no binary asset lives in this repo just to feed a test. A
-//! byte-oriented `LintContext` can't carry an inline `expect:` marker, so this harness plays the
-//! role `tests/integration.rs`'s marker harness plays for text fixtures (see that file's
-//! `UNEXERCISED_LANGS` doc comment for why `Lang::Image` is excepted from it).
-
 use std::collections::HashSet;
 use stopslop::{lint_image, resolve_enabled, Settings, Tier, ALL_NATLANGS};
 
-/// Selects the whole `"SLOP"` group, same as `tests/integration.rs`'s text-fixture harness, so an
-/// unrelated rule over-firing on one of these fixtures is caught rather than silently masked by
-/// selecting only SLOP046-048.
 fn settings() -> Settings {
     Settings {
         enabled: resolve_enabled(&["SLOP".to_string()], &[], &[], &[], &[], false),
@@ -29,10 +20,6 @@ fn codes(bytes: &[u8]) -> HashSet<&'static str> {
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-/// Table-free CRC-32 (poly 0xEDB88320), bit by bit -- the same algorithm `src/image.rs`'s own
-/// unit tests use, so these PNGs carry a real per-chunk CRC and are byte-valid PNG files, without
-/// vendoring a lookup table stopslop's own parser never reads (it walks past the CRC, never
-/// checks it).
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc: u32 = 0xFFFF_FFFF;
     for &b in bytes {
@@ -48,10 +35,6 @@ fn crc32(bytes: &[u8]) -> u32 {
     crc ^ 0xFFFF_FFFF
 }
 
-/// The parser never validates a chunk's CRC (it walks past it, see `crc32`'s own doc comment), so
-/// nothing in the fixture-building path here would catch a wrong constant in `crc32` above --
-/// pinned against a known-good value instead. `IEND`'s CRC is a fixed, publicly documented
-/// constant precisely because every PNG encoder emits the same empty `IEND` chunk.
 #[test]
 fn crc32_self_check_against_known_iend_constant() {
     assert_eq!(crc32(b"IEND"), 0xAE42_6082);
@@ -143,7 +126,6 @@ fn a1111_parameters_text_flags_slop046_only() {
     assert_eq!(codes(&bytes), HashSet::from(["SLOP046"]));
 }
 
-/// Compressed field, empty value: proves the keyword-only path fires without any usable text.
 #[test]
 fn comfyui_workflow_ztxt_flags_slop046_via_keyword_alone() {
     let bytes = png(&[
@@ -177,8 +159,6 @@ fn xmp_itxt_composite_with_trained_algorithmic_media_flags_slop047() {
     assert_eq!(codes(&bytes), HashSet::from(["SLOP047"]));
 }
 
-/// `trainedAlgorithmicMedia` sitting between binary framing bytes, inside a `caBX` chunk --
-/// exactly the shape `printable()` (image.rs) is built to pull out of a real C2PA CBOR manifest.
 #[test]
 fn cabx_chunk_carries_trained_algorithmic_media_between_binary_framing() {
     let mut data = vec![0xA1, 0x00, 0xDE, 0xAD, 0x02];
@@ -202,16 +182,12 @@ fn webp_xmp_chunk_naming_a_generator_flags_slop048() {
     assert_eq!(codes(&bytes), HashSet::from(["SLOP048"]));
 }
 
-// --- clean fixtures: each one is a false positive that would otherwise ship ---
-
 #[test]
 fn bare_png_with_no_text_chunks_is_clean() {
     let bytes = png(&[("IHDR", &[0; 13]), ("IDAT", &[1, 2, 3]), ("IEND", &[])]);
     assert!(codes(&bytes).is_empty());
 }
 
-/// What this repo's own `assets/findings.png` and a real ImageMagick-produced file carry: a zTXt
-/// ICC color profile and a zTXt author field, neither an AI tell.
 #[test]
 fn imagemagick_icc_and_author_ztxt_is_clean() {
     let bytes = png(&[
@@ -225,8 +201,6 @@ fn imagemagick_icc_and_author_ztxt_is_clean() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// A real retouched camera photo: Canon EXIF plus an Adobe Photoshop `Software` tag. Must stay
-/// silent, or SLOP048 would flag every camera-original or Photoshop-touched JPEG in existence.
 #[test]
 fn camera_retouched_jpeg_exif_is_clean() {
     let mut payload = b"Exif\0\0".to_vec();
@@ -235,10 +209,6 @@ fn camera_retouched_jpeg_exif_is_clean() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// The camera-provenance case for SLOP047: a C2PA-shaped manifest naming a real camera and its
-/// own actions, with no AI vocabulary term anywhere in it. No public sample of a real
-/// camera-signed C2PA manifest exists to download, so this synthetic fixture is the only guard
-/// SLOP047 has against flagging every Leica/Sony photo that ships a manifest.
 #[test]
 fn c2pa_camera_provenance_with_no_ai_vocabulary_is_clean() {
     let mut data = vec![0x00, 0x01, 0x02, 0x03];
@@ -250,9 +220,6 @@ fn c2pa_camera_provenance_with_no_ai_vocabulary_is_clean() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// The disjointness guard: a ComfyUI PNG's own `prompt` and `workflow` fields literally contain
-/// "ComfyUI" in their JSON, but that fact belongs to SLOP046 alone -- SLOP048 must skip every
-/// field SLOP046 owns, or the same file double-reports one signal.
 #[test]
 fn comfyui_named_inside_its_own_prompt_field_is_slop046_only() {
     let json = r#"{"generator": "ComfyUI", "nodes": []}"#;
@@ -264,7 +231,6 @@ fn comfyui_named_inside_its_own_prompt_field_is_slop046_only() {
     assert_eq!(codes(&bytes), HashSet::from(["SLOP046"]));
 }
 
-/// Bare `prompt` is no Tier A key: an ordinary app can key its own text that way.
 #[test]
 fn lone_prompt_text_chunk_gets_no_tier_a_finding() {
     let bytes = png(&[
@@ -287,10 +253,6 @@ fn clean_webp_with_no_metadata_chunks_is_clean() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// A2: a real C2PA/EXIF field can declare `digitalSourceType` and name the generator that signed
-/// the manifest in the same value, at the same offset -- confirmed on the real corpus
-/// (`c2pa_ai_assertion.png`, `c2pa_ai_assertion_firefly_google.png`). SLOP048 must defer to
-/// SLOP047 here, or the same field double-reports one fact.
 #[test]
 fn c2pa_field_declaring_source_type_and_naming_its_signer_is_slop047_only() {
     let mut data = vec![0x00, 0x01, 0x02];
@@ -302,8 +264,6 @@ fn c2pa_field_declaring_source_type_and_naming_its_signer_is_slop047_only() {
     assert_eq!(codes(&bytes), HashSet::from(["SLOP047"]));
 }
 
-/// B1: a real false positive a bare `.contains()` produced -- "medalled" contains "dalle". Must
-/// stay silent, or SLOP048 would flag ordinary photo captions mentioning athletes.
 #[test]
 fn medalled_athlete_description_is_clean() {
     let bytes = png(&[
@@ -319,9 +279,6 @@ fn medalled_athlete_description_is_clean() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// B2: a real false positive a bare `.contains()` produced -- "recraft" used as an ordinary verb.
-/// A word-boundary guard alone would not fix this one, since the whole word matches; `Recraft` is
-/// dropped from the panel entirely.
 #[test]
 fn recraft_used_as_an_ordinary_verb_is_clean() {
     let bytes = png(&[
@@ -334,9 +291,6 @@ fn recraft_used_as_an_ordinary_verb_is_clean() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// D: known blind spot, not a regression -- a zTXt value is always empty (image.rs adds no zlib
-/// dependency), so a `digitalSourceType` declaration inside a compressed chunk is invisible to
-/// SLOP047. Pinned so this negative reads as known rather than untested.
 #[test]
 fn compressed_source_type_field_is_a_known_blind_spot() {
     let bytes = png(&[
@@ -349,8 +303,6 @@ fn compressed_source_type_field_is_a_known_blind_spot() {
     assert!(codes(&bytes).is_empty());
 }
 
-/// D: same known blind spot for SLOP048 -- a generator name shipped only inside a compressed
-/// text chunk is invisible, since the value the rule matches on is always empty.
 #[test]
 fn compressed_generator_name_field_is_a_known_blind_spot() {
     let bytes = png(&[
@@ -369,7 +321,6 @@ fn adler32(bytes: &[u8]) -> u32 {
     (b << 16) | a
 }
 
-/// 256x256 8-bit grayscale PNG whose zlib stream is stored (uncompressed) deflate blocks.
 fn gray_png_256(pixel: impl Fn(usize, usize) -> u8) -> Vec<u8> {
     let mut raw = Vec::new();
     for y in 0..256 {
@@ -403,8 +354,6 @@ fn spectrum_only() -> Settings {
     }
 }
 
-/// A: a periodic 4-pixel grid over faint noise leaves a spectral ridge. SLOP049 is opt-in, so the
-/// test selects it by code.
 #[test]
 fn periodic_grid_png_flags_spectral_ridge() {
     let bytes =
@@ -414,7 +363,6 @@ fn periodic_grid_png_flags_spectral_ridge() {
     assert_eq!(found[0].code, "SLOP049");
 }
 
-/// B: a flat image has no ridge.
 #[test]
 fn flat_png_has_no_spectral_ridge() {
     let bytes = gray_png_256(|_, _| 128);

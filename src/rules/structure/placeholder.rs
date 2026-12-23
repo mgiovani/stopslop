@@ -11,8 +11,6 @@ pub static RULE: RuleDef = RuleDef {
     code: "SLOP009",
     name: "Placeholder / sample credential value",
     tier: Tier::A,
-    // Every code lang's string literals, plus HTML attribute values (`ctx.strings` carries
-    // `name="value"` there, see `ProseDoc::attr_values`).
     langs: &[
         Lang::Ts,
         Lang::Tsx,
@@ -35,25 +33,13 @@ static RE_CI: LazyLock<Regex> = LazyLock::new(|| {
 static RE_CS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{12,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-").unwrap()
 });
-/// HTML attributes: the four placeholder-image generators, and an `alt` whose whole value is a
-/// generic word (AccessGuru and A11YN both report generic alt text as the recurring defect in
-/// generated markup). `picsum.photos` serves real photographs for demos and is not a placeholder;
-/// `alt=""` is the correct markup for a decorative image and never matches. Each string is one
-/// whole `name="value"` attribute (`ProseDoc::attr_values`), so `^alt=` cannot hit `data-alt=`.
 static RE_HTML: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)via\.placeholder\.com|placehold\.co|placekitten\.com|dummyimage\.com|^alt=["'](?:image|img|photo|picture|placeholder|image description|alt text|description)["']$"#).unwrap()
 });
-/// Brazilian-Portuguese twin of `RE_CI`. The CPF shapes are the sample values a placeholder
-/// leaves behind (a repeated digit, or the textbook sequential `123.456.789-XX`), never a
-/// general CPF regex -- this rule names placeholders, not real personal data, so it only matches
-/// the handful of values every Brazilian dev recognizes as fake. "Maria Silva" without "da" is a
-/// real, ordinary name and is excluded on purpose; requiring "da silva" narrows the match to the
-/// specific stock full name. "Fulano/Ciclano/Beltrano" are the Portuguese "John Doe"/"Jane Doe".
+// only textbook fake values, never general CPF
 static RE_CI_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)SEU_[A-Z0-9_]+|(?-u:\b)SUA_[A-Z0-9_]+|<(?:seu|sua)[ -][^>]*>|exemplo\.(?:com|org|net)|(?:jo[ãa]o|maria|jos[ée]) da silva(?-u:\b)|(?-u:\b)(?:fulan|ciclan|beltran)[oa](?-u:\b)|usu[áa]rio@exemplo\.|(?:mude|altere|troque)[_ -]?(?:me|aqui|isso)(?-u:\b)|(?-u:\b)(?:0{3}\.0{3}\.0{3}-00|1{3}\.1{3}\.1{3}-11|2{3}\.2{3}\.2{3}-22|3{3}\.3{3}\.3{3}-33|4{3}\.4{3}\.4{3}-44|5{3}\.5{3}\.5{3}-55|6{3}\.6{3}\.6{3}-66|7{3}\.7{3}\.7{3}-77|8{3}\.8{3}\.8{3}-88|9{3}\.9{3}\.9{3}-99|123\.456\.789-\d{2}|123456789\d{2})(?-u:\b)").unwrap()
 });
-/// Brazilian-Portuguese twin of `RE_HTML`'s generic-`alt` half. Applied at the same
-/// `ProseDoc::attr_values` path as `RE_HTML`.
 static RE_HTML_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)^alt=["'](?:imagem|foto|fotografia|figura|ilustra[çc][ãa]o|descri[çc][ãa]o(?: da imagem)?|texto alternativo)["']$"#).unwrap()
 });
@@ -104,8 +90,7 @@ mod tests {
         out
     }
 
-    // Samples are assembled at runtime so no slop literal lives in src/; the per-token matches
-    // are witnessed by tests/fixtures/**/slop_placeholder*.
+    // assembled at runtime so dogfood stays clean
     fn sample_en() -> String {
         format!("const key = \"{}_{}\";\n", "YOUR", "API_KEY")
     }

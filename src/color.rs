@@ -41,9 +41,6 @@ static COLOR_RE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Parses one CSS color token: hex (3/4/6/8 digits), `rgb()`/`rgba()`, `hsl()`/`hsla()` in the
-/// comma or space syntax, `oklch()`/`oklab()` (gamut-clipped to sRGB), or a short named-color
-/// table. `None` for anything else (`var()`, `currentColor`).
 pub fn parse(token: &str) -> Option<Rgba> {
     let t = token.trim().to_ascii_lowercase();
     if let Some(hex) = t.strip_prefix('#') {
@@ -75,8 +72,6 @@ pub fn parse(token: &str) -> Option<Rgba> {
         .map(|&(_, [r, g, b])| Rgba { r, g, b, a: 1.0 })
 }
 
-/// A shadcn theme value: the bare `H S% L%` triplet its v3-era tokens use (`262.1 83.3% 57.8%`),
-/// which is not valid CSS by itself and so is not accepted by `parse`.
 pub fn parse_hsl_triplet(value: &str) -> Option<Rgba> {
     let color = value.split('/').next().unwrap_or(value);
     let mut parts = color.split_whitespace();
@@ -87,18 +82,12 @@ pub fn parse_hsl_triplet(value: &str) -> Option<Rgba> {
     parse_hsl(value)
 }
 
-/// Violet and purple, the hues a stock "AI" theme picks. The floor sits above pure blue and the
-/// Tailwind indigo-500 to indigo-700 stops, whose gamut-clipped `oklch()` hue (up to 247) differs
-/// from their hex hue (239-243), and the ceiling below fuchsia (292) and magenta (300), so one
-/// palette stop reads the same in hex and `oklch()`.
+// bounds keep hex and oklch() stops agreeing
 pub fn is_violet(c: Rgba) -> bool {
     let (h, s, _) = hsl(c);
     s >= MIN_SATURATION && VIOLET_HUE.contains(&h)
 }
 
-/// Every color token in `value`, in source order. Tokens inside `var()` and
-/// `url()` are skipped, and a named color glued to identifier characters (`--indigo`,
-/// `purple.png`) is not a color.
 pub fn colors_in(value: &str) -> Vec<Rgba> {
     let opaque = opaque_spans(value);
     COLOR_RE
@@ -115,7 +104,6 @@ fn is_standalone(value: &str, start: usize, end: usize) -> bool {
         && !value[end..].chars().next().is_some_and(glue)
 }
 
-/// Spans of every `var(...)` and `url(...)` call, parentheses balanced.
 fn opaque_spans(value: &str) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     for opener in ["var(", "url("] {
@@ -144,7 +132,7 @@ fn opaque_spans(value: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-/// (hue in degrees 0..360, saturation 0..1, lightness 0..1).
+// hue 0..360, saturation and lightness 0..1
 pub fn hsl(c: Rgba) -> (f32, f32, f32) {
     let (r, g, b) = (
         f32::from(c.r) / 255.0,
@@ -217,14 +205,12 @@ fn number(p: &str, scale: f32) -> Option<f32> {
     n.filter(|n| n.is_finite())
 }
 
-/// An `hsl()` saturation or lightness as a 0..1 fraction. CSS Color 4 reads a unitless number
-/// as a percentage (`hsl(270 80 60)`).
+// CSS Color 4: unitless means percent
 fn fraction(p: &str) -> Option<f32> {
     let n = number(p, 1.0)?;
     Some(if p.ends_with('%') { n } else { n / 100.0 }.clamp(0.0, 1.0))
 }
 
-/// A CSS `<hue>` in degrees: unitless, `deg`, `grad`, `rad`, `turn`, or `none`.
 fn hue(p: &str) -> Option<f32> {
     let (value, per_unit) = if let Some(v) = p.strip_suffix("deg") {
         (v, 1.0)

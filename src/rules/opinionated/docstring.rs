@@ -45,7 +45,6 @@ fn doc_blocks(ctx: &LintContext, is_doc: impl Fn(&TextNode) -> bool) -> Vec<(usi
     .collect()
 }
 
-// clippy::missing_safety_doc requires this section on a public unsafe fn.
 fn has_safety_section(block: &[TextNode]) -> bool {
     block.iter().any(|c| c.text.contains("# Safety"))
 }

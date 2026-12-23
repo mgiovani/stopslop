@@ -18,9 +18,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// Shares REASONING_CHAIN_FRAGMENT with rules::residue (SLOP011) so a new phrase needs adding
-// once. "step 1:" stays local: real precision/recall tradeoff, since ordinary numbered-step
-// comments look similar and each consumer resolves the position differently.
 static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(?im)^\s*(?://|#|\*+)\s*(certainly[!,]|sure[!,]|here'?s the (updated|revised|complete|new|fixed)|below is the (updated|complete|full)|as an ai(?-u:\b)|i hope this helps|step 1:|{REASONING_CHAIN_FRAGMENT})",
@@ -28,16 +25,6 @@ static RE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Portuguese chat-preamble panel, mirroring `RE`: line-initial code-comment openers, self-ID,
-/// closers, and reasoning-chain leakage (shared fragment, see `rules::residue`). Bare "como ia
-/// dizendo" ("as I was saying" -- the verb *ir*'s imperfect tense "ia") is excluded on purpose:
-/// the panel requires the article "uma" before "ia" (self-identifying AS an AI), which "como ia
-/// dizendo" never has. `passo 1:`/`etapa 1:` mirror the English line-initial `step 1:` shape --
-/// SLOP011 (the prose rule) drops `passo N:` entirely because bulleted step lists are structure
-/// there, but a line-initial CODE COMMENT is exactly the shape the English panel already flags
-/// here, so parity holds. The self-ID article is `um[a]?` rather than a fixed `uma`: "modelo de
-/// linguagem" is masculine ("como um modelo de linguagem"), "inteligência artificial" is feminine
-/// ("como uma IA"), so the fixed feminine article missed the masculine phrasing entirely.
 static RE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(?im)^\s*(?://|#|\*+)\s*(?:claro[!,]|com certeza[!,]|certamente[!,]|aqui est[áa] [oa] \w+ (?:atualizad|revisad|complet|nov|corrigid)|segue (?:abaixo )?[oa] \w+ (?:atualizad|revisad|complet|nov|corrigid)|abaixo est[áa] [oa] \w+ (?:atualizad|complet)|como uma ia(?-u:\b)|como (?:um[a]? )?(?:intelig[êe]ncia artificial|modelo de linguagem)|espero que (?:isso )?ajude|espero ter ajudado|passo 1:|etapa 1:|{REASONING_CHAIN_FRAGMENT_PT_BR})",
@@ -135,8 +122,6 @@ mod tests {
 
     #[test]
     fn ignores_pt_br_como_ia_dizendo() {
-        // "como ia dizendo" is the verb *ir* ("as I was saying"), not AI self-ID; the panel
-        // requires the article "uma" before "ia" to tell the two apart.
         assert!(!RE_PT_BR.is_match("// Como ia dizendo, o cache expira em uma hora"));
     }
 

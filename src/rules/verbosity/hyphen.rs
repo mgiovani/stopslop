@@ -18,18 +18,11 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// Stacked hyphenated modifiers used as filler (case-insensitive, word-bounded). "state-of-the-
-// art" and "best-in-class" are deliberately EXCLUDED: they belong to promo.rs (SLOP031)
-// instead, which already claims that exact span.
 static HYPHEN_COMPOUNDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(third-party|cross-functional|client-facing|data-driven|decision-making|well-known|high-quality|real-time|long-term|short-term|end-to-end|future-proof|battle-tested|out-of-the-box|user-friendly|feature-rich|purpose-built|first-class|top-tier|full-fledged|next-level|world-class|mission-critical|enterprise-grade)(?-u:\b)")
         .unwrap()
 });
 
-/// Density rule over the masked prose stream (headings in scope, frontmatter and URLs
-/// skipped), same shape as `hedging.rs` (SLOP015): fires once, document-level, anchored at the
-/// first in-scope occurrence, when the total N meets the density floor
-/// (`N >= max(4, ceil(4 * words / 1000))`) OR any single compound repeats `>= 3` times.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut total = 0usize;
@@ -141,10 +134,6 @@ mod tests {
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// Two DIFFERENT compounds each repeat three times -- exactly the shape that used to read a
-    /// `HashMap`'s iteration order non-deterministically. Padded well past the density floor so
-    /// this exercises the repeated-phrase branch: the message must always name "third-party"
-    /// (textually first), never "real-time" (textually later).
     #[test]
     fn repeated_phrase_message_names_the_earliest_occurrence() {
         let filler =

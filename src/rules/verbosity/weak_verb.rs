@@ -19,54 +19,26 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// (a) Nominalized weak-verb phrases where a direct verb already exists ("made a decision" ->
-/// "decided", "is able to" -> "can", "for the purpose of" -> "for", ...). No digit gate: padding
-/// a sentence with a hollow verb phrase is a smell regardless of whether a number shows up
-/// nearby.
 static WEAK_VERB_PHRASE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:made|make) a decision(?-u:\b)|(?-u:\b)has the ability to(?-u:\b)|(?-u:\b)have the ability to(?-u:\b)|(?-u:\b)has the capability to(?-u:\b)|(?-u:\b)is able to(?-u:\b)|(?-u:\b)are able to(?-u:\b)|(?-u:\b)provides support for(?-u:\b)|(?-u:\b)conducted an analysis(?-u:\b)|(?-u:\b)performed an evaluation(?-u:\b)|(?-u:\b)gives consideration to(?-u:\b)|(?-u:\b)give consideration to(?-u:\b)|(?-u:\b)take into consideration(?-u:\b)|(?-u:\b)make an assessment(?-u:\b)|(?-u:\b)in a timely manner(?-u:\b)|(?-u:\b)on a regular basis(?-u:\b)|(?-u:\b)at this point in time(?-u:\b)|(?-u:\b)due to the fact that(?-u:\b)|(?-u:\b)for the purpose of(?-u:\b)")
         .unwrap()
 });
 
-/// (b) Vague quantifiers standing in for a real number: an intensifier immediately adjacent to
-/// a change verb/adjective ("significantly improves", "increases dramatically" -- either order),
-/// plus a few standalone hand-wave quantities ("a wide range of", "numerous", "countless").
-/// Digit-gated per LINE at the call site: a concrete number on the same line means the writer
-/// actually measured the thing.
 static VAGUE_QUANTIFIER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:significantly|substantially|dramatically|vastly|greatly|considerably|markedly) (?:improves?|improved|increases?|reduces?|faster|better|more|higher|lower)(?-u:\b)|(?-u:\b)(?:improves?|improved|increases?|reduces?|faster|better|more|higher|lower) (?:significantly|substantially|dramatically|vastly|greatly|considerably|markedly)(?-u:\b)|(?-u:\b)a wide range of(?-u:\b)|(?-u:\b)a variety of(?-u:\b)|(?-u:\b)numerous(?-u:\b)|(?-u:\b)countless(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `WEAK_VERB_PHRASE_RE`. Measured against a 318-document,
-/// 1.3-million-word human corpus and dropped above 2 hits: `uma série de` (59 human hits), `inúmeros` (29), `uma variedade de`
-/// (20), `oferece suporte a` (21), `com o objetivo de` (18), `é capaz de` (30, 24 docs), `são
-/// capazes de` (7), `possui a capacidade de` (1), `fornece suporte a/para` (3), `realizar uma
-/// análise` (1), `levar em consideração` (4), `neste momento` (13), `devido ao fato de que` (1),
-/// `com a finalidade de` (2), `no sentido de` (11), `dá a possibilidade de` (4), the forward-order
-/// vague quantifier (verb-then-adverb), `uma ampla gama de` (6), `uma grande variedade de` (18),
-/// `incontáveis` (2), `tomar uma decisão` (2, one of them generated; dropped as a plain
-/// connective) -- every one has human hits, the Portuguese counterpart of the English panel's own
-/// dropped nominalizations. `tem a capacidade de` starts on the ASCII `t`, so the leading
-/// `(?-u:\b)` is fine throughout.
 static WEAK_VERB_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:t[êe]m? a capacidade de|efetu(?:ar|ou|am) uma avalia[çc][ãa]o|faz(?:er|em)? uma avalia[çc][ãa]o|em tempo h[áa]bil|de forma regular)(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `VAGUE_QUANTIFIER_RE`. Only the adjective/verb-then-adverb order
-/// ships: Portuguese naturally puts the intensifying adverb after the verb ("reduz
-/// significativamente"), so the reverse order the English panel also covers has no pt-BR twin
-/// here. Same digit-on-line gate as English, applied at the call site.
 static VAGUE_QUANTIFIER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:melhor|maior|menor|mais r[áa]pid[oa]|reduz|aumenta|melhora)(?:m|s)? (?:significativamente|substancialmente|drasticamente|consideravelmente|amplamente|notavelmente)(?-u:\b)")
         .unwrap()
 });
 
-/// Per-matched-phrase replacement for a (a) WEAK_VERB_PHRASE_RE match, keyed by a substring/exact
-/// check on the lowercased matched text (so "made a decision" and "make a decision" both map to
-/// the same fix, etc.). Returns `None` for anything NOT in family (a) -- in particular, every (b)
-/// VAGUE_QUANTIFIER_RE match -- so the caller can fall back to a single shared fix for those.
 fn weak_verb_phrase_fix(phrase: &str) -> Option<&'static str> {
     if phrase.contains("decision") {
         Some("decided")
@@ -101,9 +73,6 @@ fn weak_verb_phrase_fix(phrase: &str) -> Option<&'static str> {
     }
 }
 
-/// Per-matched-phrase replacement for a `WEAK_VERB_PHRASE_PT_BR` match, same shape as
-/// `weak_verb_phrase_fix`. Returns `None` for anything else -- in particular every
-/// `VAGUE_QUANTIFIER_PT_BR` match -- so the caller falls back to the shared fix.
 fn weak_verb_phrase_fix_pt_br(phrase: &str) -> Option<&'static str> {
     if phrase.contains("capacidade de") {
         Some("pode")
@@ -118,12 +87,7 @@ fn weak_verb_phrase_fix_pt_br(phrase: &str) -> Option<&'static str> {
     }
 }
 
-/// A digit anywhere on `byte`'s own line in `masked`. Used only to gate (b): a concrete number
-/// on the line means the vague quantifier isn't standing in for one after all.
-///
-/// Memoized on the last line inspected, because matches arrive in byte order and the scan costs
-/// the length of the line: 100k quantifiers on one 900 KB line rescanned that line 100k times
-/// (22s) before this.
+// memoized: long lines otherwise rescan quadratically
 fn line_digit_check<'d>(doc: &'d ProseDoc<'_>) -> impl FnMut(usize) -> bool + 'd {
     let mut memo: Option<((usize, usize), bool)> = None;
     move |byte| {
@@ -141,14 +105,6 @@ fn line_digit_check<'d>(doc: &'d ProseDoc<'_>) -> impl FnMut(usize) -> bool + 'd
     }
 }
 
-/// Density rule over the masked prose stream (headings in scope, frontmatter and URLs skipped),
-/// same shape as `hedging.rs` (SLOP015): a single nominalized phrase or vague quantifier is
-/// unremarkable on its own, so this fires document-level when the total N meets the density
-/// floor (`N >= max(3, ceil(3 * words / 1000))`) OR any single phrase repeats `>= 2` times.
-/// Chosen over a per-line rule because these phrases (especially the (a) nominalizations) are
-/// common enough individually in ordinary, if wordy, prose that a per-occurrence Tier B rule
-/// would be too noisy to be worth opting into; the density gate is what makes it a genuine
-/// pattern rather than a single word choice.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut total = 0usize;
@@ -217,9 +173,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
                 "weak-verb/vague-quantifier phrase repeated: \"{phrase}\" appears multiple times"
             )
         };
-        // `weak_verb_phrase_fix`/`weak_verb_phrase_fix_pt_br` only recognize family (a) phrases,
-        // so any family (b) (vague-quantifier) anchor, in either language, falls through to the
-        // shared fallback fix.
         let anchor_phrase: &str =
             repeated_phrase.unwrap_or_else(|| first_phrase.as_deref().unwrap());
         let fix = weak_verb_phrase_fix(anchor_phrase)
@@ -229,11 +182,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Updates `first_byte`/`first_phrase` to `byte`/`phrase` when `byte` is earlier than (or the
-/// first) seen so far. Needed because `check` merges up to four independent `find_iter` passes
-/// (English/pt-BR x phrase/quantifier) into one anchor: within a single pass matches arrive in
-/// byte order, but across passes they don't, so "first encountered" is wrong and "minimum byte"
-/// is required instead.
+// min byte: separate passes arrive out of order
 fn track_first(
     byte: usize,
     phrase: &str,
@@ -246,9 +195,6 @@ fn track_first(
     }
 }
 
-/// One language panel's family-(a) contribution: every match outside frontmatter/URLs bumps
-/// `total`, tracks the earliest byte/phrase via `track_first`, and tallies its lowercased text in
-/// `per_phrase` for the repeated-phrase branch.
 fn count_phrases(
     doc: &ProseDoc,
     re: &Regex,
@@ -271,8 +217,6 @@ fn count_phrases(
     }
 }
 
-/// One language panel's family-(b) contribution, additionally gated by `line_has_digit` (see
-/// its doc comment).
 fn count_quantifiers(
     doc: &ProseDoc,
     re: &Regex,
@@ -333,7 +277,6 @@ mod tests {
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "SLOP028");
-        // Anchored at the first match ("made a decision"), so the fix follows that phrase.
         assert_eq!(diags[0].fix.as_deref(), Some("decided"));
     }
 
@@ -374,8 +317,6 @@ mod tests {
             ("provides support for", "supports"),
         ];
         for (phrase, fix) in cases {
-            // Two occurrences of the SAME phrase so the repeated-phrase branch fires reliably
-            // regardless of document word count (avoids depending on the density floor).
             let src = format!("The team {phrase} once. Later, the team {phrase} again.\n");
             let diags = diagnostics_for(&src);
             assert_eq!(diags.len(), 1, "expected exactly one finding for: {phrase}");
@@ -396,17 +337,12 @@ mod tests {
 
     #[test]
     fn clean_vague_quantifier_suppressed_by_digit_on_line() {
-        // A concrete number on the same line means the writer did the work; the quantifier is
-        // no longer standing in for a real measurement.
         let src = "The change significantly improves throughput, from 400 to 900 requests per second.\n\nA wide range of 12 teams adopted the change.\n\nNumerous 3 engineers reviewed the design.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn clean_quantifier_not_adjacent_to_change_verb() {
-        // The intensifier and the verb must be immediately adjacent; a quantifier separated from
-        // its verb by other words is ordinary prose, not the tight "significantly improves"
-        // shape this rule targets.
         let src = "Caching reduces database load significantly, according to the benchmark.\n\nCaching reduces database load significantly, and it also cuts memory pressure.\n\nCaching reduces database load significantly, per the dashboard.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -451,7 +387,6 @@ mod tests {
             ("de forma regular", "diga a frequência"),
         ];
         for (phrase, fix) in cases {
-            // Two occurrences of the SAME phrase, same convention as the English lookup test.
             let src = format!("O time {phrase} uma vez. Depois, o time {phrase} de novo.\n");
             let diags = diagnostics_for(&src);
             assert_eq!(diags.len(), 1, "expected exactly one finding for: {phrase}");
@@ -465,7 +400,6 @@ mod tests {
 
     #[test]
     fn flags_three_distinct_pt_br_weak_verb_hits_at_threshold() {
-        // 3 distinct pt-BR weak-verb phrases, matching the density floor of 3 exactly.
         let src = "O sistema tem a capacidade de escalar sob carga.\n\nA equipe vai efetuar uma avaliação completa no próximo sprint.\n\nEntregamos o relatório em tempo hábil.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -473,9 +407,6 @@ mod tests {
         assert!(diags[0].message.contains("vs threshold"));
     }
 
-    /// Every one of these has human hits in the pt-BR corpus (see `WEAK_VERB_PHRASE_PT_BR`'s doc
-    /// comment) and was dropped from both panels, including the reverse-order vague quantifier
-    /// (Portuguese only ships the verb/adjective-then-adverb order).
     #[test]
     fn clean_pt_br_dropped_weak_verb_shapes() {
         let dropped = [
@@ -516,10 +447,6 @@ mod tests {
         assert!(diagnostics_for_natlangs(en_positive, &[NatLang::PtBr]).is_empty());
     }
 
-    /// Two DIFFERENT weak-verb phrases both repeat (>=2) -- exactly the shape that used to read a
-    /// `HashMap`'s iteration order non-deterministically. Padded well past the density floor so
-    /// this exercises the repeated-phrase branch: the message must always name "made a decision"
-    /// (textually first), never "for the purpose of" (textually later).
     #[test]
     fn repeated_phrase_message_names_the_earliest_occurrence() {
         let filler =

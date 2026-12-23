@@ -20,9 +20,6 @@ pub struct Settings {
     pub natlangs: Vec<lang::NatLang>,   // resolved from config; default is every supported language
 }
 
-/// select resets base; extend-select unions on top of it (config AND CLI, never replacing);
-/// ignore/extend-ignore subtract last. A pattern matches by exact code OR prefix ("SLOP" = all).
-/// Mirrors Ruff's select/extend-select/ignore/extend-ignore composition.
 pub fn resolve_enabled(
     select: &[String],
     extend_select: &[String],
@@ -31,9 +28,6 @@ pub fn resolve_enabled(
     custom_codes: &[&'static str],
     check_imports: bool,
 ) -> HashSet<&'static str> {
-    // Groups expand to member codes first, so downstream only sees codes/prefixes.
-    // `groups::expand`'s `ALL` only knows the static `RULES` table, so custom codes are
-    // appended here for that one selector.
     let with_custom = |pats: &[String], mut out: Vec<String>| {
         if pats.iter().any(|p| p == "ALL") {
             out.extend(custom_codes.iter().map(|c| c.to_string()));
@@ -68,7 +62,6 @@ pub fn resolve_enabled(
     };
 
     let mut set: HashSet<&'static str> = if select.is_empty() {
-        // Custom rules are on by default -- the user explicitly wrote them.
         RULES
             .iter()
             .filter(|r| r.default_on)
@@ -94,9 +87,6 @@ pub fn resolve_enabled(
     set
 }
 
-/// Patterns that match no rule code (static or custom) — a typo (e.g. "SLOP0001") would
-/// otherwise silently match nothing and the CLI's whole enabled set could end up empty with no
-/// diagnostic.
 fn unmatched_patterns<'a>(pats: &'a [String], custom_codes: &[&'static str]) -> Vec<&'a String> {
     pats.iter()
         .filter(|p| {
@@ -110,11 +100,7 @@ fn unmatched_patterns<'a>(pats: &'a [String], custom_codes: &[&'static str]) -> 
         .collect()
 }
 
-/// Compiles every enabled prose rule's regex statics on its own thread while the caller walks
-/// the tree: that one-time compile tax (~24 ms serially) is most of a run over a few files.
-/// AST rules are skipped; their compile cost is in the noise next to the walk (issue #21).
-/// One thread per rule on purpose: dealing the rules onto a bounded `available_parallelism` pool
-/// moved the wall 1.01 ± 0.07x over 200 runs (issue #21), under the bar for landing.
+// one thread per rule; pooling was no faster
 pub fn prewarm<'scope>(scope: &'scope std::thread::Scope<'scope, '_>, settings: &Settings) {
     for &rule in RULES {
         if settings.enabled.contains(rule.code) && rule.langs.contains(&Lang::Md) {
@@ -132,9 +118,7 @@ pub fn prewarm<'scope>(scope: &'scope std::thread::Scope<'scope, '_>, settings: 
     }
 }
 
-/// Only the `design` group reads `ctx.style`, so a run with none of its rules enabled for this lang
-/// skips building the doc (which re-parses every `<style>` body). A new rule that reads
-/// `ctx.style` joins that group.
+// a rule reading ctx.style must join design
 fn wants_style(settings: &Settings, lang: Lang) -> bool {
     lang::STYLE_LANGS.contains(&lang)
         && RULES.iter().any(|r| {
@@ -144,7 +128,6 @@ fn wants_style(settings: &Settings, lang: Lang) -> bool {
         })
 }
 
-/// A file no enabled rule (built-in or custom) can report on is not worth parsing.
 fn has_rules_for(settings: &Settings, lang: Lang) -> bool {
     settings
         .custom_rules
@@ -155,12 +138,6 @@ fn has_rules_for(settings: &Settings, lang: Lang) -> bool {
             .any(|r| settings.enabled.contains(r.code) && r.langs.contains(&lang))
 }
 
-/// The rule-dispatch loop shared by `lint_file`, `lint_prose` and `lint_image`: filter `RULES` by
-/// enabled/lang/natlang/path-gating, run each one, then the custom-rule second pass, then
-/// `suppress::apply`. Previously pasted identically into `lint_file` and `lint_prose`; folding
-/// `suppress::apply` in too is safe because every caller already passes `ctx.comments` as the
-/// comment slice it reads (`lint_image`'s is empty, making that call a no-op there -- a binary
-/// file has no comment syntax to carry an `ai-slop-ignore` directive in).
 fn run_rules(ctx: &LintContext, settings: &Settings) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for &rule in RULES {
@@ -170,7 +147,6 @@ fn run_rules(ctx: &LintContext, settings: &Settings) -> Vec<Diagnostic> {
         if !rule.langs.contains(&ctx.lang) {
             continue;
         }
-        // No-op under the default (every language); bites only when config sets `language`.
         if !rule.natlangs.iter().any(|n| ctx.natlangs.contains(n)) {
             continue;
         }
@@ -200,9 +176,6 @@ pub fn lint_file(
     if lang.is_prose() {
         return lint_prose(display_path, source, lang, settings);
     }
-    // Images go through `lint_image` (bytes in, no tree, no text stream), reached directly from
-    // `walk.rs`. This fn's signature is frozen for its existing `&str`-source callers, so it
-    // returns empty rather than growing a bytes parameter no code-or-prose caller needs.
     if lang.is_image() {
         debug_assert!(false, "lint_file called with Lang::Image; use lint_image");
         return Vec::new();
@@ -219,7 +192,7 @@ pub fn lint_file(
             return Vec::new();
         }
     };
-    // NOTE: a tree WITH error nodes is normal and expected (broken pasted code) — DO NOT skip it.
+    // error nodes are normal for pasted code
     let (comments, strings, index) = context::extract(&tree, source, lang);
     let style = wants_style(settings, lang)
         .then(|| StyleDoc::for_code(lang, &index, source, &strings))
@@ -244,26 +217,7 @@ pub fn lint_file(
     run_rules(&ctx, settings)
 }
 
-/// Prose langs never build a `NodeIndex`: prose rules scan `ProseDoc::masked` (a byte-preserving
-/// stream with code blanked, or for HTML with everything but visible text blanked) instead of an
-/// AST. `ctx.index` stays `None`; `ctx.prose` is the only thing prose rules read.
-///
-/// `natlangs` is run-wide by default (`settings.natlangs`, resolved once from config), but an
-/// HTML page can narrow it for itself: `doc.html_lang` is `Some` only when its own `<html lang>`
-/// names a language the run already has enabled, in which case the diagnostics for this ONE file
-/// are computed as if only that language were configured. A declared language the config
-/// excludes leaves the run-wide set unchanged -- config is explicit, the hint only ever narrows a
-/// set the config already allows, it never adds a language config turned off. Under the default
-/// union this makes `<html lang="pt-BR">` skip that file's English-only rules (SLOP014, SLOP032,
-/// ...) while `ALL_NATLANGS` rules (SLOP018's em dash, SLOP033's sentence length, ...) and
-/// bilingual rules run exactly as before -- and it feeds SLOP033's Portuguese sentence-length cap
-/// (`sentence_length::OVERLONG_WORDS_PT_BR`), since that only activates when the file's own
-/// `natlangs` resolves to Portuguese alone.
-///
-/// Rules run one after another on this thread. Intra-file rule parallelism was measured and
-/// declined in issue #21: the slowest rule (SLOP033, 292 ms of a 1.73 s run on a 20 MB file)
-/// caps it at ~6x, a shared `ProseDoc` breaks `col_memo`'s ascending-offset order, and one
-/// `ProseDoc` per worker breaks the 150 MB RSS target.
+// <html lang> only narrows the configured languages
 fn lint_prose(
     display_path: String,
     source: &str,
@@ -289,7 +243,7 @@ fn lint_prose(
         source,
         index: None,
         lang,
-        comments: &doc.comments, // suppress::apply picks out directives; SLOP001 reads the rest on Html
+        comments: &doc.comments,
         strings: &doc.attr_values, // HTML attributes; empty for the Markdown family
         is_test_path: is_test,
         is_stub_file: false,
@@ -302,14 +256,6 @@ fn lint_prose(
     run_rules(&ctx, settings)
 }
 
-/// Byte-oriented entry point for `Lang::Image`, reached directly from `walk.rs` (never through
-/// `lint_file`, which returns empty for this lang instead). `source` is the empty string because
-/// an image has no text stream to speak of; image rules read `ctx.image` and nothing else.
-///
-/// `None` means the bytes match no container format this crate knows, which a caller needs to
-/// tell apart from `Some(vec![])` (a real image with nothing to report): `walk` counts the first
-/// as skipped and the second as linted. Returning it here keeps the parse to one pass -- the
-/// caller checking parseability separately would parse every image in the tree twice.
 pub fn lint_image(
     display_path: String,
     bytes: &[u8],
@@ -409,8 +355,6 @@ mod tests {
         assert!(unmatched_patterns(&["SLOP900".to_string()], &["SLOP900"]).is_empty());
     }
 
-    /// `resolve_enabled` expands groups (incl. `ALL`) before `unmatched_patterns` ever runs, so
-    /// `--select ALL` must not itself trip the "matched no rule code" warning.
     #[test]
     fn select_all_expands_before_unmatched_check() {
         let expanded = crate::groups::expand(&["ALL".to_string()]);
@@ -435,8 +379,6 @@ mod tests {
         assert_eq!(run(&["opinionated"], &["ALL"]), 0);
     }
 
-    /// extend-select unions on top of an explicit select rather than replacing it; extend-ignore
-    /// subtracts last, after both select and extend-select are unioned in.
     #[test]
     fn extend_select_unions_and_extend_ignore_subtracts_last() {
         let set = resolve_enabled(
@@ -451,7 +393,6 @@ mod tests {
         assert!(set.contains("SLOP015"), "extend-select must union in");
     }
 
-    /// Custom codes participate in select/ignore/extend-* uniformly, on top of static rules.
     #[test]
     fn resolve_enabled_includes_custom_codes_by_default_and_honors_ignore() {
         let custom = ["SLOP900", "SLOP901"];
@@ -463,8 +404,6 @@ mod tests {
         assert!(one_ignored.contains("SLOP901"));
     }
 
-    /// `language = "pt-BR"` gates out an English-lexicon rule while a lexicon-free rule keeps
-    /// firing on the same document; the default runs both.
     #[test]
     fn natlangs_setting_gates_english_only_rules() {
         let enabled = resolve_enabled(
@@ -497,11 +436,6 @@ mod tests {
         assert_eq!(codes(&settings(vec![lang::NatLang::PtBr])), vec!["SLOP018"]);
     }
 
-    /// `doc.html_lang` narrows `ctx.natlangs` for one HTML file, independent of the run-wide
-    /// setting: SLOP032 (`natlangs: &[NatLang::En]`) is still genuinely English-only after phase
-    /// 3 (unlike SLOP018's em dash or SLOP033's sentence length, both `ALL_NATLANGS` and thus
-    /// unaffected by this narrowing either way), so it's the rule that demonstrates the outer
-    /// `rule.natlangs ∩ ctx.natlangs` gate actually failing shut.
     #[test]
     fn html_lang_narrows_natlangs_per_file_but_config_wins() {
         let enabled = resolve_enabled(&["SLOP032".to_string()], &[], &[], &[], &[], false);
@@ -522,22 +456,14 @@ mod tests {
             !lint_file("f.html".to_string(), src, Lang::Html, s).is_empty()
         };
 
-        // Default union narrows to Portuguese for this file -> SLOP032's English-only gate fails.
         assert!(!fires(
             &body("pt-BR"),
             &settings(lang::ALL_NATLANGS.to_vec())
         ));
-        // Declaring English narrows to English -> the rule's own gate passes and it fires.
         assert!(fires(&body("en"), &settings(lang::ALL_NATLANGS.to_vec())));
-        // Config restricted to English excludes the page's declared Portuguese, so the hint
-        // can't narrow into a language the config already turned off -- the run-wide set (just
-        // English) is used unchanged, and the rule still fires.
         assert!(fires(&body("pt-BR"), &settings(vec![lang::NatLang::En])));
     }
 
-    /// End-to-end: a custom rule runs through `lint_file`'s second pass and its finding is still
-    /// suppressible with a rule-scoped `ai-slop-ignore: SLOP900` comment, same as any built-in
-    /// rule -- `suppress::apply` runs after both passes and only ever looks at `Diagnostic.code`.
     #[test]
     fn custom_rule_finding_is_suppressible_by_code() {
         let custom_cfg = crate::config::CustomRuleConfig {

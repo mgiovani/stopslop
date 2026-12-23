@@ -3,11 +3,6 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
 use crate::registry::RuleDef;
 
-/// `default_on: false` (issue #61): rust-book (98.10%, 103/105 files) and diplomatrix (65.91%
-/// human vs 2.05% AI) are genuine editorial curly-quote house style, not an AI tell, and the
-/// pooled AI rate has since risen to 6.61% vs 7.29% human (lift 0.91, effectively chance) as newer
-/// AI datasets increasingly type real curly quotes too. Tier stays B: this remains a legitimate
-/// opt-in style check for a project that wants straight quotes, just not a default-on slop signal.
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP020",
     name: "Typographic (smart) quotes in source",
@@ -19,15 +14,10 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Counts U+2018/2019/201C/201D (curly single/double quotes and apostrophes) in the masked
-/// prose stream. Headings and frontmatter are in scope (only code is masked out); a single
-/// stray curly apostrophe (as in a pasted "it's") is common enough on its own not to fire, so
-/// the floor is 2.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut count = 0usize;
     let mut first_byte = None;
-    // `&ldquo;`-style entities are the same quotes; the parse decodes them into `doc.entities`.
     let typed = doc.masked.char_indices();
     for (byte, ch) in typed.chain(doc.entities.iter().copied()) {
         if !matches!(ch, '\u{2018}' | '\u{2019}' | '\u{201C}' | '\u{201D}') {

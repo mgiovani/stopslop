@@ -2,30 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["anthropic"]
 # ///
-"""Synthesize AI-authored corpus cells for cells no public dataset covers.
-
-usage: uv run bench/generate_corpus.py [--cells synth-pt-wiki,synth-pt-essay,synth-tsx,synth-en-readme,synth-rust]
-                                        [--limit N] [--dir DIR] [--workers N]
-                                        [--model MODEL] [--yes]
-       uv run bench/generate_corpus.py --self-check
-
-This calls the Claude API and costs money -- it prints the request count and an
-estimated cost before it sends a single request, and refuses to proceed without
---yes or an interactive "y". bench/score_corpus.py (not touched by this script)
-scores rule hit rates on human-vs-machine corpora; five cells it would want --
-Brazilian Portuguese prose (two ways), TSX, README-style Markdown, and Rust --
-have no public labelled dataset, so this generator fills the "machine" side
-from a public seed (a topic, an essay theme, a component brief, a program
-brief) and a default-style prompt with no system prompt, because the crate
-measures default model style, not a persona.
-
-Every output file is raw model output kept verbatim: code fences, "Here's the
-component you asked for" preambles, everything. SLOP001-SLOP004 exist to catch
-exactly that pasted-assistant-output residue, so stripping it here would erase
-the signal those rules are measured against. The scorer labels every file under
-a cell's `ai/` directory as synthesized, never as "this file is AI-written" --
-this tool reports per-rule hit rates, it does not accuse a file of authorship.
-"""
+# keep model output verbatim; residue gets measured
 import argparse
 import ast
 import concurrent.futures
@@ -40,28 +17,16 @@ import urllib.request
 
 import anthropic
 
-# Fixed so a rerun with the same --limit picks the same files across machines
-# and across resumed runs; not tuned for any distribution property.
+# changing the seed breaks resumed runs
 SHUFFLE_SEED = 20260904
 
-# Successor to claude-opus-5 in the same tier at a lower price (Anthropic pricing
-# table, 2026-09): $4/$20 per MTok vs $5/$25. Confirmed via the claude-api skill,
-# not carried forward from an older default.
 DEFAULT_MODEL = "claude-opus-5-5"
 
-# $/MTok, in then out. Only the default model is priced; an override prints a
-# same-price assumption rather than failing, since this is a cost estimate, not
-# a bill.
 PRICE_PER_MTOK = {DEFAULT_MODEL: (4.0, 20.0)}
 
-# Placeholders for the spend-gate estimate, not measurements yet -- nobody has run this
-# generator against these five brief sets. index.json now records real per-item usage
-# (see apply_result); once a run exists, replace these with the observed average.
 ASSUMED_INPUT_TOKENS = 200
 ASSUMED_OUTPUT_TOKENS = 800
 
-# Sent as `max_tokens` on every request (see call_claude); also the estimate's ceiling,
-# since a refusal or a long completion both bill up to this many output tokens.
 MAX_TOKENS = 4000
 
 PT_WIKI_SEED_URL = (
@@ -74,12 +39,7 @@ PT_ESSAY_SEED_URL = (
 
 
 def fetch(url, dest):
-    """Download once, landing the file atomically so a killed download can't be mistaken for a cached one.
-
-    streaming copyfileobj + 120s timeout duplicated from bench/score_corpus.py's
-    fetch rather than imported -- this file must keep running as a standalone `uv run`
-    script (PEP 723, `anthropic` only), which importing its sibling would break.
-    """
+    # duplicated so this script stays standalone
     if not os.path.exists(dest):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         part = f"{dest}.part"
@@ -173,9 +133,7 @@ def rust_prompt(seed):
     )
 
 
-# Each cell: how to load its seed pool, how to turn one seed into a prompt, and the
-# output extension / lang subdirectory the file lands under. Keys are the on-disk
-# names bench/corpus/registry.py's SYNTH_CELLS expects; self_check's copy checks this.
+# keys must match SYNTH_CELLS in corpus/registry.py
 CELLS = {
     "synth-pt-wiki": {"seeds": pt_wiki_seeds, "prompt": pt_wiki_prompt, "ext": "md", "lang": "prose"},
     "synth-pt-essay": {"seeds": pt_essay_seeds, "prompt": pt_essay_prompt, "ext": "md", "lang": "prose"},
@@ -185,8 +143,6 @@ CELLS = {
     "synth-rust": {"seeds": lambda _cache: brief_seeds(RUST_BRIEFS), "prompt": rust_prompt, "ext": "rs", "lang": "rust"},
 }
 
-# Pre-rename short names kept working as aliases so an existing --cells invocation
-# does not break; the on-disk names above are the ones the scorer actually looks for.
 CELL_ALIASES = {
     "pt-wiki": "synth-pt-wiki",
     "pt-essay": "synth-pt-essay",
@@ -198,13 +154,6 @@ CELL_ALIASES = {
 
 
 def resolve_cells(raw):
-    """Parse a comma-separated --cells value into validated on-disk cell names.
-
-    Splits and dedupes before resolving aliases (a rerun should not double-plan a name
-    typed twice), resolves each short alias to its on-disk name, dedupes again in case
-    an alias and its canonical name were both given, then validates every name against
-    CELLS. Raises ValueError naming the bad entry; never raises for an empty string.
-    """
     names = list(dict.fromkeys(c for c in raw.split(",") if c))
     resolved = list(dict.fromkeys(CELL_ALIASES.get(c, c) for c in names))
     for name in resolved:
@@ -214,7 +163,6 @@ def resolve_cells(raw):
 
 
 def select_seeds(seeds, limit):
-    """First `limit` seeds after a fixed-seed shuffle, so selection is stable across runs."""
     ordered = list(seeds)
     random.Random(SHUFFLE_SEED).shuffle(ordered)
     return ordered[:limit]
@@ -233,20 +181,12 @@ def estimate_cost(n_requests, model, output_tokens=ASSUMED_OUTPUT_TOKENS):
 
 
 class AuthUnresolved(Exception):
-    """A bad key (API 401, anthropic.AuthenticationError) and no key at all raise
-    differently -- the zero-arg client only validates lazily, and with nothing to
-    resolve at all it raises a bare TypeError from request-header assembly before
-    any HTTP call, not a typed SDK exception. Both are the same fatal condition
-    from this script's point of view, so call_claude folds them into one type."""
+    pass
 
 
 def call_claude(client, model, prompt):
-    """One request. Returns {"stop_reason", "text", "served_by", "input_tokens", "output_tokens"}
-    or {"error": ...}; raises AuthUnresolved."""
     try:
-        # claude-opus-5-5 can't turn thinking off (every effort level rejects
-        # `disabled`/`budget_tokens`), so `effort: "low"` is the lever for a bulk,
-        # non-reasoning job like this one, not a thinking config.
+        # model rejects disabled thinking; use low effort
         response = client.beta.messages.create(
             model=model,
             max_tokens=MAX_TOKENS,
@@ -260,9 +200,7 @@ def call_claude(client, model, prompt):
     except anthropic.AuthenticationError as e:
         raise AuthUnresolved(str(e)) from None
     except TypeError as e:
-        # matching the SDK's own client-side message rather than adding
-        # a preflight `ant auth status` subprocess call. Upgrade path: if this
-        # string ever changes upstream, add that preflight check instead.
+        # SDK message string may change upstream
         if "authentication method" not in str(e):
             raise
         raise AuthUnresolved(str(e)) from None
@@ -277,7 +215,6 @@ def call_claude(client, model, prompt):
     except anthropic.APIConnectionError as e:
         return {"error": f"connection error: {e}"}
     text = "".join(block.text for block in response.content if block.type == "text")
-    # `usage` is absent on the fake client self_check exercises, never on a real response.
     usage = getattr(response, "usage", None)
     return {
         "stop_reason": response.stop_reason,
@@ -292,7 +229,6 @@ AUTH_HELP = "no Anthropic credentials found -- run `ant auth login` or export AN
 
 
 def plan_cell(cell_name, cfg, cache_dir, out_dir, limit):
-    """Selected seeds paired with their target filename and any already-recorded index entry."""
     seeds = select_seeds(cfg["seeds"](cache_dir), limit)
     cell_dir = os.path.join(out_dir, "synth", cell_name)
     index_path = os.path.join(cell_dir, "index.json")
@@ -304,9 +240,7 @@ def plan_cell(cell_name, cfg, cache_dir, out_dir, limit):
     plan = []
     for i, seed in enumerate(seeds, start=1):
         rel = f"ai/{cfg['lang']}/{i:05d}.{cfg['ext']}"
-        # An entry with only an `error` key recorded a transient failure (rate limit,
-        # connection error) and must be retried; only a `stop_reason` (a written file
-        # or a refusal) is terminal.
+        # error-only entries are transient and must retry
         done = "stop_reason" in index.get(rel, {})
         plan.append({"cell": cell_name, "cfg": cfg, "seed": seed, "rel": rel, "done": done})
     return cell_dir, index, plan
@@ -322,8 +256,6 @@ def run_one(client, model, item):
 
 
 def persist_index(cell_dir, index):
-    """Write `index` to `<cell_dir>/index.json`, landing it atomically like `fetch` does,
-    so a process killed mid-write never leaves a truncated ledger the next run would parse."""
     os.makedirs(cell_dir, exist_ok=True)
     path = os.path.join(cell_dir, "index.json")
     part = f"{path}.part"
@@ -333,15 +265,12 @@ def persist_index(cell_dir, index):
     os.replace(part, path)
 
 
-# one lock for every cell, not one per cell_dir. apply_result is I/O bound, so
-# cross-cell contention costs nothing measurable; split per-cell if that stops holding.
+# shortcut: one global lock; split if contended
 _INDEX_LOCK = threading.Lock()
 
 
 def apply_result(cell_dir, index, item, result, model, counts):
-    """Apply one item's result to `index` and `counts`, and persist `index.json` before
-    returning -- a crash right after this call still has the result on disk, paid-for
-    results are never lost to a later exception in the run loop."""
+    # persist before returning: results are already paid
     rel = item["rel"]
     with _INDEX_LOCK:
         if "error" in result:
@@ -374,8 +303,6 @@ def apply_result(cell_dir, index, item, result, model, counts):
 
 
 def confirm(n_pending, model, auto_yes):
-    # A flat per-request guess under-counts a long request: print a range instead, floor
-    # from the assumed average, ceiling from `max_tokens` (MAX_TOKENS) actually sent.
     floor = estimate_cost(n_pending, model)
     ceiling = estimate_cost(n_pending, model, MAX_TOKENS)
     print(f"about to make {n_pending} request(s), estimated cost ${floor:.4f} (assumed, "
@@ -392,12 +319,6 @@ def confirm(n_pending, model, auto_yes):
 
 
 def execute_pending(client, model, workers, pending, cell_dir_by_name, index_by_name, counts_by_cell):
-    """Run every item in `pending` and apply its result, returning 2 on an auth failure
-    (printed here) or 0 otherwise. `apply_result` persists index.json per result, so a
-    KeyboardInterrupt here loses nothing already applied -- it only stops new submissions.
-    """
-    # The first request doubles as an auth probe: run it synchronously so a bad
-    # credential fails fast with one message instead of after --workers failures.
     cell_dir0, index0, item0 = pending[0]
     _, result0 = run_one(client, model, item0)
     if result0.get("auth_error"):
@@ -406,8 +327,7 @@ def execute_pending(client, model, workers, pending, cell_dir_by_name, index_by_
     apply_result(cell_dir0, index0, item0, result0, model, counts_by_cell[item0["cell"]])
 
     rest = pending[1:]
-    # No `with`: the executor's __exit__ joins every worker, so Ctrl-C would still wait
-    # for each in-flight request to finish before this function could return.
+    # no with block: exit would join workers
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
     futures = [pool.submit(run_one, client, model, item) for _cd, _idx, item in rest]
     try:
@@ -419,9 +339,7 @@ def execute_pending(client, model, workers, pending, cell_dir_by_name, index_by_
                 return 2
             apply_result(cell_dir_by_name[item["cell"]], index_by_name[item["cell"]], item, result, model, counts_by_cell[item["cell"]])
     except KeyboardInterrupt:
-        # cancel_futures only drops futures that had not started yet; a request already
-        # in flight keeps running on the API and is still billed. main() exits with
-        # os._exit so the interpreter does not join those workers either.
+        # in-flight requests keep running and are billed
         pool.shutdown(wait=False, cancel_futures=True)
         raise
     pool.shutdown(wait=True)
@@ -451,8 +369,6 @@ def run(args):
     cell_dir_by_name = {cell_name: cell_dir for cell_name, cell_dir, _index, _plan in plans}
     index_by_name = {cell_name: index for cell_name, _cell_dir, index, _plan in plans}
 
-    # execute_pending persists index.json per result now; this try/finally only guarantees the
-    # summary line still prints, even on a raise (KeyboardInterrupt included), below.
     try:
         status = execute_pending(client, args.model, args.workers, pending, cell_dir_by_name, index_by_name, counts_by_cell)
     finally:
@@ -467,7 +383,6 @@ def run(args):
 
 
 def check_seed_selection():
-    """Seed selection is deterministic and actually permutes a 60-item pool."""
     a = select_seeds(brief_seeds(TSX_BRIEFS), 60)
     b = select_seeds(brief_seeds(TSX_BRIEFS), 60)
     assert [s["id"] for s in a] == [s["id"] for s in b], "same seed pool + same SHUFFLE_SEED must select identically"
@@ -478,7 +393,6 @@ def check_seed_selection():
 
 
 def check_cost_estimate():
-    """Cost estimate arithmetic, computed by hand against the same constants."""
     price_in, price_out = PRICE_PER_MTOK[DEFAULT_MODEL]
     got = estimate_cost(10, DEFAULT_MODEL)
     want = 10 * (200 / 1e6 * price_in + 800 / 1e6 * price_out)
@@ -525,9 +439,6 @@ def _index_on_disk(cell_dir):
 
 
 def check_index_shape_and_write_through():
-    """index.json shape from a fake client cycling refusal / max_tokens / end_turn, and
-    write-through: index.json on disk matches in-memory state after every applied
-    result, not only at the end of a run."""
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -543,8 +454,6 @@ def check_index_shape_and_write_through():
             apply_result(cell_dir, index, item, result, DEFAULT_MODEL, counts)
             assert _index_on_disk(cell_dir) == index, "index.json on disk must match in-memory state after every applied result"
 
-        # _FakeResponse carries no `usage`, so the token counters stay at 0 here; the shape
-        # match still catches a counts dict that drifts out of sync with apply_result.
         assert counts == {"written": 2, "refused": 1, "truncated": 1, "error": 0, "input_tokens": 0, "output_tokens": 0}, counts
         assert len(index) == 3
         for rel, entry in index.items():
@@ -555,8 +464,6 @@ def check_index_shape_and_write_through():
                 assert entry["served_by"] == f"{DEFAULT_MODEL}-fake"
                 assert os.path.exists(os.path.join(cell_dir, rel))
 
-        # A crash right after the last applied result must not lose it: apply_result
-        # already wrote it to disk before this exception is ever raised.
         before = _index_on_disk(cell_dir)
         crashed = False
         try:
@@ -571,8 +478,6 @@ def check_index_shape_and_write_through():
 
 
 def check_plan_cell_retry():
-    """plan_cell retries an error-only entry (transient failure) but treats an entry
-    carrying a stop_reason (written file or refusal) as terminal."""
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -592,8 +497,6 @@ def check_plan_cell_retry():
 
 
 def check_cells_dedupe():
-    """--cells dedupes (including an alias colliding with its canonical name) before
-    validating, and rejects an unknown name."""
     assert resolve_cells("tsx,tsx,synth-tsx") == ["synth-tsx"]
     assert resolve_cells("pt-wiki,en-readme,pt-wiki") == ["synth-pt-wiki", "synth-en-readme"]
     rejected = False
@@ -605,9 +508,6 @@ def check_cells_dedupe():
 
 
 def check_synth_cells_contract():
-    """bench/corpus/registry.py's SYNTH_CELLS is the authority for the on-disk contract
-    (name -> lang subdirectory). Imported only here so the normal run path still needs
-    nothing beyond this file's own `anthropic` dependency to stay a standalone script."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from corpus.registry import SYNTH_CELLS
 
@@ -617,9 +517,6 @@ def check_synth_cells_contract():
 
 
 def check_call_claude_maps_sdk_errors():
-    """A raised SDK exception (anthropic.RateLimitError, built entirely offline from
-    a local httpx2.Request/Response) must come back from call_claude as {"error": ...},
-    not propagate -- run_one relies on this to keep one bad request from killing the pool."""
     import httpx2
 
     class _RaisingMessages:
@@ -641,10 +538,6 @@ def check_call_claude_maps_sdk_errors():
 
 
 def self_check():
-    """No network, no API calls: seed-selection determinism, cost arithmetic, index.json
-    shape, write-through persistence, retry-on-error planning, --cells dedupe, the
-    on-disk contract bench/corpus/registry.py's SYNTH_CELLS expects, and call_claude's
-    SDK-exception-to-error-dict mapping."""
     check_seed_selection()
     check_cost_estimate()
     check_index_shape_and_write_through()
@@ -677,18 +570,12 @@ def main():
     try:
         return run(args)
     except KeyboardInterrupt:
-        # Every applied result is already on disk (write-through index.json); the only
-        # thing left running is in-flight requests, which a normal exit would wait for.
+        # os._exit: normal exit waits on in-flight requests
         print("interrupted; in-flight requests still finish and are billed", file=sys.stderr)
         sys.stderr.flush()
         os._exit(130)
 
 
-
-# --- Seed data -------------------------------------------------------------
-# Kept below the logic above so the file opens on behavior, not five hundred
-# hardcoded briefs. CELLS (above) references these lazily through a lambda, so
-# nothing evaluates them before this point in the module.
 
 TSX_BRIEFS = [
     "a paginated data table with sortable columns and a row-selection checkbox column",
@@ -753,8 +640,6 @@ TSX_BRIEFS = [
     "a responsive navbar that collapses into a hamburger menu on mobile",
 ]
 
-# Plain .ts modules -- utilities, services, parsers, CLI helpers, data models -- the kind of
-# file a TypeScript repo has outside its React components. No JSX, no React, no UI framework.
 TS_BRIEFS = [
     "a debounce and throttle utility pair",
     "a small typed event emitter class",

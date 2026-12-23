@@ -15,18 +15,13 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Ridge prominence (log10 power above the neighbouring radii) at or above which the spectrum is
-/// flagged. See the SLOP049 rows in `bench/candidates.toml` for the measurement.
 const RIDGE_THRESHOLD: f32 = 0.4;
 
-/// Radii below this are scene content, not upsampling artifacts.
 const HIGH_BAND_START: usize = CROP / 4;
 
-/// log10 power below the 8-bit quantisation noise of a windowed crop; clamping stops float
-/// rounding noise in a flat crop from reading as a ridge.
+// clamps float noise that reads as ridges
 const NOISE_FLOOR: f32 = 1.0;
 
-/// Half-width of the neighbourhood a ridge must stand out from.
 const NEIGHBOURHOOD: usize = 4;
 
 fn fft(re: &mut [f32], im: &mut [f32]) {
@@ -62,7 +57,6 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
     }
 }
 
-/// Power spectrum of a Hann-windowed `CROP`x`CROP` crop, row-major, DC at index 0.
 fn power_spectrum(crop: &[f32]) -> Vec<f32> {
     let hann: Vec<f32> = (0..CROP)
         .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / CROP as f32).cos())
@@ -90,7 +84,7 @@ fn power_spectrum(crop: &[f32]) -> Vec<f32> {
     re.iter().zip(&im).map(|(r, i)| r * r + i * i).collect()
 }
 
-/// log10 of the mean power (a log-domain mean would bury a narrow peak) at each integer radius 0..CROP/2 from the spectrum's DC corner.
+// a log-domain mean buries narrow peaks
 fn azimuthal_average(power: &[f32]) -> Vec<f32> {
     let radii = CROP / 2;
     let (mut sum, mut count) = (vec![0.0f32; radii], vec![0u32; radii]);
@@ -110,8 +104,6 @@ fn azimuthal_average(power: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-/// Largest amount, in log10 power, by which any high-band radius exceeds the mean of its
-/// neighbours on both sides.
 fn ridge_prominence(profile: &[f32]) -> f32 {
     (HIGH_BAND_START..profile.len() - NEIGHBOURHOOD)
         .map(|r| {

@@ -22,9 +22,7 @@ pub static RULE: RuleDef = RuleDef {
 const MSG: &str = "comment restates the code it annotates";
 const FIX: &str = "delete it or say why instead; if the name it restates is unclear, rename that";
 
-// Bulky per-rule word lists stay with their one consumer rather than a shared file, per project
-// convention (see prose_words.rs's doc comment). The three panels are stemmed at build time via
-// `stem`, the same normalization `tokenize` applies to both sides.
+// entries are stemmed exactly like tokenize output
 const STOPWORDS_RAW: &str = "the a an this that these those it its to of for in on at by with \
 from as and or is are be was were been we our you your here now then into onto up down out \
 over all each every any some also just will can do does done has have had which what \
@@ -32,18 +30,11 @@ via per current given one two s t";
 
 static STOPWORDS: LazyLock<HashSet<String>> = LazyLock::new(|| stemmed(STOPWORDS_RAW));
 
-/// Portuguese twin of [`STOPWORDS`], consulted only when `NatLang::PtBr` is enabled (config is
-/// explicit, so an English-only run gets none of these subtracted from its coherence check).
-/// `a` and `as` are already in [`STOPWORDS_RAW`], so they're left out here per the
-/// cross-language disjointness invariant in AGENTS.md.
 const STOPWORDS_PT_BR_RAW: &str =
     "o os um uma de do da dos das em no na nos nas para por com e ou que se";
 
 static STOPWORDS_PT_BR: LazyLock<HashSet<String>> = LazyLock::new(|| stemmed(STOPWORDS_PT_BR_RAW));
 
-// Per issue #6's predicate, verbs naming only the operation the code shows are dropped before
-// the subset test: `// parse and validate` over `parse(x)` restates despite having no vocabulary
-// of its own, and never count against the coherence ratio.
 const CODE_VERBS_RAW: &str = "set get init initialize initialise setup loop iterate return parse \
 check call invoke create make build define declare assign update increment decrement add append \
 push pop remove delete insert compute calculate convert cast print log read write open close load \
@@ -53,10 +44,6 @@ try catch throw raise await yield spawn lock unlock acquire sleep wait retry ski
 
 static CODE_VERBS: LazyLock<HashSet<String>> = LazyLock::new(|| stemmed(CODE_VERBS_RAW));
 
-/// Portuguese twin of [`CODE_VERBS`], consulted only when `NatLang::PtBr` is enabled -- same
-/// gating as [`STOPWORDS_PT_BR`]. `remove` (English "remove") is already in [`CODE_VERBS_RAW`],
-/// so only `remover` (Portuguese) is listed here per the cross-language disjointness invariant
-/// in AGENTS.md.
 const CODE_VERBS_PT_BR_RAW: &str = "definir define retorna retornar percorre percorrer \
 incrementa incrementar decrementa decrementar adiciona adicionar remover cria criar chama chamar \
 calcula calcular converte converter imprime imprimir salva salvar carrega carregar lê ler \
@@ -66,16 +53,12 @@ inicializar";
 static CODE_VERBS_PT_BR: LazyLock<HashSet<String>> =
     LazyLock::new(|| stemmed(CODE_VERBS_PT_BR_RAW));
 
-// The CODE_VERBS subset naming the compound construct itself. A block comment can describe body
-// content we can't see, so `// print x` over `if x == nil {` isn't excused the way it would be
-// over a bare `print(x)`.
+// block bodies are unseen, so excuse less
 const CONSTRUCT_VERBS_RAW: &str = "loop iterate check handle try define declare";
 
 static CONSTRUCT_VERBS: LazyLock<HashSet<String>> = LazyLock::new(|| stemmed(CONSTRUCT_VERBS_RAW));
 
-// Nouns that name a construct or type the statement visibly is (`// create a new list` over
-// `Vec::new()`). Explained, but unlike the verbs they stay in the coherence denominator: a
-// comment can't become redundant on construct nouns alone.
+// unlike verbs, nouns stay in the denominator
 const CODE_NOUNS_RAW: &str = "new variable var function func fn method class struct enum type \
 field property prop param parameter arg argument array list vector vec map dict dictionary hash \
 string str int integer number bool boolean flag object instance pointer reference ref value result \
@@ -85,18 +68,13 @@ input output";
 
 static CODE_NOUNS: LazyLock<HashSet<String>> = LazyLock::new(|| stemmed(CODE_NOUNS_RAW));
 
-/// Portuguese twin of [`CODE_NOUNS`], consulted only when `NatLang::PtBr` is enabled -- same
-/// gating as [`STOPWORDS_PT_BR`]. `string` and `item` are already in [`CODE_NOUNS_RAW`], so
-/// they're left out here per the cross-language disjointness invariant in AGENTS.md.
 const CODE_NOUNS_PT_BR_RAW: &str = "variável função método classe lista mapa dicionário número \
 valor resultado erro exceção índice chave elemento contador arquivo caminho dados entrada saída";
 
 static CODE_NOUNS_PT_BR: LazyLock<HashSet<String>> =
     LazyLock::new(|| stemmed(CODE_NOUNS_PT_BR_RAW));
 
-// Issue #6's escape hatches (why/constraint/emphasis/citation markers). Condition words
-// (if/when/while) are deliberately excluded: `// retry when locked` over `if locked { retry() }`
-// still restates, and including them was the single largest recall loss measured.
+// excluding if/when/while here preserves recall
 const WHY_MARKERS_RAW: &str = "because since so thus hence therefore otherwise avoid avoids \
 workaround hack todo fixme xxx safety see cf http https www issue bug cve rfc not no never only \
 unless before after first last but except until must should always still yet instead rather \
@@ -107,12 +85,7 @@ deprecated compat compatibility";
 static WHY_MARKERS: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| WHY_MARKERS_RAW.split_whitespace().collect());
 
-/// Portuguese twin of [`WHY_MARKERS`], consulted only when `NatLang::PtBr` is enabled -- same
-/// gating as [`STOPWORDS_PT_BR`]. This is the set that motivated the gating: an earlier version
-/// listed the unaccented `ate` alongside `até`, and since the merged set was never gated on
-/// `ctx.natlangs`, `ate` (an ordinary English word, past tense of "eat") exempted any English
-/// comment containing it from SLOP042 in every configuration. Only the accented spelling is kept
-/// here so that collision can't recur.
+// never add unaccented ate: an English word
 const WHY_MARKERS_PT_BR_RAW: &str = "não nunca porque pois senão evitar evita gambiarra cuidado \
 atenção aviso perigo importante crítico sutil intencional intencionalmente propósito temporário \
 legado descontinuado compatibilidade antes depois apenas somente exceto até ainda mas";
@@ -166,23 +139,16 @@ const REGEX_MARKERS: &[&str] = &[
     "r'",
 ];
 
-// Clean Code's "Clarification" comments translate cryptic code and reuse its words by design --
-// source punctuation, quotes included, marks that and is excluded outright. Parens, slashes, and
-// intra-word apostrophes are ordinary prose and don't count; see `has_quote_apostrophe`.
 const CLARIFICATION_SYMBOLS: &[char] = &[
     '=', '<', '>', '+', '*', '{', '}', '[', ']', '|', '&', '^', '%', '\\', '~', '$', '@', '"', '`',
 ];
 
-// A banner/section-divider line (`// --- Process traffic ---`, `### Encoding table`) isn't
-// describing the statement below it, it's a heading; skip on sight.
 const BANNER_PREFIXES: &[char] = &['-', '=', '*', '#', '~', '_', '+', '|'];
 
 static URL_OR_ISSUE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"https?://|www\.|#\d+").unwrap());
 
-// Includes Python compound statements because tree-sitter-python hoists a body-opening comment
-// out of `block`, making it that statement's sibling rather than its child. Kinds a grammar
-// lacks simply resolve to nothing.
+// Python hoists block-opening comments beside compound statements
 const STATEMENT_CONTAINERS: &[&str] = &[
     "source_file",
     "module",
@@ -215,15 +181,11 @@ const STATEMENT_CONTAINERS: &[&str] = &[
     "case_clause",
 ];
 
-/// Scans each container's children ONCE from a collected `Vec`. Never `next_named_sibling`,
-/// `prev_named_sibling` or `parent`: each costs O(index-in-parent) in tree-sitter, which turned
-/// a run of n sibling comments into O(n^2). A comment block's span `[i, j]` is found by
-/// extending `j` forward; the loop then jumps straight to `j + 1`.
+// sibling and parent calls are O(index)
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
     for parent in ctx.nodes(STATEMENT_CONTAINERS) {
-        // Godoc mandates a comment on every exported identifier at file scope, so any comment
-        // there is redundant-but-undeletable rather than slop -- skip the whole scope at once.
+        // godoc mandates comments at Go file scope
         if ctx.lang == Lang::Go && parent.kind() == "source_file" {
             continue;
         }
@@ -267,9 +229,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// What `check` already knows about the container being scanned. Threaded down so the anchor
-/// logic never calls `Node::parent()`, which is O(index-in-parent) and so quadratic over a run
-/// of trailing comments (each one is its own block).
+// Node::parent is O(index), so pass scope down
 #[derive(Clone, Copy)]
 struct Scope<'a> {
     kind: &'a str,
@@ -288,7 +248,6 @@ fn evaluate_block(
         .iter()
         .map(|k| normalize_body(ctx.node_text(k)))
         .collect();
-    // A bare `//` line inside the block (`//\n// Receiving frames\n//`) is banner framing.
     if lines.iter().any(String::is_empty) {
         return None;
     }
@@ -303,9 +262,7 @@ fn evaluate_block(
     let is_code_noun = |w: &str| CODE_NOUNS.contains(w) || (pt_br && CODE_NOUNS_PT_BR.contains(w));
     let is_stopword = |w: &str| STOPWORDS.contains(w) || (pt_br && STOPWORDS_PT_BR.contains(w));
 
-    // An attribute-assignment comment is doc by convention (Sphinx reads `#:` there) only for a
-    // noun phrase; an imperative ("set the size") forfeits the exemption. Only the first word
-    // decides, so "the return status" keeps it.
+    // only noun phrases count as attribute docs
     let imperative = tokenize(&body)
         .first()
         .is_some_and(|w| is_code_verb(w.as_str()));
@@ -318,9 +275,6 @@ fn evaluate_block(
         .into_iter()
         .filter(|w| !is_stopword(w.as_str()))
         .collect();
-    // A one-word comment over a compound block is a section label (body unseen); over a single
-    // statement it's Steidl's "<=2 words" case -- their survey voted to delete it 70% of the
-    // time, so it's kept flaggable.
     if content_words.is_empty() || (anchor_is_compound && content_words.len() < 2) {
         return None;
     }
@@ -336,8 +290,6 @@ fn evaluate_block(
     };
     let all_explained = content_words.iter().all(|w| literal(w) || excused(w));
     let matched = content_words.iter().filter(|w| literal(w)).count();
-    // Steidl/Hummel/Jurgens' threshold: c_coeff > 0.5, over half the words reused from code,
-    // flags it. Excused verbs drop from the denominator per issue #6; excused nouns don't.
     let denominator = content_words
         .iter()
         .filter(|w| literal(w) || !is_code_verb(w.as_str()))
@@ -347,10 +299,6 @@ fn evaluate_block(
     (all_explained && coherent).then(|| ctx.pos(&kids[i]))
 }
 
-/// Anchors the block `kids[i..=j]` to exactly one statement: trailing (code before it, same row)
-/// or leading (the statement starting the row right after the block). `None` when neither
-/// applies. The bool says the anchor is a compound statement (its header opens a body we can't
-/// see, so only that header line is returned); a multi-line simple statement is returned whole.
 fn find_anchor(
     ctx: &LintContext,
     kids: &[Node],
@@ -366,9 +314,6 @@ fn find_anchor(
             && prev.end_position().row == head.start_position().row
     };
     if is_trailing_position {
-        // A trailing comment on a Go struct field or Python class attribute is that member's
-        // doc by convention (godoc; Sphinx) -- undeletable. Rust/TS have `///`/`/** */` for
-        // that, so their plain `//` fields are judged normally.
         let in_body = match scope.kind {
             "block" | "statement_block" | "statement_list" => !scope.python_class_body,
             "field_declaration_list" => ctx.lang == Lang::Rust,
@@ -378,15 +323,12 @@ fn find_anchor(
         if !in_body {
             return None;
         }
-        // The actual previous statement's own last line, not a slice of the raw physical row --
-        // a row can carry more than one statement (`parse(x); increment(y); // parse x` anchors
-        // to `increment(y);` alone, never to the whole line).
+        // a row can hold several statements
         let prev_text = ctx.node_text(&kids[i - 1]);
         return Some((prev_text.rsplit('\n').next()?.to_string(), false));
     }
     if !is_leading(ctx, head) {
-        // Shares its row with code but isn't glued to a real trailing statement (e.g.
-        // `} else { /* ... */`) -- it annotates that row, never falls through to the next one.
+        // comments after an else annotate their own row
         return None;
     }
 
@@ -394,17 +336,15 @@ fn find_anchor(
     if is_comment_kind(ctx.lang, raw_next.kind())
         || raw_next.start_position().row != tail.end_position().row + 1
     {
-        return None; // another comment, or a blank line -> section header, not an anchor
+        return None;
     }
     let next = first_real_statement(ctx.lang, raw_next);
     if !is_statement_like(ctx.lang, next.kind()) {
-        return None; // Go struct field, match arm, attribute, ... -- not a statement to restate
+        return None;
     }
     if is_definition_doc_anchor(ctx.lang, next, scope) {
         return None; // a const/module-level/class-attribute declaration is a doc by convention
     }
-    // `// Exception types` over the first of several consts on consecutive lines labels the
-    // run, not that one declaration.
     let heads_a_run = DECLARATION_KINDS.contains(&next.kind())
         && kids.get(j + 2).is_some_and(|sib| {
             sib.kind() == next.kind() && sib.start_position().row == next.end_position().row + 1
@@ -414,13 +354,11 @@ fn find_anchor(
     }
     let text = ctx.node_text(&next);
     let first_line = text.split('\n').next()?;
-    // A decorator/attribute line is about the item under it, not the decorator itself (Python
-    // folds `@deco` into the def's own node, so this is a text check, not a kind check).
+    // Python folds decorators into the def node
     if first_line.starts_with('@') || first_line.starts_with("#[") || first_line.starts_with("#!") {
         return None;
     }
-    // A block header is judged alone since its body is invisible; a >10-row "simple" statement
-    // gets the same treatment -- full text would let its vocabulary trivially explain any comment.
+    // long statements would explain away any comment
     let rows = next.end_position().row - next.start_position().row;
     let compound = rows > 0 && (rows > 10 || first_line.trim_end().ends_with(['{', ':']));
     let anchor = if compound { first_line } else { text };
@@ -435,9 +373,7 @@ const DECLARATION_KINDS: &[&str] = &[
     "property_signature",
 ];
 
-/// A word shaped like an identifier (`F_ADD_SEALS`, `parseConfig`, `MTU`) is a reference; when
-/// the anchor doesn't carry it whole, the comment points at something else and its tokens
-/// matching the code piecewise (`f`, `add`, `seal`) is coincidence.
+// piecewise matches of another identifier are coincidence
 fn names_other_identifier(body_raw: &str, anchor: &str) -> bool {
     let anchor_idents: Vec<Vec<String>> = anchor
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
@@ -458,8 +394,7 @@ fn names_other_identifier(body_raw: &str, anchor: &str) -> bool {
         })
 }
 
-/// Token-boundary presence, not substring: `TAG` is not "in" `voltage`, but `MTU` is in
-/// `lost_mtu_probe` and `parseConfig` is in `parse_config`.
+// token match, not substring: TAG vs voltage
 fn ident_tokens(ident: &str) -> Vec<String> {
     ident
         .split('_')
@@ -479,10 +414,7 @@ fn looks_like_identifier(w: &str) -> bool {
     w.contains('_') || all_caps || mixed
 }
 
-/// `self.size = 0  # file size` in an `__init__` (or `this.x = ...` in a constructor) is the
-/// attribute's documentation by convention (Sphinx even reads `#:` there), not a restatement.
-/// Walks past the attribute name instead of scanning for the first `=`, so `self.count -= 1` and
-/// `self.size != other.size` (both contain a bare `=` that isn't an assignment) aren't exempted.
+// skip past the name so -= fails
 fn is_attribute_assignment(code: &str) -> bool {
     let code = code.trim_start();
     let Some(rest) = code
@@ -497,10 +429,6 @@ fn is_attribute_assignment(code: &str) -> bool {
     matches!(chars.next(), Some('=')) && !matches!(chars.next(), Some('='))
 }
 
-/// Struct fields, table/dict entries, match arms, enum variants, and attributes aren't the kind
-/// of statement a comment restates -- only real statements/declarations/definitions/items count.
-/// A Go struct field's leading comment is its godoc; Rust and TS fields are deletable-comment
-/// territory like any statement (their doc syntax is `///` / `/** */`, which `check` skips).
 fn is_statement_like(lang: Lang, kind: &str) -> bool {
     match kind {
         "attribute_item" | "inner_attribute_item" => false,
@@ -515,21 +443,13 @@ fn is_statement_like(lang: Lang, kind: &str) -> bool {
     }
 }
 
-/// Python module- and class-level assignments carry their documentation as a plain `#` comment
-/// by convention (there is no other syntax for it), so a restating one is undeletable, the same
-/// argument as for doc comments. Rust and TS have doc syntax for consts and top-level
-/// declarations; a plain `//` there is deletable and is judged like any other.
 fn is_definition_doc_anchor(lang: Lang, node: Node, scope: Scope) -> bool {
     lang == Lang::Python
         && node.kind() == "expression_statement"
         && (scope.kind == "module" || scope.python_class_body)
 }
 
-/// A comment that's the very first thing in a block can end up as the sibling of a wrapper node
-/// (Python's `block`, Go's `statement_list`) instead of the real statement inside it, because
-/// tree-sitter can't make it the first token of a body that starts with an actual statement. The
-/// wrapper's first named child always starts at the exact same position, so drilling into it
-/// doesn't change which source line "the anchor" is.
+// wrapper shares its first child's start line
 fn first_real_statement(lang: Lang, node: Node) -> Node {
     let mut n = node;
     while !is_statement_like(lang, n.kind()) {
@@ -550,8 +470,7 @@ fn should_skip(body: &str, anchor: &str, raw_head: &str, pt_br: bool) -> bool {
     if body.ends_with('?') {
         return true;
     }
-    // A single typed identifier ("MAX_DATA", "Expr::Async") is a label, not a sentence -- even
-    // though camel/snake splitting later turns it into 2+ content tokens.
+    // camelCase splitting would fake a multiword sentence
     if body.split_whitespace().count() < 2 {
         return true;
     }
@@ -583,8 +502,6 @@ fn should_skip(body: &str, anchor: &str, raw_head: &str, pt_br: bool) -> bool {
     is_symbol_dense(anchor) || REGEX_MARKERS.iter().any(|m| anchor.contains(m))
 }
 
-/// An apostrophe that isn't wedged between two letters (`don't`, `file's`) is a quote around a
-/// literal (`'x'`, `'\n'`), which makes the comment a clarification.
 fn has_quote_apostrophe(s: &str) -> bool {
     let chars: Vec<char> = s.chars().collect();
     (0..chars.len()).any(|i| {
@@ -600,16 +517,14 @@ fn is_comment_kind(lang: Lang, kind: &str) -> bool {
     match lang {
         Lang::Rust => kind == "line_comment" || kind == "block_comment",
         Lang::Ts | Lang::Tsx | Lang::Python | Lang::Go => kind == "comment",
-        // Never reached: SLOP042's `langs: CODE_LANGS` excludes prose, css and image langs.
+        // unreachable: langs is CODE_LANGS only
         Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Css | Lang::Image => {
             false
         }
     }
 }
 
-/// True when nothing but whitespace precedes `node` on its own start row (i.e. it isn't a
-/// trailing comment glued to code). `start_position().column` is a byte offset within the row
-/// for UTF-8 input, so the line start is O(1) arithmetic -- no backward scan over the row.
+// column is a byte offset, so O(1)
 fn is_leading(ctx: &LintContext, node: Node) -> bool {
     context::is_leading(ctx.source, node.start_byte(), node.start_position().column)
 }
@@ -626,8 +541,6 @@ fn is_symbol_dense(line: &str) -> bool {
     symbols * 2 > non_ws.len()
 }
 
-/// Strips the comment delimiter (via `suppress::comment_body`), and for block comments also
-/// the closing `*/` and any per-line leading `*`, then lowercases.
 fn normalize_body(raw: &str) -> String {
     let body = comment_body(raw);
     if !raw.trim_start().starts_with("/*") {
@@ -645,24 +558,14 @@ fn normalize_body(raw: &str) -> String {
         .to_lowercase()
 }
 
-/// Plain word split (no camel-case or plural normalization) for the exclusion checks in
-/// `should_skip`, which need to see literal typed words like "avoids" or "does".
-/// `char::is_alphanumeric` (not `is_ascii_alphanumeric`), same reasoning as `tokenize` below: an
-/// ASCII-only split shreds an accented word into fragments, which also silently inflates the
-/// 12-word count `should_skip` gates on -- an 11-word accented comment would count far more than
-/// 12 fragments and be wrongly exempted as "too long to be a restatement".
+// ASCII splitting would inflate accented word counts
 fn words_of(s: &str) -> Vec<&str> {
     s.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect()
 }
 
-/// Split on non-alphanumerics, split camelCase, lowercase, stem. Shared by both sides of the
-/// comparison (comment body and anchor code line) so identifiers compare equal regardless of
-/// naming convention or inflection. `char::is_alphanumeric` (not `is_ascii_alphanumeric`) so
-/// accented Portuguese letters stay part of their word instead of becoming their own one-letter
-/// split: an ASCII-only test shreds "não" into "n" + "o" and "após"/"além" the same way. Plain
-/// ASCII English input tokenizes identically either way.
+// Unicode-aware so accented words stay whole
 fn tokenize(s: &str) -> Vec<String> {
     s.split(|c: char| !c.is_alphanumeric())
         .filter(|p| !p.is_empty())
@@ -671,17 +574,7 @@ fn tokenize(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// Steidl et al. match comment and code words at Levenshtein distance < 2, which is what lets
-/// `parsed` meet `parse`. A suffix strip covers the same inflections (`-s`, `-ed`, `-ing`, final
-/// `-e`) without the quadratic pairwise compare, and can't accidentally unify `set` with `get`.
-///
-/// No stemmer for Portuguese: its verb conjugations (`-ar`, `-a`, `-am`, `-ou`, `-ando`, `-ado`,
-/// `-ada`, `-ir`, `-e`, `-em`, `-iu`, `-indo`, `-ido`, `-ida`, ...) don't fit the same handful of
-/// suffixes English uses, and this crate adds no dependency for what an enumerated word list
-/// already covers (AGENTS.md). So `STOPWORDS_RAW`/`CODE_VERBS_RAW`/`CODE_NOUNS_RAW`'s Portuguese
-/// entries list the inflected forms actually seen (`incrementa` AND `incrementar`) rather than
-/// relying on this suffix strip to bridge them the way it bridges `parsed`/`parse_header` in
-/// English -- a Portuguese form outside the listed set simply isn't recognized.
+// no Portuguese stemmer: list every inflection
 fn stem(w: &str) -> String {
     let w = depluralize(w);
     let w = ["ing", "ed"]
@@ -1085,18 +978,12 @@ mod tests {
         assert_eq!(tokenize("class"), vec!["class"]); // "ss" ending is not a plural
     }
 
-    /// `char::is_alphanumeric` (not `is_ascii_alphanumeric`) keeps "não" one token instead of
-    /// shredding it into "n" + "o" at the accented letter; "cache" still stems to "cach" (final
-    /// `-e` strip, same as any English word), which is the tokenizer's own unrelated behavior,
-    /// not something this fix changes.
     #[test]
     fn tokenize_keeps_accented_portuguese_words_whole() {
         assert_eq!(tokenize("não use cache"), vec!["não", "use", "cach"]);
         assert_eq!(tokenize("após além"), vec!["apó", "além"]);
     }
 
-    /// The inflections Steidl et al.'s Levenshtein < 2 match would unify, plus `-ing`, all land
-    /// on one stem; `set`/`get` (also distance 1) stay apart.
     #[test]
     fn stem_unifies_inflections_of_one_word() {
         for (a, b) in [
@@ -1134,8 +1021,6 @@ mod tests {
         .is_empty());
     }
 
-    /// Rust and TS have `///` and `/** */` for field docs, so a plain comment there is as
-    /// deletable as one in a function body; a Go field's `//` is its godoc.
     #[test]
     fn rust_and_ts_plain_field_comments_are_judged() {
         assert_eq!(
@@ -1161,8 +1046,6 @@ mod tests {
         .is_empty());
     }
 
-    /// Round 4, #4: `is_attribute_assignment` must not treat `-=`/`!=` (or any operator ending
-    /// in `=`) as a plain assignment -- only a lone `=` after the attribute name counts.
     #[test]
     fn attribute_assignment_doc_not_flagged() {
         assert!(run(
@@ -1286,8 +1169,6 @@ mod tests {
         .is_empty());
     }
 
-    /// Every trailing comment is its own block, so a per-block `Node::parent()` call would make
-    /// this quadratic the way the leading-comment run once was.
     #[test]
     fn twenty_thousand_trailing_comments_run_fast() {
         let body: String = (0..20_000)
@@ -1412,8 +1293,6 @@ mod tests {
         assert_eq!(diags[0].line, 2);
     }
 
-    /// Round 4, #3: the trailing anchor is the actual previous statement, never a slice of the
-    /// raw physical row -- a row can carry more than one statement.
     #[test]
     fn trailing_anchor_uses_previous_statement_only() {
         assert!(run(
@@ -1427,8 +1306,6 @@ mod tests {
         );
     }
 
-    /// Replaces the old `single_word_comment_skipped`, which exited on the typed-word check
-    /// before ever reaching the one-this-names: 4 typed words, all but "counter" a stopword.
     #[test]
     fn one_literal_word_over_a_simple_statement_flagged() {
         assert_eq!(
@@ -1522,8 +1399,6 @@ mod tests {
         );
     }
 
-    /// Replaces the old `lexicon_only_comment_not_flagged`, which exited on the 1-content-word
-    /// check before ever reaching the coherence ratio it was meant to exercise.
     #[test]
     fn lexicon_only_comment_fails_coherence() {
         assert!(run(
@@ -1533,9 +1408,6 @@ mod tests {
         .is_empty());
     }
 
-    /// Per-comment `next_named_sibling` calls made a run of n sibling comments O(n^2): 26s for
-    /// 40k lines in release. The merged block exceeds the 12-word cap, so 0 findings is right;
-    /// the bound is loose because CI runners are slow, and the quadratic version takes minutes.
     #[test]
     fn twenty_thousand_consecutive_comments_runs_fast() {
         let mut src = String::from("fn f() {\n");
@@ -1552,11 +1424,6 @@ mod tests {
 
     // -- round 5 (natlang gating regression) --------------------------------------------------
 
-    /// "não" is literal in both the comment and the anchor (the identifier itself), so nothing
-    /// but the why-marker exemption decides this case: clean under the union, since `não` is a
-    /// PT-BR why marker there; fires under English-only, since the exemption is off and the rest
-    /// of the comment is ordinary coherent restatement ("increment" excuses itself, "não" is a
-    /// literal match).
     #[test]
     fn pt_br_why_marker_clean_under_union_fires_under_en_only() {
         let src = "def f():\n    # increment não\n    não += 1\n";
@@ -1567,10 +1434,6 @@ mod tests {
         );
     }
 
-    /// Regression for the `ate`/`até` collision: before the fix, the unaccented `ate` sat in the
-    /// same why-marker set as English "ate" (no gating at all), so any English comment containing
-    /// it -- "self.ate" included -- was silently exempted in every configuration. Only the
-    /// accented `até` survives the split, so this now fires like any other restating comment.
     #[test]
     fn ascii_ate_collision_no_longer_exempts_english_comment() {
         assert_eq!(

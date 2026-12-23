@@ -20,39 +20,13 @@ pub static RULE: RuleDef = RuleDef {
 
 static WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S+").unwrap());
 
-/// Closing quotes/brackets that can sit after a sentence's terminal punctuation without hiding it
-/// (`He said "stop." Then …`): trimmed off the word's end before the `ends_with` check below, so
-/// dialogue-heavy prose doesn't undercount its sentences by reading the quote/bracket as the last
-/// character instead of the period underneath it (issue #61).
 const TRAILING_CLOSERS: &[char] = &['"', '\'', '\u{201D}', '\u{2019}', ')', ']'];
 
-// Tuned to 50, not the spec's 35: fixtures owned by other rules (e.g. clean_hedging.md)
-// legitimately run up to 47 words in non-slop prose. 50 stays above that ceiling while still
-// catching genuine run-ons.
 const OVERLONG_WORDS: usize = 50;
 
-/// Measured on 207 pt-BR docs / 26,574+ sentences vs. 71 en docs (en.wikipedia featured +
-/// random), share of sentences over N words:
-///
-/// |  N | en     | pt     |
-/// |----|--------|--------|
-/// | 35 | 11.24% | 15.94% |
-/// | 40 |  6.83% | 10.41% |
-/// | 45 |  4.00% |  6.85% |
-/// | 50 |  2.67% |  4.66% |
-/// | 60 |  1.40% |  2.19% |
-///
-/// The English 50-word percentile (2.67%) falls at about 57 words in Portuguese, so 57 is the
-/// Portuguese cap that trips at the same rate 50 does in English. The default union keeps 50
-/// (a document's language is unknown there, and per-document find rates are nearly equal: 4.7
-/// findings/doc in English vs 9.1 in Portuguese at a shared 50-word cap -- most of that gap is
-/// per-document rate, not per-sentence rate); the 57-word cap only applies once a run is
-/// Portuguese-only, via `language = "pt-BR"` in config or a narrowing `<html lang="pt-BR">`
-/// (`engine::lint_prose`).
+// matches the English cap's trip rate
 const OVERLONG_WORDS_PT_BR: usize = 57;
 
-/// Lines that contribute no words at all and act as hard sentence boundaries: frontmatter,
-/// heading lines, and table rows (trimmed line starts with `|`).
 fn skip_lines(doc: &ProseDoc, spans: &[(usize, usize)]) -> HashSet<usize> {
     let mut skip = HashSet::new();
     for (idx, &(ls, le)) in spans.iter().enumerate() {
@@ -65,8 +39,6 @@ fn skip_lines(doc: &ProseDoc, spans: &[(usize, usize)]) -> HashSet<usize> {
     skip
 }
 
-/// Byte offsets of every list-item marker (`-`/`*`/`+`/`1.`/`1)`): the start of a list item is a
-/// hard sentence boundary, but the marker token itself (not a word) isn't counted.
 fn marker_bytes(doc: &ProseDoc) -> HashSet<usize> {
     doc.list_blocks
         .iter()
@@ -74,26 +46,14 @@ fn marker_bytes(doc: &ProseDoc) -> HashSet<usize> {
         .collect()
 }
 
-/// Splits the masked prose stream into sentences on `[.!?]` followed by whitespace/EOF, and
-/// also at blank lines, heading lines, table rows, frontmatter, list-item boundaries, and HTML
-/// block-element starts (`doc.block_starts`, so a `<select>` of sixty `<option>`s is sixty
-/// one-word sentences, not one).
-/// Flags any sentence over `OVERLONG_WORDS` words, one diagnostic anchored at the sentence's
-/// first byte. Words are counted by whitespace splitting; a run of tokens that all fall inside
-/// the same URL span collapses to a single word.
-// The final `close_sentence!()` call resets state nothing downstream reads (the function
-// returns right after); every earlier call's reset IS read by the next loop iteration, so the
-// lint only ever fires on that last, harmless reset.
+// only the final macro reset goes unread
 #[allow(unused_assignments)]
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let spans = &doc.line_spans;
     let skip = skip_lines(doc, spans);
     let markers = marker_bytes(doc);
-    // Portuguese-only when `ctx.natlangs` (run-wide `language = "pt-BR"`, or a narrowing
-    // `<html lang="pt-BR">`; see `engine::lint_prose`) resolves to exactly Portuguese. The
-    // default union keeps the English cap: a mixed-language run has no per-sentence way to
-    // pick the right one.
+    // mixed-language runs keep the English cap
     let overlong_words = if ctx.natlangs.len() == 1 && ctx.natlangs[0] == NatLang::PtBr {
         OVERLONG_WORDS_PT_BR
     } else {
@@ -147,7 +107,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             }
         }
         if markers.contains(&byte) {
-            // The marker token itself is a boundary, not a word.
+            // marker is a boundary, not a word
             close_sentence!();
             prev_line = Some(line);
             continue;
@@ -261,8 +221,6 @@ mod tests {
 
     #[test]
     fn trailing_closing_quote_does_not_hide_the_terminator() {
-        // Without trimming the closing quote, "stop." followed immediately by `"` would read as
-        // not ending in [.!?], gluing this sentence onto the next one.
         let src = format!(
             "He said \"stop.\" Then {}.\n",
             words(OVERLONG_WORDS - 2, "")
@@ -278,8 +236,6 @@ mod tests {
 
     #[test]
     fn heading_breaks_a_run_on_sentence() {
-        // No terminal punctuation before the heading; the heading must still close the
-        // preceding sentence rather than let it merge with the words after the heading.
         let mut src = words(OVERLONG_WORDS - 5, "");
         src.push_str("\n\n# Heading\n\n");
         src.push_str(&words(OVERLONG_WORDS - 5, "."));
@@ -305,15 +261,11 @@ mod tests {
 
     #[test]
     fn url_span_collapses_to_a_single_word() {
-        // OVERLONG_WORDS - 1 plain words + 1 collapsed URL word = OVERLONG_WORDS, at the
-        // threshold, not over it.
         let mut src = words(OVERLONG_WORDS - 1, "");
         src.push_str(" https://rust-lang.org/a/very/long/path/that/is/many/tokens.\n");
         assert!(diagnostics_for(&src).is_empty());
     }
 
-    /// 54 words clears the English cap (50) but not the Portuguese-only cap (57): the default
-    /// union and an English-only run both fire, a Portuguese-only run stays silent.
     #[test]
     fn pt_br_only_cap_raises_the_threshold() {
         let src = format!("{}\n", words(54, "."));
@@ -325,7 +277,6 @@ mod tests {
         assert!(diagnostics_for_natlangs(&src, &[NatLang::PtBr]).is_empty());
     }
 
-    /// 60 words clears both caps (50 and 57), so it fires regardless of which set is configured.
     #[test]
     fn sixty_words_fires_under_every_natlang_setting() {
         let src = format!("{}\n", words(60, "."));

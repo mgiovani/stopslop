@@ -1,13 +1,7 @@
-//! SLOP010 support data: `DepIndex` (per-language declared+builtin package/module names,
-//! discovered from manifests under the scanned roots) plus the embedded stdlib/alias/builtin
-//! lists from importdata.md. `imports.rs` does AST extraction only; all resolution logic
-//! (stdlib/alias/normalization) lives here so the two files stay disjoint in concern.
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-/// Per-language declared+builtin package/module names, discovered from manifests under `roots`.
 #[derive(Debug, Default, Clone)]
 pub struct DepIndex {
     pub ts: HashSet<String>, // package.json dependency names (bare + @scope/pkg)
@@ -19,8 +13,6 @@ pub struct DepIndex {
 }
 
 impl DepIndex {
-    /// Manifests matching a config `exclude` glob are ignored, so fixture manifests cannot make
-    /// the rest of the repo look undeclared.
     pub fn discover(roots: &[PathBuf], exclude: &[String]) -> DepIndex {
         Self::discover_from(roots, exclude, Path::new(""), Path::new(""))
     }
@@ -72,8 +64,6 @@ impl DepIndex {
     }
 }
 
-// bounded recursive dir walk instead of pulling in a manifest-discovery crate; fixture
-// trees are tiny and this only runs once per invocation under --check-imports.
 const SKIP_DIRS: &[&str] = &["node_modules", "target", ".git", "vendor"];
 const MANIFEST_NAMES: &[&str] = &[
     "pyproject.toml",
@@ -132,9 +122,7 @@ fn find_manifests(
         if is_manifest_name(root) && !excluded(root) {
             out.push(root.to_path_buf());
         }
-        // A file argument has no subtree to search, so climb instead: `stopslop --check-imports
-        // src/a.ts` (pre-commit hooks, `git diff --name-only | xargs`) would otherwise resolve
-        // against an empty dep index and silently flag nothing at all.
+        // file roots climb, else dep index is empty
         for dir in root.ancestors().skip(1) {
             for name in MANIFEST_NAMES {
                 let p = dir.join(name);
@@ -143,7 +131,7 @@ fn find_manifests(
                 }
             }
             if dir.join(".git").exists() {
-                break; // repo root: manifests above this belong to someone else's project
+                break; // manifests above repo root belong to others
             }
         }
         return;
@@ -151,16 +139,14 @@ fn find_manifests(
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
-    // `entry.file_type()` reads what `readdir` already returned; `entry.path().is_dir()` cost a
-    // `PathBuf` and a `stat(2)` per entry. It does not follow symlinks, so a symlinked DIRECTORY
-    // is no longer descended -- matching the lint walk, whose `follow_links` is off.
+    // file_type avoids stat; symlinked dirs stay unfollowed
     for entry in entries.flatten() {
         let Ok(file_type) = entry.file_type() else {
             continue;
         };
         note_python_module(root, &entry, file_type.is_dir(), local);
         let name = entry.file_name();
-        // A non-UTF-8 name matches neither list, yet such a directory can still hold manifests.
+        // non-UTF-8 directories can still hold manifests
         let name = name.to_str();
         if file_type.is_dir() {
             if name.is_some_and(|n| SKIP_DIRS.contains(&n)) {
@@ -181,8 +167,6 @@ fn is_manifest_name(p: &Path) -> bool {
 
 // --- normalization ---
 
-/// PEP 503: lowercase, runs of `-`/`_`/`.` collapse to a single `-` for matching purposes.
-/// (Simplified to a 1:1 char map — good enough since inputs are already single separators.)
 fn pep503(name: &str) -> String {
     name.trim()
         .to_lowercase()
@@ -201,7 +185,6 @@ fn extract_pep508_name(spec: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-/// Names in the file's PEP 723 `# /// script` block, which declares dependencies inline.
 pub fn pep723_deps(source: &str) -> HashSet<String> {
     let mut body = String::new();
     let mut inside = false;
@@ -274,7 +257,7 @@ fn parse_requirements(text: &str) -> HashSet<String> {
             continue;
         }
         if line.contains("://") {
-            continue; // VCS url w/o #egg=: can't resolve a name, skip (no FP)
+            continue;
         }
         if let Some(name) = extract_pep508_name(line) {
             set.insert(pep503(&name));
@@ -333,8 +316,7 @@ fn go_mod_require_path(line: &str) -> Option<String> {
     line.split_whitespace().next().map(|s| s.to_string())
 }
 
-// `replace` directives ignored — the module-self + require set covers the fixtures
-// and the common non-monorepo case; add replace-target handling only if it FPs in practice.
+// replace directives ignored until they false-positive
 fn parse_go_mod(text: &str) -> HashSet<String> {
     let mut set = HashSet::new();
     let mut in_require_block = false;
@@ -435,9 +417,7 @@ tomllib zoneinfo graphlib";
 static PY_STDLIB: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| PY_STDLIB_RAW.split_whitespace().collect());
 
-/// import-name -> PyPI package-name for the common mismatches (importdata.md top-25).
-/// `"google-cloud"` is a sentinel: many `google-cloud-*` sub-packages exist, so we accept any
-/// declared dep whose normalized name starts with `google-`.
+// google-cloud is a sentinel for any google- dependency
 static PY_ALIASES: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     HashMap::from([
         ("PIL", "pillow"),
@@ -471,8 +451,7 @@ const RUST_BUILTINS: &[&str] = &["std", "core", "alloc", "proc_macro", "test"];
 
 // --- resolution (used by imports.rs) ---
 
-/// `dir` is the importing file's directory; Python puts it on `sys.path`, so its sibling
-/// modules resolve. Ceiling: `src/`-layout and `PYTHONPATH` roots are not modelled.
+// Python puts the importer's directory on sys.path
 pub fn python_resolved(idx: &DepIndex, dir: &str, raw_name: &str) -> bool {
     if PY_STDLIB.contains(raw_name) {
         return true;
@@ -493,7 +472,6 @@ pub fn python_resolved(idx: &DepIndex, dir: &str, raw_name: &str) -> bool {
     idx.python.contains(&pep503(raw_name))
 }
 
-/// `@scope/pkg` for scoped packages, else the first path segment.
 pub fn ts_package_name(raw_path: &str) -> String {
     if let Some(rest) = raw_path.strip_prefix('@') {
         let name = rest.split('/').next().unwrap_or("");
@@ -683,8 +661,6 @@ log = { version = "0.4" }
         assert!(idx.go.is_empty());
     }
 
-    /// Linting single files (pre-commit hooks, `git diff --name-only | xargs`) used to resolve
-    /// against an empty index, so SLOP010 silently found nothing.
     #[test]
     fn discover_climbs_to_the_manifest_when_the_root_is_a_file() {
         let tmp = tempfile::tempdir().unwrap();
@@ -703,8 +679,6 @@ log = { version = "0.4" }
         assert!(idx.ts.contains("react"));
     }
 
-    /// Reading `readdir`'s entry type instead of stat-ing each path must still descend real
-    /// subdirectories, still skip `SKIP_DIRS`, and still pick up a manifest reached by symlink.
     #[test]
     fn discover_descends_subdirs_skips_vendor_dirs_and_follows_symlinked_manifests() {
         let tmp = tempfile::tempdir().unwrap();

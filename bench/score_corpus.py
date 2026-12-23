@@ -1,37 +1,4 @@
-"""Per-rule hit rate for the registered rules across a labelled human-vs-AI corpus registry.
-
-usage: python3 bench/score_corpus.py --fetch-only --skip-failures   # network: materialize cells
-       python3 bench/score_corpus.py --no-fetch --report bench/corpus_report.md --json target/corpus/results.json
-       python3 bench/score_corpus.py [options] > report.md            # both steps in one run
-       python3 bench/score_corpus.py --self-check
-
-Each registered dataset in `DATASETS` (see `bench/corpus/registry.py`) names a `kind` (how to
-fetch it), a natural language axis, its source URL/license, known caveats, and the `cells` it
-contributes -- one cell per (label, lang) pair actually lintable. Every fetch is cached under
-`<dir>/cache/<dataset>/` as the raw page/file the network returned, so a rerun never touches
-the network and reproduces byte-identical class directories; `<dir>/<dataset>/<label>/<lang>/`
-is rebuilt from that cache every fetch (`rmtree` first, as the original AIGCodeSet-only
-version of this script did), one `NNNNN.<ext>` file per sample plus an `index.json` mapping
-filename to `{generator, words, ...}`. `--fetch-only` stops after writing the cells and a
-`fetched.json` manifest; `--no-fetch` scores whatever that manifest lists without touching the
-network, so the two halves can run as separate `just` recipes. Paste the relevant table into a
-PR body; this is a measurement tool, not a gate, so CI never runs it and the report defaults to
-stdout.
-
-The corpus lands under `target/` with numbered filenames on purpose. `paths::is_test_path`
-skips the nine path-gated rules for any path holding a segment such as `tests`, `fixtures` or
-`examples`, or a filename starting `test_`; `target/corpus/<dataset>/human/python/00001.py`
-trips none of that. `target/` being gitignored costs nothing here, because the walk
-ignore-filters only below an explicit root, and it keeps the corpus out of the dogfood run.
-
-A human split counts as human only when its text is dated 2019 or earlier (`pinned-2019`) or
-was written by identified people under controlled conditions (`verified-authors`). Anything
-collected once coding assistants and chat models were in general use is `unverified`: it is
-still fetched, scored and reported, but below a divider, and the pooled human rates that
-feed lift and precision use the verified splits only. Every dataset with a human cell
-declares `human_provenance` and a one-line `human_note`; `human_domains` restricts a
-multi-source human split to its pre-2020 sources.
-"""
+# numbered names under target/ dodge test-path skips
 import argparse
 import json
 import os
@@ -50,9 +17,6 @@ from corpus.results import load_rules, results_payload
 
 
 def self_check():
-    """--self-check: run the `bench/tests/test_score_corpus.py` suite and print "ok" on
-    success, keeping `just corpus-self-check`'s stdout/exit-code contract from when this
-    function held the assertions itself."""
     here = os.path.dirname(os.path.abspath(__file__))
     suite = unittest.defaultTestLoader.discover(os.path.join(here, "tests"), top_level_dir=here)
     result = unittest.TextTestRunner(verbosity=0).run(suite)
@@ -62,8 +26,6 @@ def self_check():
 
 
 def parse_local(spec):
-    """NAME=DIR:LABEL:LANG -- a hard `SystemExit` naming the bad value on any malformed spec,
-    so a typo'd `--local` surfaces here instead of a `KeyError` deep inside `build_dataset`."""
     name, sep, rest = spec.partition("=")
     parts = rest.rsplit(":", 2) if sep else []
     if not sep or not name or len(parts) != 3 or not all(parts):
@@ -118,8 +80,6 @@ def main():
         }
     manifest = read_manifest(args) if args.no_fetch else None
     if manifest:
-        # A manifest may name a dataset this invocation cannot re-derive (a --local or synth
-        # cell fetched by an earlier run), so it carries that entry's registry record.
         for name, entry in manifest["datasets"].items():
             if name not in registry and entry.get("registry"):
                 registry[name] = entry["registry"]
@@ -132,9 +92,6 @@ def main():
             raise SystemExit(f"unknown dataset(s): {sorted(missing)}")
         selected = {n: registry[n] for n in wanted}
     else:
-        # Everything registered, including any synth/--local cell already folded into
-        # `registry` above -- synth is auto-included only because `discover_synth_datasets`
-        # already checked its dir exists, and --local is explicit opt-in by construction.
         selected = dict(registry)
 
     if args.natlangs:
