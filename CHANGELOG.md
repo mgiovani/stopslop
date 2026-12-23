@@ -13,6 +13,9 @@ migration notes live here.
 - Building from source needs Rust 1.91 or later.
 - Minified HTML and CSS on one long line no longer take quadratic time to
   resolve finding columns.
+- Design rules now read `class`, `style` and `<style>` inside `<svg>`,
+  `<template>` and the other HTML elements the prose rules skip. A malformed
+  `<style>` body no longer hides the stylesheets after it.
 
 ## 0.7.1
 
