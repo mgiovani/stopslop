@@ -35,7 +35,7 @@ whatever sits in `~/.config`, so CI and local runs stay reproducible. Pass
 `--config path` to use a specific file instead:
 
 ```toml
-select = []                 # rule codes/prefixes/groups to run (empty = every rule except SLOP010)
+select = []                 # rule codes/prefixes/groups to run (empty = every default-on rule)
 ignore = ["SLOP009", "verbosity"]  # rule codes/prefixes/groups to subtract
 extend-select = ["SLOP033"] # adds on top of `select`, instead of replacing it
 extend-ignore = ["SLOP016"] # adds on top of `ignore`, same relationship

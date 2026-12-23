@@ -76,6 +76,7 @@ pub const REFERENCE: &str = r##"# stopslop.toml: every key, with its default.
 # Rule codes, prefixes or groups to run (empty = every default-on rule).
 #> select = []
 # Adds to `select` instead of replacing it.
+# `ALL` skips the `opinionated` group; name it here to turn it on.
 #> extend-select = ["SLOP033"]
 # Rule codes, prefixes or groups to subtract.
 #> ignore = ["SLOP009", "verbosity"]

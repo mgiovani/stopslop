@@ -8,6 +8,7 @@ use std::path::PathBuf;
     version,
     about = "Like Ruff, but for AI slop.",
     after_help = "Config: stopslop.toml (nearest ancestor, else ~/.config/stopslop/); --help-config prints every key.\n\
+House policy: --extend-select opinionated bans docstrings, long comments and long files; ALL skips it.\n\
 Custom rules: [[custom-rule]] phrase or file rules; no AST checks.\n\
 Suppress: `ai-slop-ignore[-file][: CODES|group]` in a comment.\n\
 Exit codes: 0 clean, 1 findings at or above fail-on-tier (Tier A default), 2 error.\n\

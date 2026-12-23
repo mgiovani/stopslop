@@ -98,7 +98,7 @@ fn fixtures_match_markers() {
     let _ = checked;
 }
 
-// image rules are covered in image_fixtures.rs
+// image rules are covered in tests/image_fixtures/
 const UNEXERCISED_LANGS: &[(&str, Lang)] = &[
     ("SLOP046", Lang::Image),
     ("SLOP047", Lang::Image),

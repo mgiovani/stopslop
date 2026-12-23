@@ -33,7 +33,7 @@ just --list                 # every recipe; each one is a single command you can
 4. Open at Tier B. Tier A is for findings with no judgment call in them, because Tier A fails CI. `opinionated` rules are Tier A and off by default.
 5. Set `langs` to `lang::CODE_LANGS`, `lang::PROSE_LANGS` or, for a rule that reads `ctx.style`, `lang::STYLE_LANGS` unless the rule is narrower, and add fixtures under `tests/fixtures/<lang>/` for every language listed: one file carrying `expect:` markers and one clean file carrying none. `every_declared_lang_has_a_fixture_witness` fails when the marked file is missing. A rule declaring `Html` needs a witness under `tests/fixtures/html/`. Also declare `natlangs`: `lang::ALL_NATLANGS` when the rule has no natural-language lexicon (AST shape, punctuation, statistics), `&[NatLang::En]` otherwise. Add a `tests/fixtures/markdown/pt-br/` witness before declaring `NatLang::PtBr`; `natlang_witness` fails otherwise.
 6. Grep `src/` for each phrase before adding it to a panel. If another rule owns the span, drop the phrase.
-7. Keep the panel in the rule file. `prose_words.rs` holds the panels the prose density rules share and takes no new entries.
+7. Keep the panel in the rule file, or in its own file beside the rule once the rule is a directory. `prose_words.rs` holds the panels the prose density rules share and takes no new entries.
 8. Write the message lowercase and specific, and use `Diagnostic::at_fix` whenever a concrete replacement exists.
 9. Install the binary and lint this repo. Fix every finding your rule makes here before opening the PR.
 10. Run `just corpus-score` and paste the new rule's rows into the PR before opening it.
