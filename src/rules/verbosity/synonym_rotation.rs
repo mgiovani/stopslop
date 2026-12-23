@@ -59,7 +59,7 @@ static SETS: LazyLock<Vec<Vec<Member>>> = LazyLock::new(|| {
             ("show", r"show(?:s|ed|ing|n)?"),
             ("display", r"display(?:s|ed|ing)?"),
         ]),
-        // "utilize"/"leverage" dropped: see module doc comment above.
+        // the vocabulary rule owns "utilize" and "leverage"
         set(&[
             ("use", r"us(?:e|es|ed|ing)"),
             ("employ", r"employ(?:s|ed|ing)?"),

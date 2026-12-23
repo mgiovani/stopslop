@@ -50,7 +50,8 @@ you opt in, they fail the run. `ignore = ["ALL"]`, per-file ignores and
 
 Some doc comments do real work: clap turns `///` into `--help` text, and
 FastAPI publishes docstrings. Move that text into a string argument, or list the
-file under `[per-file-ignores]`.
+file under `[per-file-ignores]`. A file that has to stay long takes
+`ai-slop-ignore-file: OPN003` in a comment, or a `[per-file-ignores]` entry.
 
 ## Rules
 
@@ -115,8 +116,8 @@ file under `[per-file-ignores]`.
 | SLOP057 | format | Decorative separator glyph | B, on | JS, TS, JSX, TSX, Python, Go, Rust, Markdown, MDX, Text, reST, HTML | en, pt-BR | A `·`, `•` or `→` between two tokens, with a space or no-break space on each side (`Home · Docs`). Checks prose, code string literals, JSX text, and HTML text and attributes. JSX and HTML entities count, and so do `\u` escapes in JavaScript and TypeScript strings. The file must contain at least two matches, with one finding per glyph. A tight `DALL·E` stays quiet, and so does a glyph that opens a line, list item, heading, quote or table cell. Prose skips code spans and blocks, front matter, HTML tags, `<pre>` and `<code>`, link destinations, image alt text, reST directives and doctests, and MDX comments, imports and exports. Code comments, Python docstrings and HTML script and style bodies are skipped |
 | SLOP058 | verbosity | High connective density | B, off | Markdown, MDX, Text, reST, HTML | en | At least two paragraphs of 50+ words and three or more sentences each use basic connectives for at least 10% of their words |
 | SLOP059 | verbosity | Sentence simplicity | B, off | Markdown, MDX, Text, reST, HTML | en | Across 15+ statements of six or more words, at most 10% contain an explicit subordination marker |
-| OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Type directives (`/** @type`), license headers, `# Safety` sections and generated files are exempt |
-| OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Linter directives, `SAFETY:` notes, license headers, PEP 723 script blocks and generated files are exempt |
+| OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Tool directives (`/** @type`, `//export`), license headers, `# Safety` sections and generated files are exempt |
+| OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Shebangs, linter and compiler directives, `SAFETY:` notes, license headers, PEP 723 script blocks, cgo preambles, Go example `Output:` blocks and generated files are exempt |
 | OPN003 | opinionated | File over 300 lines | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A file with more than 300 lines, blank lines included. Rust's inline `#[cfg(test)]` modules do not count, and generated files are exempt. For another cap, use a `max-lines` [custom rule](configuration.md#file-rules) |
 
 Every rule is exactly one of five states, `--list-rules` prints the TIER,

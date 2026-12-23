@@ -79,7 +79,6 @@ pub(super) fn blank_fences(
     ranges
 }
 
-// content may hold backticks, for double-backtick spans
 fn is_indented_code_candidate(line: &str) -> bool {
     if line.starts_with('\t') {
         return true;
@@ -152,6 +151,7 @@ pub(super) fn blank_indented_code(
     is_indented
 }
 
+// a double-backtick span may hold single backticks
 static INLINE_CODE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"``([^\n]+?)``|`([^`\n]+)`").unwrap());
 

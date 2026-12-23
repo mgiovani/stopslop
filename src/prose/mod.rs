@@ -293,6 +293,12 @@ mod tests {
         doc.masked.split_whitespace().collect()
     }
 
+    #[test]
+    fn double_backtick_span_may_hold_a_backtick() {
+        let doc = ProseDoc::parse("Use ``x ` y\u{2014}z`` here.\n");
+        assert!(!doc.masked.contains('\u{2014}'));
+    }
+
     fn list_item_count(doc: &ProseDoc) -> usize {
         doc.list_blocks.iter().map(|b| b.items.len()).sum()
     }

@@ -36,13 +36,16 @@ pub(crate) fn blocks<'c, 'a>(
 // generated marker may follow a license header
 pub(crate) fn is_generated(ctx: &LintContext) -> bool {
     let first_code = first_code_byte(ctx.source);
-    ctx.comments
+    let header: String = ctx
+        .comments
         .iter()
         .take_while(|c| c.start_byte < first_code)
-        .any(|c| {
-            let t = c.text.to_lowercase();
-            t.contains("do not edit") || t.contains("@generated")
-        })
+        .map(|c| c.text)
+        .collect();
+    let lower = header.to_lowercase();
+    header.contains("DO NOT EDIT")
+        || lower.contains("@generated")
+        || (lower.contains("do not edit") && lower.contains("generated"))
 }
 
 fn first_code_byte(source: &str) -> usize {
@@ -90,6 +93,23 @@ const DIRECTIVES: &[&str] = &[
     "eslint-",
     "prettier-ignore",
     "biome-ignore",
+    "stylelint-",
+    "tslint:",
+    "oxlint-",
+    "istanbul ignore",
+    "c8 ignore",
+    "v8 ignore",
+    "webpackChunkName",
+    "webpackIgnore",
+    "webpackMode",
+    "webpackPrefetch",
+    "webpackPreload",
+    "@vite-ignore",
+    "@__PURE__",
+    "#__PURE__",
+    "@flow",
+    "$Flow",
+    "@format",
     "@ts-",
     "@type",
     "@satisfies",
@@ -98,12 +118,22 @@ const DIRECTIVES: &[&str] = &[
     "@jest-",
     "@vitest-",
     "<reference",
+    "-*-",
     "noqa",
     "ruff:",
+    "flake8:",
+    "isort:",
+    "yapf:",
+    "nosec",
     "pylint:",
     "mypy:",
     "pyright:",
+    "pytype:",
+    "pyre-",
+    "cython:",
     "type: ignore",
+    "type:ignore",
+    "type: (",
     "fmt:",
     "pragma:",
     "go:",
@@ -111,9 +141,14 @@ const DIRECTIVES: &[&str] = &[
     "nolint",
 ];
 
+// tools read these only without a space
+const TIGHT_DIRECTIVES: &[&str] = &["#!", "//export ", "//extern ", "//line ", "//lint:"];
+
 pub(crate) fn is_directive(c: &TextNode) -> bool {
-    let body = comment_body(c.text);
+    let body = body_of(c.text);
+    let body = body.trim_start();
     DIRECTIVES.iter().any(|d| body.starts_with(d))
+        || TIGHT_DIRECTIVES.iter().any(|d| c.text.starts_with(d))
 }
 
 pub(crate) fn body_of(raw: &str) -> String {
@@ -154,9 +189,27 @@ pub(crate) fn godoc_lines(ctx: &LintContext) -> HashSet<usize> {
         .filter(|n| n.parent().is_some_and(|p| p.kind() == "source_file"))
         .map(|n| n.start_position().row + 1)
         .collect();
-    blocks(ctx, ctx.comments, |c| !is_directive(c))
+    lines_above(ctx, &decls)
+}
+
+// the comment above `import "C"` is C code
+pub(crate) fn cgo_preamble_lines(ctx: &LintContext) -> HashSet<usize> {
+    if ctx.lang != Lang::Go {
+        return HashSet::new();
+    }
+    let imports: HashSet<usize> = ctx
+        .nodes(&["import_spec"])
+        .iter()
+        .filter(|n| ctx.node_text(n) == "\"C\"")
+        .map(|n| n.start_position().row + 1)
+        .collect();
+    lines_above(ctx, &imports)
+}
+
+fn lines_above(ctx: &LintContext, targets: &HashSet<usize>) -> HashSet<usize> {
+    blocks(ctx, ctx.comments, |_| true)
         .into_iter()
-        .filter(|b| is_leading(ctx, &b[0]) && decls.contains(&(end_line(&b[b.len() - 1]) + 1)))
+        .filter(|b| is_leading(ctx, &b[0]) && targets.contains(&(end_line(&b[b.len() - 1]) + 1)))
         .flatten()
         .map(|c| c.line)
         .collect()

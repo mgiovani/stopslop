@@ -46,7 +46,11 @@ fn doc_blocks(ctx: &LintContext, is_doc: impl Fn(&TextNode) -> bool) -> Vec<(usi
 }
 
 fn has_safety_section(block: &[TextNode]) -> bool {
-    block.iter().any(|c| c.text.contains("# Safety"))
+    block.iter().any(|c| {
+        comments::body_of(c.text)
+            .lines()
+            .any(|l| l.trim() == "# Safety")
+    })
 }
 
 fn docstrings(ctx: &LintContext) -> Vec<(usize, usize)> {
@@ -93,6 +97,8 @@ mod tests {
     fn rust_banner_license_and_safety_section_exempt() {
         let src = "//! SPDX-License-Identifier: MIT\n\n//////////\nfn f() {}\n\n/// # Safety\n/// `p` is valid.\npub unsafe fn g(p: *const u8) {}\n";
         assert!(flagged_lines(&RULE, Lang::Rust, src).is_empty());
+        let src = "/// Mentions a `# Safety` heading.\nfn f() {}\n";
+        assert_eq!(flagged_lines(&RULE, Lang::Rust, src), vec![1]);
     }
 
     #[test]
@@ -102,9 +108,17 @@ mod tests {
     }
 
     #[test]
+    fn go_directives_are_not_docs_and_do_not_hide_them() {
+        let src = "package p\n\n//export F\nfunc F() {}\n\n//lint:ignore U1000 kept\nfunc g() {}\n\n// H runs.\n//go:noinline\nfunc H() {}\n";
+        assert_eq!(flagged_lines(&RULE, Lang::Go, src), vec![9]);
+    }
+
+    #[test]
     fn jsdoc_flagged_but_type_directives_exempt() {
         let src = "/** Adds. */\nexport const f = 1;\n/** @type {number} */\nexport const g = 2;\n";
         assert_eq!(flagged_lines(&RULE, Lang::Tsx, src), vec![1]);
+        let src = "/**\n * @typedef {object} T\n */\n\n/** @format */\nexport const f = 1;\n";
+        assert!(flagged_lines(&RULE, Lang::Tsx, src).is_empty());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 # stopslop
 
-A deterministic linter, written in Rust, for the tells AI leaves in code and prose: 59 rules, one static binary, no model at scan time.
+A deterministic linter, written in Rust, for the tells AI leaves in code and prose: 62 rules, one static binary, no model at scan time.
 
 [![CI](https://github.com/mgiovani/stopslop/actions/workflows/ci.yml/badge.svg)](https://github.com/mgiovani/stopslop/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mgiovani/stopslop/blob/main/LICENSE)
