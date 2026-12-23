@@ -324,7 +324,8 @@ ignorecase = false
 regex = '''^\s*(?://|/\*)\s*[A-Za-z0-9_.\-/]+\.(?:js|jsx|ts|tsx|mjs|cjs)\s*(?:\*/)?\s*$'''
 relation = "new, artifact group; sibling of the measured 'Bare fence language tag' candidate on the same scope."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates)."
+shipped = "SLOP061"
+notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 95/1000 (9.50%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/500 vs 13/500 (2.60%, SemEval-2026 only). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
 
 [[candidate]]
 name = "Definitional \"Function to VERB\" comment over a declaration"
@@ -336,7 +337,7 @@ ignorecase = true
 regex = '''^(?:a |the )?(?:helper |utility |main |async |simple )?function (?:to|that|for|which)\b'''
 relation = "extends SLOP042 (restate/); belongs there, not a new code, to avoid double-flagging the same span."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 2/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 112/1500 = 7.47%, lift 26.5 (separates)."
+notes = "Measured on the fixed analyzer: verified human 2/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 112/1500 = 7.47%, lift 26.5 (separates). Not added to SLOP042: it already reports the lines whose words all come from the name (20 of the TypeScript hits). The rest add words the declaration lacks, so catching them means matching the opener without reading the code, a second idea inside that check. Other languages, verified human vs plain AI: Go 4/500 vs 35/500 (7.00%), Python 4/499 vs 51/3000 (1.70%), Rust 1/500 and no AI cell."
 
 [[candidate]]
 name = "Narrated import block comment"
@@ -348,7 +349,8 @@ ignorecase = true
 regex = '''^(?:import|load|require|include)\s+(?:the\s+|all\s+)?(?:necessary|required|needed)\s+(?:librar|module|dependenc|package|component|import)'''
 relation = "new; distinct from SLOP042, SLOP002, and the measured 'Narrated stand-in comment' candidate."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 39/1500 = 2.60%, lift inf (separates)."
+shipped = "SLOP062"
+notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 39/1500 = 2.60%, lift inf (separates). Compiled rule (also 'importing' and 'loading'), verified human vs plain AI: TypeScript 0/209 vs 37/1000 (3.70%), TSX 0/1000 vs 0/1326. Ships for TS and TSX, since .js maps to TSX and the TypeScript cells are mostly JavaScript. Left out: Python (4/3000, 0.13% AI) and Go (0/500 AI)."
 
 [[candidate]]
 name = "Predicted-output comment instead of an assertion"
