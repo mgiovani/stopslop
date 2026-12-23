@@ -170,13 +170,18 @@ fn exclude_override(cwd: &Path, exclude: &[String]) -> anyhow::Result<Option<Ove
     }
     let mut ov = OverrideBuilder::new(cwd);
     for glob in exclude {
-        ov.add(&format!("!{}", crate::paths::strip_dot_slash(glob)))?;
+        // Gitignore syntax anchors on a leading `/`; a bare `a.md` would match at any depth.
+        let anchored = glob.strip_prefix('.').filter(|g| g.starts_with('/'));
+        ov.add(&format!("!{}", anchored.unwrap_or(glob)))?;
     }
     Ok(Some(ov.build()?))
 }
 
 fn excluded(ov: &Override, path: &Path, directory: bool) -> bool {
+    // An absolute path is outside the project, where a parent's name says nothing about it.
+    let depth = if path.is_absolute() { 1 } else { usize::MAX };
     path.ancestors()
+        .take(depth)
         .enumerate()
         .any(|(i, p)| ov.matched(p, directory || i > 0).is_ignore())
 }
@@ -204,6 +209,7 @@ pub(crate) fn lint_paths_from(
         }
     }
     let overrides = exclude_override(Path::new("."), exclude)?;
+    // Dedup roots (canonicalized) so passing the same path twice doesn't double-report.
     let mut seen = std::collections::HashSet::new();
     let roots: Vec<&PathBuf> = roots
         .iter()
@@ -215,6 +221,7 @@ pub(crate) fn lint_paths_from(
         .filter(|r| seen.insert(r.canonicalize().unwrap_or_else(|_| (*r).clone())))
         .collect();
     let Some((first, rest)) = roots.split_first() else {
+        // Every root was excluded, or a library caller passed none.
         return Ok((Vec::new(), Stats::default()));
     };
     let mut builder = WalkBuilder::new(first);
@@ -479,6 +486,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(stats.files, 0);
+    }
+
+    #[test]
+    fn excludes_ignore_directories_above_the_project_and_anchor_dot_slash() {
+        let hit = |glob: &str, path: &str| {
+            let ov = exclude_override(Path::new("."), &[glob.to_owned()]).unwrap();
+            excluded(&ov.unwrap(), Path::new(path), false)
+        };
+        assert!(!hit("build", "/ci/build/app/a.md"));
+        assert!(hit("build", "app/build/a.md"));
+        assert!(hit("./a.md", "a.md"));
+        assert!(!hit("./a.md", "docs/a.md"));
+        assert!(hit("../ext/**", "../ext/a.md"));
     }
 
     #[test]

@@ -58,8 +58,13 @@ over an extend-select.
 
 Project `exclude` and `[per-file-ignores]` globs resolve relative to the directory
 containing the config file, including for explicit files and Git scopes. A leading
-`./` is optional. User-level fallback config globs resolve relative to the
-working directory.
+`./` is optional. When the config file is not in the working directory or one of
+its parents (a shared `--config`, the user-level fallback), globs resolve
+relative to the working directory. A path outside that directory is matched as
+you typed it.
+
+An explicit file that matches `exclude` is skipped. Pass `--no-config` to lint
+it anyway.
 
 `[per-file-ignores]` values list codes or group names, expanded like `select`
 and `ignore`. The filter runs after linting and before baseline filtering.
@@ -99,9 +104,9 @@ suppressible with `ai-slop-ignore: SLOP900` like any built-in rule. An
 invalid regex, an invalid `tier`, or an invalid `files` glob is a config
 error (exit 2) naming the offending entry's index.
 
-`files` globs match the file's display path, with a leading `./` stripped
-from both the glob and the path exactly as `[per-file-ignores]` does, so
-`"docs/**"` behaves the same whether you run `stopslop .` or `stopslop docs`.
+`files` globs match the file's path relative to the working directory, with a
+leading `./` stripped from both the glob and the path, so `"docs/**"` behaves
+the same whether you run `stopslop .` or `stopslop docs`.
 
 ### File rules
 

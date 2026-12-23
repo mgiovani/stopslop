@@ -15,7 +15,7 @@ pub enum OneOrMany {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Config {
     #[serde(skip)]
-    pub glob_dir: Option<PathBuf>,
+    pub(crate) glob_dir: Option<PathBuf>,
     #[serde(default)]
     pub select: Vec<String>,
     /// Adds to whatever `select` resolves to (CLI or config), unioned in — never replaces it.
@@ -174,14 +174,7 @@ impl Config {
             .map_err(|e| anyhow::anyhow!("reading config {}: {e}", path.display()))?;
         let mut cfg: Config = toml::from_str(&text)
             .map_err(|e| anyhow::anyhow!("parsing config {}: {e}", path.display()))?;
-        let cwd = std::env::current_dir()?;
-        let parent = std::path::absolute(&path)?
-            .parent()
-            .unwrap()
-            .canonicalize()?;
-        if explicit.is_some() || cwd.starts_with(&parent) {
-            cfg.glob_dir = Some(parent);
-        }
+        cfg.glob_dir = project_dir(&std::env::current_dir()?, &path);
         Ok(cfg)
     }
 
@@ -208,6 +201,13 @@ impl Config {
         }
         Ok(out)
     }
+}
+
+/// The config's own directory when `cwd` sits inside it. A shared `--config` or the user-level
+/// file lives elsewhere, and its globs can only mean the working directory.
+fn project_dir(cwd: &Path, config: &Path) -> Option<PathBuf> {
+    let dir = cwd.join(config).parent()?.canonicalize().ok()?;
+    cwd.canonicalize().ok()?.starts_with(&dir).then_some(dir)
 }
 
 /// The walk stops at the filesystem root, not the git root: stopslop runs on plain directories
@@ -325,6 +325,20 @@ tier = "B"
 
     fn os(s: &str) -> Option<OsString> {
         Some(OsString::from(s))
+    }
+
+    #[test]
+    fn globs_anchor_at_an_enclosing_config_and_nowhere_else() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::create_dir_all(root.join("ci")).unwrap();
+        let anchored = Some(root.canonicalize().unwrap());
+        assert_eq!(project_dir(&sub, &root.join(FILE_NAME)), anchored);
+        assert_eq!(project_dir(&sub, Path::new("../stopslop.toml")), anchored);
+        assert_eq!(project_dir(&root, Path::new("ci/stopslop.toml")), None);
+        assert_eq!(project_dir(&root, &tmp.path().join("ext/s.toml")), None);
     }
 
     #[test]

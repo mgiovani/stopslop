@@ -43,6 +43,8 @@ pub fn is_test_path(display_path: &str) -> bool {
         || name.ends_with(".min.js")
 }
 
+/// The path a project glob is matched against: relative to `base`, or as spelled when it lies
+/// outside, so a directory name above the project can never match an exclude.
 pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
     let mut absolute = PathBuf::new();
     for part in cwd.join(path).components() {
@@ -52,8 +54,42 @@ pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
             absolute.push(part);
         }
     }
+    if let Ok(relative) = absolute.strip_prefix(base) {
+        return relative.to_path_buf();
+    }
+    // `base` is canonical, so a path spelled through a symlink (`/tmp` on macOS) needs resolving.
     absolute
-        .strip_prefix(base)
-        .unwrap_or(&absolute)
-        .to_path_buf()
+        .parent()
+        .zip(absolute.file_name())
+        .and_then(|(dir, name)| Some(dir.canonicalize().ok()?.join(name)))
+        .and_then(|real| Some(real.strip_prefix(base).ok()?.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from(strip_dot_slash(&path.to_string_lossy())))
+}
+
+#[cfg(test)]
+mod glob_path_tests {
+    use super::glob_path;
+    use std::path::Path;
+
+    #[test]
+    fn outside_paths_keep_their_spelling() {
+        let (cwd, base) = (Path::new("/work/app"), Path::new("/work/app"));
+        for path in ["../ext/e.md", "/elsewhere/build/e.md"] {
+            assert_eq!(glob_path(cwd, base, Path::new(path)), Path::new(path));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_spelling_resolves_inside_the_base() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().canonicalize().unwrap().join("real");
+        std::fs::create_dir_all(base.join("docs")).unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&base, &link).unwrap();
+        assert_eq!(
+            glob_path(&base, &base, &link.join("docs/a.md")),
+            Path::new("docs/a.md")
+        );
+    }
 }
