@@ -43,7 +43,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         .iter()
         .filter(|b| !b.text.starts_with('>') && dense(&b.text));
     let Some(first) = blocks.next() else { return };
-    // One extended comparison is ordinary; the tell is a second dense paragraph.
     if blocks.next().is_some() {
         let (line, col) = doc.line_col(first.first_byte);
         out.push(Diagnostic::at(

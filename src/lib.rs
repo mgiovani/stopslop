@@ -1,6 +1,7 @@
 pub mod baseline;
 pub mod cli;
 pub mod color;
+pub mod comments;
 pub mod config;
 pub mod context;
 pub mod custom;

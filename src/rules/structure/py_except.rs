@@ -20,11 +20,7 @@ pub static RULE: RuleDef = RuleDef {
 static LOG_CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(print|log)$|^logging\.").unwrap());
 
-/// A swallowing body only counts against a broad handler: bare `except:`, or a caught type
-/// named `Exception`/`BaseException` (alone, among several types, or wrapped in a tuple/
-/// parenthesized expression). cpython-lib (pinned 2019 human stdlib): 147 files / 465 SLOP006
-/// findings before this change, 421 of them (90.5%) a narrow named exception such as
-/// `except KeyError: pass` recovering on purpose, not swallowing an error.
+// narrow named exceptions are deliberate recovery
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for node in ctx.nodes(&["except_clause"]) {
         let bare = node.child_by_field_name("value").is_none();
@@ -57,10 +53,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// tree-sitter-python 0.25's `except_clause.value` field is `multiple: true` (the old
-/// `except A, B:` two-value shape); `except A as e:` wraps the type in an `as_pattern` whose own
-/// `alias` field carries the binding, so `except_clause` never populates its own (vestigial)
-/// `alias` field for that syntax. `except (A, B) as e:` nests a `tuple` inside the `as_pattern`.
+// except A as e wraps type in as_pattern
 fn is_broad_except(ctx: &LintContext, except_clause: Node) -> bool {
     let mut cursor = except_clause.walk();
     let mut types = Vec::new();
@@ -175,8 +168,6 @@ mod tests {
         );
     }
 
-    /// A first except with a real statement (not flagged), then a swallowing except: a
-    /// `continue` mistakenly turned into `return` would drop the second except too.
     #[test]
     fn first_except_not_flagged_second_except_still_flagged() {
         let src = "try:\n    f()\nexcept ValueError:\n    handle(e)\nexcept Exception:\n    pass\n";

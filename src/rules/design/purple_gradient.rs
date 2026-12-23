@@ -59,9 +59,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// A gradient spans purple and blue when it has two or more opaque stops, every one saturated and
-/// inside the blue-to-pink band, with one on the blue side and one in the purple core. Stops that
-/// sit on the purple side only, or that are mostly transparent, are a tint, not the stock gradient.
 fn is_purple_blue(colors: &[Rgba]) -> bool {
     let (mut stops, mut purple, mut blue) = (0, false, false);
     for c in colors.iter().filter(|c| c.a >= MIN_ALPHA) {
@@ -76,8 +73,6 @@ fn is_purple_blue(colors: &[Rgba]) -> bool {
     stops >= 2 && purple && blue
 }
 
-/// The `from-` stop and the `via-`/`to-` stop it pairs with. Stops only pair inside one variant
-/// (`dark:from-x` never pairs with a bare `to-y`), and a stop never pairs with its own hue name.
 fn palette_pair<'l, 'a>(
     list: &'l [ClassToken<'a>],
 ) -> Option<(&'l ClassToken<'a>, &'l ClassToken<'a>)> {
@@ -93,7 +88,6 @@ fn palette_pair<'l, 'a>(
     })
 }
 
-/// The first bracketed stop of a list when the bracketed stops of its variant span purple and blue.
 fn arbitrary_gradient<'l, 'a>(list: &'l [ClassToken<'a>]) -> Option<&'l ClassToken<'a>> {
     let mut stops = list.iter().filter_map(|t| Some((t, arbitrary_stop(t)?)));
     let (first, color) = stops.next()?;
@@ -107,8 +101,7 @@ fn arbitrary_gradient<'l, 'a>(list: &'l [ClassToken<'a>]) -> Option<&'l ClassTok
     is_purple_blue(&colors).then_some(first)
 }
 
-/// The color of a bracketed gradient stop such as `from-[#7c3aed]`, `to-[rgb(99,102,241)]`,
-/// `from-[color:oklch(0.6_0.25_292)]` or `from-[#7c3aed]/50`. Tailwind writes a space as `_`.
+// Tailwind writes a space as _
 fn arbitrary_stop(token: &ClassToken) -> Option<Rgba> {
     let rest = STOP_PREFIXES
         .iter()
@@ -122,7 +115,6 @@ fn arbitrary_stop(token: &ClassToken) -> Option<Rgba> {
     colors_in(inner).first().copied()
 }
 
-/// The hue name of `<prefix><name>-<shade>` (optionally `/<opacity>`) when it is in `names`.
 fn palette<'u>(utility: &'u str, prefix: &str, names: &[&str]) -> Option<&'u str> {
     let rest = utility.strip_prefix(prefix)?;
     let rest = rest.split('/').next().unwrap_or(rest);

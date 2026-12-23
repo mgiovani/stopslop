@@ -24,23 +24,9 @@ static STOCK_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| {
 static CONJ_OPENER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(and|but|or)(?-u:\b)").unwrap());
 
-/// Sentences whose word count difference (max - min) is at most this are "robotically uniform".
 const RHYTHM_SPREAD: usize = 2;
 
-/// Determiners and prepositions excluded from `robotic_rhythm`'s opener check: on a pt-BR human
-/// corpus (issue #30 phase 2), 1031 of this rule's messages were "three or more sentences open
-/// with X" where X is one of these words (`o` 291, `a` 294, `em` 145, `no` 40, `os` 36, `na` 22
-/// occurrences) -- three sentences opening on the same article or preposition is unremarkable in
-/// Portuguese, not anaphora. The same fix reads on English text (`the`/`a`/`an` lead an ordinary
-/// paragraph constantly): measured on this repo's own corpora with all three SLOP030 fixes
-/// applied together (`--select SLOP030`, distinct-file counts), `ptbr-human` went from 226 to 163
-/// of 323 files, `en-human` from 98 to 79 of 100 files, `ptbr-generated2` from 20 to 15 of 94, and
-/// `ptbr-generated` from 5 to 0 of 60 -- see the crate's CHANGELOG for the full table. Pronouns
-/// are otherwise deliberately NOT included (`it`, `this`, `ele`, `ela`, ...): three sentences
-/// opening on the same pronoun is exactly the anaphora this signal exists to catch. `i` and `if`
-/// are the one exception (issue #61, corpus per-message file rates): sentences opening with "i"
-/// are 3.46% (150) human vs 1.35% (73) AI, and with "if" 2.38% (103) vs 0.37% (20) -- first-person
-/// narration and conditional instructions both repeat their opener naturally, unlike anaphora.
+// pronouns stay in: that repetition is anaphora
 const OPENER_FUNCTION_WORDS: &[&str] = &[
     // English
     "the", "a", "an", "in", "on", "at", "of", "to", "for", "by", "with", "from", "as", "into",
@@ -50,11 +36,6 @@ const OPENER_FUNCTION_WORDS: &[&str] = &[
     "pelas", "sem", "sob", "sobre", "entre",
 ];
 
-/// True when `s` (trimmed) is a lone initial -- one letter, optionally followed by a single
-/// trailing period (`"A."`, `"M"`) -- the shape `split_sentences` produces when it cuts an
-/// abbreviation like "A. M. Kuchling" into three "sentences". Measured on the pt-BR human corpus
-/// (issue #30 phase 2): 89 of the short-run messages were this shape rather than genuine dramatic
-/// fragmentation.
 fn is_lone_initial(s: &str) -> bool {
     let t = s.trim();
     let core = t.strip_suffix('.').unwrap_or(t);
@@ -62,41 +43,18 @@ fn is_lone_initial(s: &str) -> bool {
     matches!((chars.next(), chars.next()), (Some(c), None) if c.is_alphabetic())
 }
 
-/// True when `s` (trimmed) opens with an em dash or en dash -- a travessão dialogue turn, the
-/// same convention SLOP018's own travessão exemption recognizes (see `emdash.rs`). A run of short
-/// dialogue lines ("— Sim. — Não. — Talvez.") is conversation, not dramatic fragmentation.
 fn is_dialogue_turn(s: &str) -> bool {
     s.trim_start().starts_with(['—', '–'])
 }
 
-/// Tokens whose trailing period never ends a sentence, matched case-insensitively against the
-/// token immediately before the period `split_sentences` is about to treat as a boundary
-/// ("Inc.", "vs.", "Dr.", ...). Without this, "We compared Acme Inc. vs. Beta Corp. and found
-/// ..." split into four "sentences" and could trip SLOP030's short-sentence-run check on
-/// ordinary prose.
-///
-/// Language-neutral rather than natlang-gated: an abbreviation's period is a word-internal mark
-/// no matter which language surrounds it, both lists together are two dozen short tokens, and a
-/// missed abbreviation only produces the SAME over-splitting this const exists to fix -- there is
-/// no false-negative cost to checking both unconditionally. `e.g`/`i.e` cover what this module's
-/// own scan actually extracts: the FIRST period of "e.g." is never a boundary candidate (nothing
-/// follows it but "g", not whitespace), so the token in front of the real candidate -- the
-/// SECOND period -- is "e.g" with its own first period already inside it. `e.g.`/`i.e.` are kept
-/// too so the check also matches if a caller ever compares the token as written in running prose,
-/// trailing period included.
+// language-neutral: abbreviation periods never end sentences
 const ABBREVIATIONS: &[&str] = &[
-    // English
-    // "no" (as in "No. 5") stays out: it ends ordinary sentences ("The answer was no.").
+    // no stays out: it ends ordinary sentences
     "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "approx", "inc", "corp", "ltd",
-    "co", "fig", "e.g", "e.g.", "i.e", "i.e.", "cf", "al",
-    // Portuguese additions not already covered above ("dr", "sr", "prof" are shared with English)
-    "sra", "srta", "dra", "profa", "eng", "séc", "sec", "a.c", "d.c", "p.ex", "pág", "ed", "ex",
-    "nº",
+    "co", "fig", "e.g", "e.g.", "i.e", "i.e.", "cf", "al", "sra", "srta", "dra", "profa", "eng",
+    "séc", "sec", "a.c", "d.c", "p.ex", "pág", "ed", "ex", "nº",
 ];
 
-/// The whitespace-delimited token immediately before byte offset `i` in `text`, with any leading
-/// non-alphanumeric characters (an opening quote or paren) trimmed off. `is_abbreviation`'s only
-/// caller.
 fn preceding_token(text: &str, i: usize) -> &str {
     let start = text[..i].rfind(char::is_whitespace).map_or(0, |p| {
         p + text[p..].chars().next().map_or(1, char::len_utf8)
@@ -108,11 +66,6 @@ fn is_abbreviation(token: &str) -> bool {
     !token.is_empty() && ABBREVIATIONS.contains(&token.to_lowercase().as_str())
 }
 
-/// Splits paragraph text into sentences on runs of `.`/`!`/`?` followed by whitespace or
-/// end-of-string (so "3.14" and other mid-token punctuation, never followed by whitespace right
-/// there, is not a boundary), except a single `.` directly after an `ABBREVIATIONS` token, which
-/// never ends a sentence regardless of what follows. Each returned slice keeps its own trailing
-/// punctuation.
 pub(crate) fn split_sentences(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let bytes = text.as_bytes();
@@ -150,8 +103,6 @@ pub(crate) fn word_count(s: &str) -> usize {
     s.split_whitespace().count()
 }
 
-/// (a) dramatic fragmentation: a stock mic-drop fragment anywhere, OR 3+ consecutive very short
-/// (<=5 word) sentences, OR 2+ consecutive sentences opening with And/But/Or.
 fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
     for s in sentences {
         if STOCK_FRAGMENT.is_match(s.trim()) {
@@ -160,9 +111,6 @@ fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
     }
     let mut run = 0usize;
     for s in sentences {
-        // A lone initial (abbreviation splitting) or a travessão dialogue turn neither counts
-        // toward the run nor resets it: it's not a sentence in its own right, so it can't be
-        // dramatic fragmentation and can't break up a genuine run either.
         if is_lone_initial(s) || is_dialogue_turn(s) {
             continue;
         }
@@ -193,16 +141,7 @@ fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
     None
 }
 
-/// Deterministic replacement for `tally.iter().find(|&(_, &n)| n >= min_count)`: a `HashMap`'s
-/// iteration order is unspecified, so scanning it directly for "any entry past the threshold"
-/// made the reported phrase change between runs on identical input, which breaks `--baseline`
-/// fingerprints. Instead, among the entries meeting `min_count`, picks the one whose FIRST
-/// occurrence (`tally`'s `usize` value: a byte offset or, for `robotic_rhythm`, a sentence index
-/// -- any monotonically increasing position marker works) comes earliest, matching this crate's
-/// own "anchored at the first occurrence" framing for these density diagnostics. Shared by
-/// fragmentation.rs (SLOP030), hedging.rs (SLOP015), filler.rs (SLOP027), weak_verb.rs (SLOP028),
-/// promo.rs (SLOP031), and hyphen.rs (SLOP032), which all pick a repeated phrase to name in their
-/// message out of a `HashMap<String, usize>` tally the same way.
+// HashMap order is random and breaks baselines
 pub(crate) fn earliest_qualifying(
     tally: &HashMap<String, (usize, usize)>,
     min_count: usize,
@@ -214,12 +153,6 @@ pub(crate) fn earliest_qualifying(
         .map(|(phrase, _)| phrase.as_str())
 }
 
-/// (b) robotic rhythm: 3+ sentences (anywhere in the paragraph, not necessarily consecutive)
-/// sharing the same opening word, OR 4+ sentences whose word counts are all within
-/// `RHYTHM_SPREAD` of each other. Evaluated over the WHOLE paragraph's sentence set (not a
-/// subset search): a single long outlier sentence is enough to keep an otherwise-uniform
-/// paragraph silent, which is the conservative choice that also matches ordinary prose (a real
-/// paragraph is rarely uniform end to end).
 fn robotic_rhythm(sentences: &[&str]) -> Option<String> {
     let mut openers: HashMap<String, (usize, usize)> = HashMap::new();
     for (idx, s) in sentences.iter().enumerate() {
@@ -227,8 +160,6 @@ fn robotic_rhythm(sentences: &[&str]) -> Option<String> {
             let key = w
                 .trim_matches(|c: char| !c.is_alphanumeric())
                 .to_lowercase();
-            // A determiner or preposition opener is unremarkable repetition, not anaphora (see
-            // OPENER_FUNCTION_WORDS's doc comment); pronouns are deliberately not excluded.
             if !key.is_empty() && !OPENER_FUNCTION_WORDS.contains(&key.as_str()) {
                 openers.entry(key).or_insert((0, idx)).0 += 1;
             }
@@ -344,22 +275,15 @@ mod tests {
         assert_eq!(diags[0].code, "SLOP030");
     }
 
-    /// `doc.masked` blanks inline code to spaces, so both sub-checks here used to read the blanks
-    /// as absence. Found on this repo's own README.
     #[test]
     fn inline_code_is_not_read_as_absent() {
-        // Opener check: masking left "and" as the first visible token of both sentences.
         let openers = "`select` and `ignore` follow Ruff's composition rules here. `extend-select` and `extend-ignore` never replace anything at all.\n";
         assert!(diagnostics_for(openers).is_empty());
 
-        // Word-count check: three ordinary sentences counted as "very short" because the code
-        // spans contributed zero words.
         let counts = "Run `stopslop --format json .` now. Then read `target/release/output.json` carefully. Finally pipe `jq '.runs[0].results'` through less.\n";
         assert!(diagnostics_for(counts).is_empty());
     }
 
-    /// The placeholder stands in per token, not per span: a reader counts `--format json` as two
-    /// words, so collapsing it to one would resurrect the very-short-sentence false positive.
     #[test]
     fn code_span_contributes_its_own_token_count() {
         let one_word_each = "Run `a` now. Then `b` too. Also `c` here. The rollout needs no further changes from anyone on the team this quarter.\n";
@@ -402,8 +326,6 @@ mod tests {
 
     #[test]
     fn flags_same_opening_word_three_times() {
-        // A pronoun, not a determiner: OPENER_FUNCTION_WORDS deliberately excludes pronouns, so
-        // this is exactly the anaphora the signal exists to catch.
         let src = "It starts quickly. It scales well. It costs little to run every month for most teams.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -416,9 +338,6 @@ mod tests {
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// Three sentences opening on the same determiner ("The") is unremarkable repetition, not
-    /// anaphora -- OPENER_FUNCTION_WORDS excludes it. Contrast with the pronoun case in
-    /// `flags_same_opening_word_three_times`, which still fires.
     #[test]
     fn clean_repeated_determiner_opener_is_not_robotic_rhythm() {
         let src = "The service starts quickly. The service scales well. The service costs little to run every month for most teams.\n";
@@ -437,9 +356,6 @@ mod tests {
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// Portuguese twin of the determiner-exclusion test above: `o`/`a`/`em`/`no`/`os`/`na` are
-    /// the top hitters from the pt-BR corpus measurement (see OPENER_FUNCTION_WORDS's doc
-    /// comment) and must not fire the opener-repeat signal.
     #[test]
     fn clean_repeated_pt_br_preposition_opener_is_not_robotic_rhythm() {
         let src = "Em Roma, o clima era ameno. Em Atenas, o debate seguia forte. Em Cartago, o comércio prosperava havia décadas inteiras.\n";
@@ -448,9 +364,6 @@ mod tests {
 
     #[test]
     fn lone_initials_do_not_count_toward_or_break_a_short_sentence_run() {
-        // "A." and "M." are abbreviation splits (see `is_lone_initial`'s doc comment), not real
-        // sentences: they must neither count toward the very-short-sentence run nor reset it, so
-        // the three genuine short sentences around them still trigger the run.
         let src = "It works. A. M. It scales. It ships. The rest of the rollout needs no further changes from anyone on the team this quarter.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -459,8 +372,6 @@ mod tests {
 
     #[test]
     fn dialogue_turns_do_not_count_toward_or_break_a_short_sentence_run() {
-        // Travessão dialogue lines are conversation, not dramatic fragmentation, and must not
-        // interrupt a genuine short-sentence run either.
         let src = "It works. — Sim. It scales. It ships. The rest of the rollout needs no further changes from anyone on the team this quarter.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -469,17 +380,12 @@ mod tests {
 
     #[test]
     fn a_lone_initial_alone_does_not_manufacture_a_run() {
-        // Two short sentences plus two lone initials: still only two REAL short sentences, so
-        // this must not manufacture a fake run of three.
         let src = "It works. A. M. It ships. The rest of the rollout needs no further changes from anyone on the team this quarter.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn flags_four_sentences_with_uniform_length() {
-        // Each sentence is >5 words (so the short-sentence-run sub-check can't preempt this),
-        // no repeated opening word, but all four word counts (9,9,8,8) sit within the
-        // robotic-rhythm spread -- isolates the length-uniformity signal specifically.
         let src = "The cache module holds the hottest keys in memory. A disk layer holds every remaining key on disk. One background timer moves stale entries out nightly. Another small job promotes fresh entries back in.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -494,8 +400,6 @@ mod tests {
 
     #[test]
     fn list_items_are_not_treated_as_sentences() {
-        // Three very short "sentences" in a row, but they are list items, not paragraph
-        // prose, and must not be scanned as consecutive short sentences.
         let src = "- Ship it.\n- Test it.\n- Tag it.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -542,10 +446,6 @@ mod tests {
         );
     }
 
-    /// "Firstly" opens the paragraph first (sentence index 0) and repeats 3x; "Meanwhile" also
-    /// repeats 3x but first opens a sentence later (index 1). Before the fix,
-    /// `openers.iter().find(|&(_, &n)| n >= 3)` scanned a `HashMap` in unspecified order, so this
-    /// exact input could name either opener depending on the map's hash seed for that call.
     #[test]
     fn robotic_rhythm_names_the_earliest_qualifying_opener() {
         let sentences = [
@@ -560,11 +460,6 @@ mod tests {
         assert!(msg.contains("\"firstly\""), "message was: {msg}");
     }
 
-    /// Same input as above, called 50 times: pre-fix, a fresh `HashMap` (a new, independently
-    /// randomized hash state per call) made the reported opener flip between runs on identical
-    /// input, which breaks `--baseline` fingerprints. This test must fail against the unfixed
-    /// `openers.iter().find(...)` selection (confirmed by running it against that code before
-    /// applying `earliest_qualifying`) and pass once the selection is deterministic.
     #[test]
     fn robotic_rhythm_opener_selection_is_deterministic_across_runs() {
         let sentences = [

@@ -16,10 +16,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Scans the masked prose stream for stock marketing/narrative clichés ("unlock the power of",
-/// "embark on a journey", "a testament to", ...). Headings are in scope (a clichéd heading like
-/// "## Unlock the Power of X" is a prime target); frontmatter and URL spans are skipped. Emits
-/// one diagnostic per matching line, anchored at that line's first (leftmost) match.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let bytes = CLICHE_PHRASES
@@ -83,9 +79,6 @@ mod tests {
 
     #[test]
     fn skips_cliche_inside_url() {
-        // The phrase regex requires literal spaces ("on a journey"); a hyphenated URL slug
-        // never matches on text alone, and is additionally masked via in_url as a
-        // belt-and-suspenders check.
         let src = "Read more at https://rust-lang.org/your-journey-to-mastery today.\n";
         assert!(diagnostics_for(src).is_empty());
     }

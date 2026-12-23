@@ -16,9 +16,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// `@ts-ignore`/`@ts-nocheck` directives. The `regex` crate has no look-around, so a trailing
-// `[code]` (e.g. `@ts-ignore[2322]`, a scoped/intentional suppression) is excluded below by
-// checking the text right after the match instead of a negative lookahead.
+// no lookaround: check trailing [code] after match
 static TS_DIRECTIVE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*//\s*@ts-(ignore|nocheck)(?-u:\b)").unwrap());
 
@@ -31,16 +29,13 @@ fn is_blanket_directive(text: &str) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for node in ctx.nodes(&["as_expression"]) {
-        // as_expression named children are [expression, type] (no fields; see node-types.json).
         let Some(ty) = node.named_child(1) else {
             continue;
         };
         if ty.kind() != "predefined_type" {
-            continue; // `as const`, `as Record<..>`, etc. — not an escape kind
+            continue;
         }
         let text = ctx.node_text(&ty);
-        // Only the INNER cast of `x as unknown as T` counts: its parent is itself an
-        // as_expression (the outer `as T`). A standalone `x as unknown` is not an escape.
         let is_chained = node.parent().is_some_and(|p| p.kind() == "as_expression");
         let msg = if text == "any" {
             Some("`as any` disables type checking")

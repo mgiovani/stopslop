@@ -18,29 +18,12 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Anonymous-authority attribution phrases: an appeal to an unnamed "expert"/"study"/"critic"
-/// standing in for a real, checkable source.
 static WEASEL_ATTRIBUTION_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(experts (?:agree|say)|studies (?:show|suggest)|research (?:shows|suggests|indicates)|industry reports suggest|many (?:argue|believe)|some (?:say|argue)|it is widely regarded as|widely considered|widely regarded as|it is believed that|critics argue|analysts predict|reports indicate|sources say|it is often said|observers have (?:cited|noted)|several sources|several publications|many have (?:argued|noted|suggested)|it has been (?:suggested|argued|noted)|commentators (?:say|note|argue)|proponents (?:argue|say)|detractors (?:argue|say))(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `WEASEL_ATTRIBUTION_RE`. `NOTABILITY_NAME_DROP_RE` has no pt-BR
-/// twin -- not measured for phase 2, stays English-only. Measured against a 318-document,
-/// 1.3-million-word human corpus and dropped above 2 hits: the impersonal `-se que` construction (`acredita-se que` 24
-/// human hits, `estima-se que` 9, `sabe-se que` 5, `diz-se que` 4, `considera-se que` 5) is
-/// standard encyclopedic Portuguese, not a weasel; likewise `estudos mostram` (5), `alguns dizem`
-/// (2), `críticos argumentam` (1), `segundo especialistas` (3) -- every one has human hits,
-/// exactly as issue #30 predicted for the impersonal `-se` form. `de acordo com especialistas` is
-/// the one entry that ships (1 human hit).
-///
-/// Split into two groups instead of one `\b(?:...)\b`, same idiom as `hedging.rs`'s
-/// `HEDGE_PHRASES_PT_BR`: the ASCII-initial alternatives sit under a leading+trailing
-/// `(?-u:\b)`, while `[ée] amplamente ...` opens on the accented "é" -- a leading `(?-u:\b)`
-/// right there never matches, since neither the preceding space byte nor `é`'s lead byte
-/// (0xC3, not an ASCII word byte) is a word byte, so that assertion always fails at the one
-/// position where this branch would start. Dropping the leading boundary and keeping only the
-/// trailing one (every branch ends on the ASCII `[oa]s?`) fixes it.
+// accented e defeats a leading ASCII boundary
 static WEASEL_ATTRIBUTION_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?:(?-u:\b)(?:especialistas (?:afirmam|concordam|apontam|dizem|recomendam)|pesquisas (?:mostram|indicam|sugerem|apontam|revelam)|a ci[êe]ncia (?:mostra|comprova)|muitos (?:acreditam|argumentam|afirmam|defendem)|analistas (?:preveem|apontam|afirmam)|relat[óo]rios (?:indicam|apontam)|fontes (?:afirmam|dizem|indicam|apontam)|costuma-se dizer|observadores (?:notaram|apontam|destacam)|diversas fontes|tem sido (?:sugerido|argumentado|apontado|dito)|comentaristas (?:dizem|apontam|argumentam)|defensores (?:argumentam|afirmam)|de acordo com especialistas)(?-u:\b)|[ée] amplamente (?:considerad|reconhecid|aceit)[oa]s?(?-u:\b))",
@@ -48,11 +31,6 @@ static WEASEL_ATTRIBUTION_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Notability by name-dropping: three or more bare, comma-chained capitalized outlet/publication
-/// names right after "cited/covered/featured in/by", with no per-citation context (no link, no
-/// date, no quote -- just a list of names standing in for real sourcing). An optional "and "
-/// before the final name covers the ordinary English list form ("X, Y, and Z"), not just a bare
-/// comma splice.
 static NOTABILITY_NAME_DROP_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?-u:\b)(?:cited|covered|featured) (?:in|by) [A-Z][\w& ]+(?:, (?:and )?[A-Z][\w& ]+){2,}",
@@ -60,10 +38,6 @@ static NOTABILITY_NAME_DROP_RE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// A citation on the SAME LINE as a weasel phrase means the claim is actually sourced, not
-/// unsourced: a markdown link `[text](target)`, a bare URL, a footnote reference (`[^1]`), a
-/// reST-style citation/footnote reference (`[label]_`), or a parenthetical with a year
-/// ("(Smith 2023)").
 static LINE_CITATION_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"\[[^\]\n]*\]\([^)\n]*\)|https?://\S+|\[\^[^\]\n]+\]|\[[^\]\n]+\]_|\([^()\n]*(?-u:\b)(?:19|20)\d{2}(?-u:\b)[^()\n]*\)",
@@ -71,11 +45,6 @@ static LINE_CITATION_RE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Scans the masked prose stream for unsourced weasel attribution and notability name-dropping
-/// (headings in scope, frontmatter and URL spans skipped). Any match whose LINE also carries a
-/// citation signal is suppressed -- the rule targets bare appeals to unnamed/uncontextualized
-/// authority, not attributed claims. One diagnostic per matching line, anchored at the first
-/// (leftmost) match; the message and fix differ by which sub-pattern produced that match.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
@@ -262,12 +231,10 @@ mod tests {
 
     #[test]
     fn clean_single_outlet_mention() {
-        // One outlet, no chain of names -- an ordinary, checkable attribution.
         let src = "The report was featured in The New York Times.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// One sample per `WEASEL_ATTRIBUTION_PT_BR` top-level alternative.
     #[test]
     fn flags_each_pt_br_weasel_attribution_alternative() {
         let cases = [
@@ -294,8 +261,6 @@ mod tests {
         }
     }
 
-    /// The impersonal `-se que` construction and the other shapes measured and dropped for the
-    /// pt-BR corpus: standard encyclopedic Portuguese, not a weasel (see the panel's doc comment).
     #[test]
     fn clean_pt_br_dropped_shapes() {
         for src in [

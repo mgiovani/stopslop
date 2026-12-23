@@ -28,7 +28,7 @@
 # A [[miss]] records a case an existing rule should have caught and did not.
 
 # Facts about the corpora that bound what any candidate below can show. Sourced from each
-# dataset's paper; the registry in bench/corpus/registry.py carries the per-dataset subset.
+# dataset's paper; bench/corpus/datasets/ carries the per-dataset subset.
 paper_caveats = [
   "CodeMirage regenerates every AI file to match its paired human file's line count and size and filters to BLEU < 0.5, so length and size tells are suppressed by construction.",
   "DroidCollection collected its human class after coding assistants were common and says so; its mitigation dropped the 7% most model-uncertain human samples rather than verified mislabels.",
@@ -237,7 +237,7 @@ natlangs = "en"
 scope = "comment"
 ignorecase = true
 regex = '''^(a |an |the )?(main|helper|utility|wrapper|dummy|mock) function\b'''
-relation = "new; SLOP042 skips Go file-scope comments entirely (restate.rs:227)."
+relation = "new; SLOP042 skips Go file-scope comments entirely (restate/mod.rs)."
 tier = "B"
 notes = "Measured on the fixed analyzer: verified human 1/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 88/1500 = 5.87%, lift 29.3 (separates)."
 
@@ -308,7 +308,7 @@ natlangs = "en"
 scope = "comment"
 ignorecase = true
 regex = '''^(?:a |the )?(?:helper |utility |main |async |simple )?function (?:to|that|for|which)\b'''
-relation = "extends SLOP042 (restate.rs); belongs there, not a new code, to avoid double-flagging the same span."
+relation = "extends SLOP042 (restate/); belongs there, not a new code, to avoid double-flagging the same span."
 tier = "B"
 notes = "Measured on the fixed analyzer: verified human 2/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 112/1500 = 7.47%, lift 26.5 (separates)."
 

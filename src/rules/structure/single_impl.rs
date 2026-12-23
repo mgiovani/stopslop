@@ -63,7 +63,6 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
         return;
     }
 
-    // (abstraction name referenced, name of the class referencing it)
     let mut refs: Vec<(String, &str)> = Vec::new();
     for node in ctx.nodes(&["class_declaration", "abstract_class_declaration"]) {
         let Some(impl_name_node) = node.child_by_field_name("name") else {
@@ -107,8 +106,6 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
     }
 }
 
-/// Strip generic type arguments (`Foo<Bar>` -> `Foo`) so a parameterized reference still
-/// matches the plain abstraction name it instantiates.
 fn ts_base_name(ctx: &LintContext, node: Node) -> String {
     let text = ctx.node_text(&node);
     text.split('<').next().unwrap_or(text).trim().to_string()
@@ -159,7 +156,6 @@ fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnos
     }
 }
 
-/// `ABC`/`abc.ABC` base, `metaclass=ABCMeta`, or a directly-declared `@abstractmethod` member.
 fn python_is_abstraction(ctx: &LintContext, class_node: Node) -> bool {
     if let Some(sc) = class_node.child_by_field_name("superclasses") {
         if ctx.node_text(&sc).contains("ABC") {
@@ -184,7 +180,6 @@ fn python_is_abstraction(ctx: &LintContext, class_node: Node) -> bool {
     false
 }
 
-/// `Foo[T]` (a `subscript` node) -> `Foo`, so a generic base still matches the plain name.
 fn python_base_name(ctx: &LintContext, node: Node) -> String {
     if node.kind() == "subscript" {
         if let Some(v) = node.child_by_field_name("value") {

@@ -35,7 +35,8 @@ stopslop --stats .                 # throughput and per-rule finding counts (std
 stopslop -j 1 .                    # single worker thread (perf work; 0 = automatic)
 stopslop --select SLOP001          # run only the elision rule
 stopslop --select rhetoric         # run one rule group (see Rule groups in docs/rules.md)
-stopslop --select ALL              # every rule (SLOP010 still needs --check-imports)
+stopslop --select ALL              # every rule but `opinionated` (SLOP010 still needs --check-imports)
+stopslop --extend-select opinionated  # add the house policy: no docstrings, short comments, short files
 stopslop --ignore SLOP008          # run everything except stub detection
 stopslop --select artifact --extend-select SLOP033  # add a rule on top of a narrower select
 stopslop --list-rules              # print every rule with its group, tier, default, and active state

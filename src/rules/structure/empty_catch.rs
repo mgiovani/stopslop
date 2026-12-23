@@ -49,7 +49,6 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
         let others: Vec<&Node> = children.iter().filter(|c| c.kind() != "comment").collect();
 
         let swallows = if others.is_empty() {
-            // empty body or comment-only body: flag unless a comment states intent.
             !comments.iter().any(|c| INTENT.is_match(ctx.node_text(c)))
         } else {
             others.iter().all(|s| is_console_call_statement(ctx, s))
@@ -83,15 +82,14 @@ fn check_go(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
         let Some(consequence) = node.child_by_field_name("consequence") else {
             continue;
         };
-        // Header = "if [init;] cond" text, so a `recover()` in an initializer (the common
-        // `if err := recover(); err != nil` shape) is seen even though it's outside `condition`.
+        // recover() may sit in the if initializer
         let header = &ctx.source[node.start_byte()..consequence.start_byte()];
         let is_err_check =
             header.contains("recover(") || (header.contains("err") && header.contains("!= nil"));
         if !is_err_check {
             continue;
         }
-        // err-name heuristic on raw header text; refine if it FPs.
+        // err-name heuristic; refine if false positives
         let mut cursor = consequence.walk();
         let has_statements = consequence
             .named_children(&mut cursor)
@@ -123,7 +121,7 @@ fn check_rust(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnosti
             .iter()
             .all(|c| c.kind() == "line_comment" || c.kind() == "block_comment");
         if !all_comments {
-            continue; // has a real statement: recovery/logging with side effect beyond comments
+            continue;
         }
         let flagged = if children.is_empty() {
             true

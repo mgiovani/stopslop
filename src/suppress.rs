@@ -3,24 +3,14 @@ use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-/// A suppression's rule scope. `None` = every rule ("ai-slop-ignore" bare); `Some(codes)` =
-/// only those codes, after group names (`verbosity`) are expanded via `crate::groups::expand`.
 type Scope = Option<HashSet<String>>;
 
-/// Matches `ai-slop-ignore` / `ai-slop-ignore-file`, with an optional `: CODE,CODE ...` or
-/// `: group` suffix. The scope character class excludes comment delimiters (`-->`, `*/`, `\n`),
-/// so it naturally stops there without needing to know which comment style it's inside.
-///
-/// Anchored: the directive must OPEN the comment body. Matching it anywhere in the text made
-/// this project's own source emit eleven dead-suppression warnings, every one from a comment
-/// that merely *names* the token while documenting the feature. Prose gets the same protection
-/// one layer up -- `prose::scan_visible_comments` already drops HTML comments inside code spans.
+// anchored so comments naming the directive don't
 static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^ai-slop-ignore(-file)?(?::[ \t]*([A-Za-z0-9_,\t ]*))?").unwrap()
 });
 
-/// Strips a comment's opening delimiter so the directive can be anchored to what follows it.
-/// Longest-first ordering matters: `///` must be tried before `//`, `/**` before `/*`.
+// longest delimiters first: /// before //
 pub(crate) fn comment_body(text: &str) -> &str {
     let text = text.trim_start();
     for delim in ["<!--", "///", "//!", "//", "/**", "/*!", "/*", "#"] {
@@ -33,7 +23,7 @@ pub(crate) fn comment_body(text: &str) -> &str {
 
 struct Suppression {
     comment_line: usize, // comment's own start line, for the dead-suppression message
-    target_lines: Vec<usize>, // lines it can absorb findings on; unused when file_wide
+    target_lines: Vec<usize>,
     file_wide: bool,
     scope: Scope,
 }
@@ -61,8 +51,7 @@ fn parse(comments: &[TextNode]) -> Vec<Suppression> {
             let target_lines = if file_wide {
                 Vec::new()
             } else {
-                // Comment may span multiple lines (block comment); "below" means below its
-                // closing delimiter, not one past its start line.
+                // block comments cover the line after closing
                 let end_line = c.line + c.text.matches('\n').count();
                 vec![c.line, end_line + 1]
             };
@@ -90,8 +79,6 @@ fn union_scope(a: Scope, b: Scope) -> Scope {
     }
 }
 
-/// A line with multiple ignore comments unions their scopes; a bare one anywhere on the line
-/// wins as "all" (`union_scope`'s `None` short-circuit). Same shape for file-wide.
 fn aggregate(suppressions: &[Suppression]) -> (Option<Scope>, HashMap<usize, Scope>) {
     let mut file_wide: Option<Scope> = None;
     let mut lines: HashMap<usize, Scope> = HashMap::new();
@@ -122,11 +109,7 @@ fn describe_scope(scope: &Scope) -> String {
     }
 }
 
-// these warnings are eprintln! rather than real diagnostics because surfacing them in
-// JSON/SARIF output needs a rule code of their own (a "dead suppression" lint) -- deferred until
-// something actually consumes structured output for this.
-/// True when `diags` contains nothing this suppression actually absorbs: no diagnostic both
-/// lands on one of its target lines (or the whole file, when `file_wide`) and matches its scope.
+// shortcut: eprintln until dead suppressions get codes
 fn is_dead(s: &Suppression, diags: &[Diagnostic]) -> bool {
     !diags.iter().any(|d| {
         let on_target = s.file_wide || s.target_lines.contains(&d.line);
@@ -192,9 +175,6 @@ mod tests {
         }
     }
 
-    /// A comment that merely names the directive while documenting it is not a directive. This
-    /// project's own source is full of such comments; before anchoring, each one both silently
-    /// suppressed its line and then warned that it had suppressed nothing.
     #[test]
     fn directive_must_open_the_comment_to_count() {
         for text in [
@@ -208,8 +188,6 @@ mod tests {
         }
     }
 
-    /// The flip side: the delimiter still gets stripped, so real directives keep working in
-    /// every comment style the supported languages use.
     #[test]
     fn directive_is_recognized_after_each_comment_delimiter() {
         for text in [
@@ -225,8 +203,6 @@ mod tests {
         }
     }
 
-    /// Multi-line block comment starting at line 2, ending at line 4 (`\n` x2), must
-    /// suppress a finding on line 5 (the line below its closing `*/`), not line 3.
     #[test]
     fn multiline_block_comment_suppresses_line_after_its_end() {
         let comment = node("/* ai-slop-ignore\n   multi-line note\n*/", 2);

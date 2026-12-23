@@ -17,17 +17,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Only sub-check (a) from the spec is implemented (see module-level report): a short,
-/// sentence-initial noun phrase headed by one of a CLOSED set of dramatic "reveal" nouns, a
-/// colon, then a lowercase clause on the same line. The closed noun list (not a general
-/// no-finite-verb parse, which regex can't do reliably) is what keeps this silent on ordinary
-/// technical writing: "The return value: a boolean ..." or "Inline code stays silent: `a-b`."
-/// never match because "value"/"silent" aren't in the list, even though both have a colon
-/// followed by a lowercase clause. The capitalized determiner + `(?:^|[.!?]\s+)` anchor also
-/// means bare labels ("Note:", "Warning:", "Example:", "Tip:", "TODO:") never match: none of
-/// them start with one of the listed determiners. A relative clause (`... that makes it work`)
-/// is allowed after the noun since it's still one noun phrase, not a second finite main clause.
-/// `^[ \t]*` rather than `^`: a blanked HTML tag always leaves spaces before the line's text.
+// closed noun list keeps technical prose quiet
 static COLON_REVEAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?m)(?:^[ \t]*|[.!?]\s+)((?:The|A|An|This|That|One|My|Our|Another)(?:\s+[a-z]+){0,2}\s+(?:part|thing|secret|trick|catch|kicker|twist|magic|truth|surprise|moment|takeaway|punchline|punch line|detail)(?:\s+(?:that|which|who)\s+[a-z]+(?:\s+[a-z]+){0,3})?)\s*:\s+([a-z][^\n]*[.!?])",
@@ -35,16 +25,7 @@ static COLON_REVEAL: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Portuguese mirror of `COLON_REVEAL`: same anchor, closed reveal-noun set, colon, then clause.
-/// Two shape differences from English: adjectives typically FOLLOW the noun in Portuguese ("A
-/// parte mais importante:", "O detalhe curioso:") rather than only preceding it, so up to 3
-/// lowercase words are allowed after the noun in addition to up to 2 before it; and the
-/// relative-clause pronouns are `que`/`quem`/`onde` instead of `that`/`which`/`who`. No `(?i)`:
-/// the determiners must be genuinely capitalized, same as English -- folding case would also
-/// match the lowercase articles "um"/"uma"/"a"/"o" that open countless ordinary sentences.
-/// `resultado`/`problema`/`diferença` are dropped from the noun set: with a determiner in front,
-/// each is an ordinary postmortem/bug-report lead-in ("O problema: a equipe não testou o build."),
-/// not a dramatic reveal.
+// (?i) would match lowercase articles opening sentences
 static COLON_REVEAL_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?m)(?:^[ \t]*|[.!?]\s+)((?:A|O|Uma|Um|Essa|Esse|Esta|Este|Minha|Meu|Nossa|Nosso|Outra|Outro)(?:\s+\p{Ll}+){0,2}\s+(?:parte|coisa|segredo|truque|detalhe|verdade|surpresa|momento|li[çc][ãa]o|virada|sacada|pegadinha|pulo do gato)(?:\s+\p{Ll}+){0,3}(?:\s+(?:que|quem|onde)(?:\s+\p{Ll}+){0,4})?)\s*:\s+([^\W\d_][^\n]*[.!?])",
@@ -62,11 +43,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// (a) only: a short noun phrase headed by a closed set of dramatic "reveal" nouns, then a colon,
-/// then a lowercase clause on the same line. See each static's doc comment for what keeps it
-/// silent on ordinary prose. Word-count cap (<=6, incl. the determiner) enforced here since the
-/// regex crate has no lookaround to bound it declaratively; shared by both panels so the two
-/// languages stay tuned to the same threshold.
+// regex lacks lookaround, so cap words here
 fn check_panel(
     pattern: &Regex,
     doc: &ProseDoc,
@@ -84,8 +61,7 @@ fn check_panel(
         if doc.in_frontmatter(byte) || doc.in_url(byte) || doc.in_heading(byte) {
             continue;
         }
-        // Locate the actual colon between the two captures and reject a doubled `::` (reST
-        // directive fields use this; a real reveal colon is always single).
+        // reST fields use ::, real reveals never
         let between = &doc.masked[phrase.end()..clause.start()];
         let Some(colon_rel) = between.find(':') else {
             continue;
@@ -183,8 +159,6 @@ mod tests {
 
     #[test]
     fn clean_list_intro_colon() {
-        // Colon at end of line, followed by a list: nothing follows on the same line, so the
-        // regex (which requires a lowercase clause on the same line) never matches.
         let src = "The best part:\n\n- It learns fast.\n- It adapts quickly.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -215,18 +189,12 @@ mod tests {
 
     #[test]
     fn clean_ordinary_technical_colon_outside_noun_list() {
-        // Has the exact shape (determiner + noun + colon + lowercase clause) but the noun
-        // ("value") is not in the closed reveal-noun set, so this ordinary technical sentence
-        // must stay silent.
         let src = "The return value: a boolean indicating whether the write succeeded.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn clean_phrase_over_word_cap() {
-        // The regex shape matches (determiner + 2 filler words + noun + a short relative
-        // clause), but "The single strangest detail that surprised everyone" is 7 words --
-        // over the 6-word cap -- so the post-match word-count check must reject it.
         let src =
             "The single strangest detail that surprised everyone: it only happens under load.\n";
         assert!(diagnostics_for(src).is_empty());
@@ -255,7 +223,6 @@ mod tests {
 
     #[test]
     fn ptbr_clean_ordinary_technical_colon_outside_noun_list() {
-        // Same shape, but "valor" (value) is not in the closed reveal-noun set.
         let src = "O valor de retorno: um booleano.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -268,7 +235,6 @@ mod tests {
 
     #[test]
     fn ptbr_clean_bare_label_colon() {
-        // No determiner before the noun, so the sentence/line anchor never matches.
         let src = "Resultado: 3 a 1.\n";
         assert!(diagnostics_for(src).is_empty());
     }

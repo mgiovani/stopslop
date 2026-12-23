@@ -19,8 +19,7 @@ pub static RULE: RuleDef = RuleDef {
 
 static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*```[A-Za-z0-9_+-]*\s*$").unwrap());
 
-/// Source with every fence-shaped line blanked, byte for byte, so the parser sees the code inside
-/// a pasted reply. Offsets and line numbers match the original.
+// offsets and line numbers must match the original
 pub(crate) fn blank_fence_lines(source: &str) -> Cow<'_, str> {
     if !source.contains("```") {
         return Cow::Borrowed(source);
@@ -41,9 +40,7 @@ pub(crate) fn blank_fence_lines(source: &str) -> Cow<'_, str> {
     Cow::Owned(blanked)
 }
 
-// Deliberately not ctx.in_comment_or_string(byte): grammars mis-lex a bare ``` as a same-line
-// string start, so that check would call the fence itself "in a string" and miss it
-// (vscode#295126). Require the enclosing node to contain the FULL line instead.
+// grammars can mis-lex a bare fence as string
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let mut byte_offset = 0usize;
     for (idx, line) in ctx.source.split('\n').enumerate() {

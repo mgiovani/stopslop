@@ -16,8 +16,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// The bare `here` and `logic` boundaries are load-bearing: without them the panel matches
-// inside "thereby" and "logician".
 static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(would go (?-u:\b)here(?-u:\b)|(logic|code|implementation) goes (?-u:\b)here(?-u:\b)|replace with (real|actual|your) |in a real(-world)? (scenario|application|world|system)|for demonstration( purposes)?|simulated? (data|response|delay|the (data|response|process))|for illustration|(this is a )?placeholder (for the (actual|real)|implementation|function|(?-u:\b)logic(?-u:\b))|implement (the|this|your) \w+( \w+){0,4} ((?-u:\b)logic(?-u:\b)|(?-u:\b)here(?-u:\b))|your (code|(?-u:\b)logic(?-u:\b)|implementation) (?-u:\b)here(?-u:\b))",

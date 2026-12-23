@@ -3,7 +3,6 @@ use serde::Deserialize;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Accepts `language = "pt-BR"` or `language = ["en", "pt-BR"]` in TOML without a wrapper table.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum OneOrMany {
@@ -18,39 +17,25 @@ pub struct Config {
     pub(crate) glob_dir: Option<PathBuf>,
     #[serde(default)]
     pub select: Vec<String>,
-    /// Adds to whatever `select` resolves to (CLI or config), unioned in — never replaces it.
     #[serde(default)]
     pub extend_select: Vec<String>,
     #[serde(default)]
     pub ignore: Vec<String>,
-    /// Same union-not-replace relationship to `ignore` that `extend-select` has to `select`.
     #[serde(default)]
     pub extend_ignore: Vec<String>,
     #[serde(default)]
     pub exclude: Vec<String>, // extra walker excludes (globs)
     #[serde(default)]
     pub check_imports: bool,
-    /// Path to a baseline file whose findings are subtracted from every run.
     #[serde(default)]
     pub baseline: Option<PathBuf>,
-    /// glob -> extra codes/groups to ignore for files matching that glob, applied as a post-lint
-    /// filter (see cli::run) so it composes with baselines instead of fighting them.
     #[serde(default)]
     pub per_file_ignores: std::collections::BTreeMap<String, Vec<String>>,
-    /// Lowest tier that fails the run. `"A"` (the default) is the historical behaviour: Tier B
-    /// and Tier C findings print but never affect the exit code. `"B"` adds Tier B to the exit-1
-    /// path, which is what a project wants when it cares about one warn-only rule enough to gate
-    /// on it, and `"C"` puts every finding there.
-    /// `None` (absent) means `"A"`. Kept optional rather than defaulted to a string so the
-    /// `#[derive(Default)]` used for the no-config-file case can't produce an unparseable `""`.
+    // Option: derived Default must not yield empty string
     #[serde(default)]
     pub fail_on_tier: Option<String>,
-    /// `[[custom-rule]]` entries: user-defined banned-phrase rules, compiled by `crate::custom`.
     #[serde(default)]
     pub custom_rule: Vec<CustomRuleConfig>,
-    /// Restricts linting to these natural languages (BCP-47-ish tags; see `NatLang::from_tag`).
-    /// Absent or empty means every supported language -- the union default described in
-    /// `NatLang`'s doc comment.
     #[serde(default)]
     pub language: Option<OneOrMany>,
 }
@@ -58,13 +43,10 @@ pub struct Config {
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct CustomRuleConfig {
-    /// `"phrase"` (default) or `"file"`.
     #[serde(default)]
     pub kind: Option<String>,
-    /// Required for `kind = "phrase"`, rejected for `"file"`.
     #[serde(default)]
     pub pattern: Option<String>,
-    /// `kind = "file"` predicates: exactly one of these.
     #[serde(default)]
     pub max_lines: Option<usize>,
     #[serde(default)]
@@ -76,7 +58,6 @@ pub struct CustomRuleConfig {
     pub tier: String,
     #[serde(default)]
     pub fix: Option<String>,
-    /// Glob list; empty means every supported language file. Required for `kind = "file"`.
     #[serde(default)]
     pub files: Vec<String>,
 }
@@ -85,8 +66,7 @@ fn default_tier() -> String {
     "B".to_string()
 }
 
-/// Annotated `stopslop.toml` printed by `--help-config`. Lines starting `#> ` are TOML with the
-/// prefix stripped, so the output stays inert as a scaffold until the reader uncomments them.
+// prefixed lines become TOML once stripped
 pub const REFERENCE: &str = r##"# stopslop.toml: every key, with its default.
 # Discovery: the nearest stopslop.toml walking up from the current directory, else
 # $XDG_CONFIG_HOME/stopslop/stopslop.toml (~/.config when unset). Never merged.
@@ -96,6 +76,7 @@ pub const REFERENCE: &str = r##"# stopslop.toml: every key, with its default.
 # Rule codes, prefixes or groups to run (empty = every default-on rule).
 #> select = []
 # Adds to `select` instead of replacing it.
+# `ALL` skips the `opinionated` group; name it here to turn it on.
 #> extend-select = ["SLOP033"]
 # Rule codes, prefixes or groups to subtract.
 #> ignore = ["SLOP009", "verbosity"]
@@ -148,9 +129,6 @@ pub const REFERENCE: &str = r##"# stopslop.toml: every key, with its default.
 const FILE_NAME: &str = "stopslop.toml";
 
 impl Config {
-    /// Explicit --config path, else the nearest stopslop.toml walking up from cwd, else the
-    /// user-level file under $XDG_CONFIG_HOME (default ~/.config). Never merged: one source or
-    /// none, so a repo that ships its own file is never affected by what sits in ~/.config.
     pub fn discover(explicit: Option<&Path>, no_config: bool) -> anyhow::Result<Config> {
         if no_config {
             return Ok(Config::default());
@@ -178,9 +156,6 @@ impl Config {
         Ok(cfg)
     }
 
-    /// Resolves `language` into the concrete set to lint. Empty or absent means every supported
-    /// language; an unrecognized tag is a startup config error (matches `fail_on_tier`'s
-    /// fail-fast-on-typo shape) rather than a silent no-op.
     pub fn natlangs(&self) -> anyhow::Result<Vec<NatLang>> {
         let tags: Vec<String> = match &self.language {
             None => Vec::new(),
@@ -203,15 +178,12 @@ impl Config {
     }
 }
 
-/// The config's own directory when `cwd` sits inside it. A shared `--config` or the user-level
-/// file lives elsewhere, and its globs can only mean the working directory.
+// a shared config means globs target cwd
 fn project_dir(cwd: &Path, config: &Path) -> Option<PathBuf> {
     let dir = cwd.join(config).parent()?.canonicalize().ok()?;
     cwd.canonicalize().ok()?.starts_with(&dir).then_some(dir)
 }
 
-/// The walk stops at the filesystem root, not the git root: stopslop runs on plain directories
-/// and extracted CI artifacts too, where a git-root stop would silently find nothing.
 fn find_config(
     start: &Path,
     xdg_config_home: Option<OsString>,
@@ -228,8 +200,7 @@ fn find_config(
         })
 }
 
-/// XDG base-dir spec: an unset *or empty* XDG_CONFIG_HOME means $HOME/.config, on every
-/// platform including macOS (Ruff made the same call).
+// XDG spec: empty XDG_CONFIG_HOME counts as unset
 fn user_config_dir(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     let non_empty = |v: Option<OsString>| v.filter(|s| !s.is_empty()).map(PathBuf::from);
     non_empty(xdg_config_home).or_else(|| non_empty(home).map(|h| h.join(".config")))
@@ -277,8 +248,6 @@ mod tests {
         assert_eq!(cfg.natlangs().unwrap(), vec![NatLang::PtBr, NatLang::En]);
     }
 
-    /// `[[custom-rule]]`, `[per-file-ignores]`, and `language` are independent top-level tables;
-    /// this checks they parse together in one document rather than each in isolation.
     #[test]
     fn parses_custom_rule_per_file_ignores_and_language_together() {
         let cfg = parse(

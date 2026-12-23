@@ -34,9 +34,6 @@ fn fix_for(name: &str) -> Option<&'static str> {
     }
 }
 
-/// Leading package segment: `moment/locale/x` -> `moment`, `@scope/pkg/sub` -> `@scope/pkg`.
-/// None of the mapped names above are scoped, but a relative/subpath specifier should still
-/// resolve to the same leading segment as its bare form.
 fn package_name(spec: &str) -> &str {
     if let Some(rest) = spec.strip_prefix('@') {
         match rest.find('/') {
@@ -148,8 +145,6 @@ mod tests {
         assert_eq!(diags[0].fix.as_deref(), Some("use `crypto.randomUUID()`"));
     }
 
-    /// A non-`require` call first, then the flaggable `require`: a `continue` mistakenly turned
-    /// into `return` would drop the second call too.
     #[test]
     fn non_require_call_first_uuid_require_still_flagged() {
         assert_eq!(

@@ -1,37 +1,15 @@
-"""Render the standalone corpus scorecard from results.json and analysis.json.
-
-usage: python3 bench/render_report.py --out target/corpus/report.html
-       python3 bench/render_report.py --self-check
-
-`bench/report_template.html` is the page: one file, one inline script, one CDN dependency
-(highlight.js). This script injects the two JSON payloads into its `/*__DATA__*/` and
-`/*__CANDS__*/` placeholders and writes the result. The output is never committed: several
-registered datasets forbid redistributing a derivative, and the page quotes their lines.
-
-Every non-ASCII character is escaped, as an entity in the markup and as a `\\u` escape inside
-the script, so the page reads correctly however it is served: a local `http.server` sends no
-charset, and a browser then decodes UTF-8 bytes as Latin-1.
-
-the markup region includes `<style>`, a raw-text element where character references
-don't decode, so a non-ASCII character added to that CSS would render as the literal text
-`&#233;`, not the glyph. None exists there today. Upgrade path: carve `<style>...</style>` out
-of the entity-reference pass and give it its own escape (or ban non-ASCII in the template's CSS
-outright) if one is ever added.
-"""
+# never commit output: dataset licenses forbid redistribution
 import argparse
 import json
 import os
 
-# The inline script starts after this marker; everything before it is markup, everything
-# after it is JavaScript, and the two need different escapes.
 SCRIPT_MARKER = '<script src="https://cdnjs'
 DATA_SLOT = "/*__DATA__*/"
 CANDS_SLOT = "/*__CANDS__*/"
 
 
 def embed(obj):
-    """JSON safe to sit inside a `<script>` element: ASCII only, and no `</` that would end
-    the element early."""
+    # a literal </ would end the script element
     return json.dumps(obj, ensure_ascii=True, separators=(",", ":")).replace("</", "<\\/")
 
 
@@ -80,7 +58,7 @@ def self_check():
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Render the standalone corpus scorecard from results.json and analysis.json.")
     ap.add_argument("--results", default="target/corpus/results.json")
     ap.add_argument("--analysis", default="target/corpus/analysis.json",
                      help="optional; the candidate section is hidden without it")

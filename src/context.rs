@@ -8,7 +8,7 @@ use tree_sitter::{LanguageRef, Node, Tree, TreeCursor};
 
 #[derive(Debug, Clone)]
 pub struct TextNode<'a> {
-    pub text: &'a str, // exact source slice of the node (incl. // # /* delimiters or quotes)
+    pub text: &'a str,
     pub start_byte: usize,
     pub end_byte: usize,
     pub line: usize,  // 1-based start line
@@ -29,15 +29,10 @@ pub struct LintContext<'a> {
     pub prose: Option<&'a ProseDoc<'a>>, // Some only for prose langs (see lang::Lang::is_prose)
     pub image: Option<&'a ImageDoc>,     // Some only for image langs (see lang::Lang::is_image)
     pub style: Option<&'a StyleDoc<'a>>, // Some only for lang::STYLE_LANGS
-    /// Natural languages the document is assumed to contain, resolved once from config (default:
-    /// every supported language). A rule is gated out when its `natlangs` shares nothing with
-    /// this set (engine::lint_file, engine::lint_prose); a no-op under the default.
     pub natlangs: &'a [NatLang],
 }
 
 impl<'a> LintContext<'a> {
-    /// Every named node whose kind is in `kinds`, in the tree's pre-order. Anonymous tokens
-    /// (keywords, punctuation) are not indexed; empty for prose langs.
     pub fn nodes(&self, kinds: &[&str]) -> Vec<Node<'a>> {
         self.index.map_or_else(Vec::new, |index| index.nodes(kinds))
     }
@@ -56,23 +51,12 @@ impl<'a> LintContext<'a> {
     }
 }
 
-/// True when nothing but whitespace precedes `start_byte` on its own source line -- i.e. the
-/// comment starting there is a leading comment, not one trailing code on the same line.
-/// `comment_length.rs` and `restate.rs` each computed this identically over a different node
-/// representation (tree-sitter `Node`'s column is 0-based, `TextNode`'s is 1-based), so `col`
-/// here is 0-based and each call site normalizes its own column before calling in, rather than
-/// this helper guessing which convention it was handed.
+// col is 0-based; TextNode columns are 1-based
 pub(crate) fn is_leading(source: &str, start_byte: usize, col: usize) -> bool {
     let line_start = start_byte - col;
     source[line_start..start_byte].trim().is_empty()
 }
 
-/// Every named node of a tree in pre-order, plus each kind's positions in that order. Built
-/// once per file by `extract`; AST rules query it through `LintContext::nodes` instead of
-/// re-walking the tree, so a file costs one traversal however many rules run (issue #8: a
-/// TypeScript file with every rule on used to get 11). Positions rather than nodes per kind so
-/// a multi-kind query can merge back into pre-order. Anonymous tokens are skipped: they are
-/// ~45% of all nodes and no rule has ever queried one.
 pub struct NodeIndex<'t> {
     lang: LanguageRef<'t>,
     all: Vec<Node<'t>>,
@@ -80,7 +64,6 @@ pub struct NodeIndex<'t> {
 }
 
 impl<'t> NodeIndex<'t> {
-    /// See `LintContext::nodes`; callable before a `LintContext` exists.
     pub fn nodes(&self, kinds: &[&str]) -> Vec<Node<'t>> {
         let mut positions: Vec<usize> = kinds
             .iter()
@@ -94,9 +77,6 @@ impl<'t> NodeIndex<'t> {
         positions.into_iter().map(|i| self.all[i]).collect()
     }
 
-    /// Keyed by `Node::kind_id` rather than `Node::kind`: the id is one FFI read per node, the
-    /// string is that plus a strlen, a UTF-8 check and a longer hash. `None` for a name that is
-    /// not a named kind of this grammar (tree-sitter reserves id 0 for "not found").
     fn kind_id(&self, kind: &str) -> Option<u16> {
         match self.lang.id_for_node_kind(kind, true) {
             0 => None,
@@ -105,8 +85,6 @@ impl<'t> NodeIndex<'t> {
     }
 }
 
-/// The single traversal: fills the comment/string vecs (kinds + is_doc rules per §4a table) and
-/// the node index.
 pub fn extract<'t, 'a>(
     tree: &'t Tree,
     source: &'a str,
@@ -124,8 +102,6 @@ pub fn extract<'t, 'a>(
             &["string_literal", "raw_string_literal"],
         ),
         Lang::Css => (&["comment"], &["string_value"]),
-        // Never reached: prose langs bypass this extraction path entirely (engine::lint_prose),
-        // and image langs never build a tree at all (engine::lint_image).
         Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Image => (&[], &[]),
     };
 
@@ -146,9 +122,6 @@ pub fn extract<'t, 'a>(
     let mut comments = Vec::new();
     let mut strings = Vec::new();
     let mut c = tree.walk();
-    // Node/TreeCursor borrows `tree` (lifetime 't), independent of `source`'s lifetime 'a. Tree
-    // byte offsets apply directly to `source` since it's the exact parsed text, so the two
-    // lifetimes don't need to unify.
     walk_tree(&mut c, &mut |node| {
         if !node.is_named() {
             return true;
@@ -175,9 +148,7 @@ pub fn extract<'t, 'a>(
     (comments, strings, index)
 }
 
-/// tree-sitter-css has no `//` comments, so a `.scss` suppression directive would be lost.
-/// Only a comment that opens its line is found; a trailing `// ...` after a declaration is not.
-/// A line inside a `/* */` comment is part of it, not a directive.
+// tree-sitter-css lacks line comments
 fn scss_line_comments<'a>(source: &'a str, block_comments: &[TextNode<'a>]) -> Vec<TextNode<'a>> {
     let mut out = Vec::new();
     let mut offset = 0;
@@ -205,12 +176,7 @@ fn scss_line_comments<'a>(source: &'a str, block_comments: &[TextNode<'a>]) -> V
     out
 }
 
-/// Pre-order DFS over a `TreeCursor`, visiting every node exactly once. `f` returns whether to
-/// descend into the node's children; `prose::parse_html` uses `false` to skip `<pre>` subtrees.
-///
-/// Iterative on purpose: the recursive version cost one stack frame per nesting level and blew
-/// the stack (SIGABRT, not a clean exit code) on ~5k-deep bracket nesting -- 10 KB of generated
-/// or minified source. The cursor starts at the root, so climbing past it ends the walk.
+// iterative: recursion overflowed the stack on deep nesting
 pub(crate) fn walk_tree<'t>(c: &mut TreeCursor<'t>, f: &mut impl FnMut(Node<'t>) -> bool) {
     loop {
         if f(c.node()) && c.goto_first_child() {
@@ -236,8 +202,6 @@ fn make_text_node<'t, 'a>(node: Node<'t>, source: &'a str, is_doc: bool) -> Text
     }
 }
 
-/// is_doc(comment) per §4a: Ts/Tsx `/**`; Python never (docstrings are strings); Go never;
-/// Rust `///` `//!` `/**` `/*!`.
 pub(crate) fn is_doc_comment(lang: Lang, text: &str) -> bool {
     match lang {
         Lang::Ts | Lang::Tsx => text.starts_with("/**"),
@@ -249,13 +213,10 @@ pub(crate) fn is_doc_comment(lang: Lang, text: &str) -> bool {
                 || text.starts_with("/*!")
         }
         Lang::Css => false,
-        // Never reached: prose and image langs never call extract().
         Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Image => false,
     }
 }
 
-/// is_doc(string) per §4a: only Python, via the classic "expression_statement parent"
-/// docstring heuristic. `// good enough for placeholder/fence exemption.`
 fn is_doc_string(lang: Lang, node: Node) -> bool {
     match lang {
         Lang::Python => node
@@ -273,12 +234,6 @@ mod tests {
     use std::collections::BTreeSet;
     use tree_sitter::Parser;
 
-    /// The index must answer exactly what a kind-filtered pre-order walk over the named nodes
-    /// would, per kind and for several kinds at once, in every grammar. This is the assumption
-    /// every AST rule's `ctx.nodes(...)` query rests on, including that `kind_id` and
-    /// `id_for_node_kind` agree for aliased symbols. The TS and Python samples each carry a
-    /// name that is both a named kind and a keyword (`number` literal vs. type, `lambda`
-    /// expression vs. keyword) so the named-only lookup is exercised where it matters.
     #[test]
     fn nodes_query_matches_a_kind_filtered_preorder_walk() {
         let samples = [
@@ -381,9 +336,6 @@ mod tests {
         assert!(ctx.nodes(&["paragraph"]).is_empty());
     }
 
-    /// The recursive `walk_tree` aborted the process (stack overflow, exit 134) at ~5k nesting
-    /// levels -- 10 KB of generated source. Test threads get a smaller stack than main, so a
-    /// regression here takes the whole test run down with it.
     #[test]
     fn deeply_nested_source_does_not_overflow_the_stack() {
         let src = format!("const x = {}1{};\n", "[".repeat(20_000), "]".repeat(20_000));

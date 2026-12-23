@@ -1,6 +1,3 @@
-//! Both signals must trip: narrow technical prose legitimately repeats its vocabulary, and flat
-//! rhythm alone is SLOP030's paragraph-level finding.
-
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
@@ -23,11 +20,8 @@ pub static RULE: RuleDef = RuleDef {
 const MIN_DOC_WORDS: usize = 200;
 const BURSTINESS_THRESHOLD: f64 = 0.45;
 const TRIGRAM_REPETITION_THRESHOLD: f64 = 0.04;
-// Cap the sample to bound the trigram set's memory on large documents.
 const TRIGRAM_WORD_WINDOW: usize = 30_000;
 
-/// Word counts of every sentence in the document, sourced from `ProseDoc::paragraph_blocks`
-/// so headings/lists/tables/code are excluded exactly as SLOP030 excludes them.
 fn all_sentence_word_counts(doc: &ProseDoc) -> Vec<usize> {
     doc.paragraph_blocks()
         .iter()
@@ -36,14 +30,7 @@ fn all_sentence_word_counts(doc: &ProseDoc) -> Vec<usize> {
         .collect()
 }
 
-/// stddev(counts) / mean(counts), population variance (no compelling reason to prefer the
-/// sample correction here — this is a descriptive ratio, not an inferential estimate). `None`
-/// when there are fewer than 2 samples or the mean is 0 (nothing to divide by).
-///
-/// Shared with SLOP045, which measures the same dispersion over code line and block lengths.
-/// One implementation, so the population-vs-sample choice cannot drift apart between the prose
-/// rule and its code twin. SLOP041's messages still call the result "burstiness"; that is this
-/// rule's name for the statistic, not the statistic's own name.
+// shared with the code twin; population variance
 pub(crate) fn coefficient_of_variation(counts: &[usize]) -> Option<f64> {
     if counts.len() < 2 {
         return None;
@@ -64,12 +51,7 @@ pub(crate) fn coefficient_of_variation(counts: &[usize]) -> Option<f64> {
     Some(variance.sqrt() / mean)
 }
 
-/// Lowercased word forms from `doc.masked`, frontmatter excluded — same source `doc.words`
-/// itself uses, so fenced/inline code is already blanked out. Punctuation is trimmed off each
-/// token's edges (not the middle, so "team's"/"low-latency" stay one token). HTML reads its
-/// paragraphs instead: the masked stream also carries nav links, buttons, comments, and `href`
-/// values, and a footer that repeats the nav is trigram repetition by construction, not a tell.
-/// Stops at `TRIGRAM_WORD_WINDOW` to avoid materializing lowercase copies beyond the sample.
+// HTML nav and footers would fake repetition
 fn masked_words(doc: &ProseDoc) -> Vec<String> {
     let fm_end = doc.frontmatter.map(|(_, e)| e).unwrap_or(0);
     let prose: String;
@@ -93,7 +75,6 @@ fn masked_words(doc: &ProseDoc) -> Vec<String> {
         .collect()
 }
 
-// Borrow trigram tuples to avoid allocating a String for every sampled window.
 fn trigram_repetition(words: &[String]) -> f64 {
     let window = &words[..words.len().min(TRIGRAM_WORD_WINDOW)];
     if window.len() < 3 {
@@ -157,10 +138,7 @@ mod tests {
 
     #[test]
     fn burstiness_matches_hand_computed_value() {
-        // counts: 4, 4, 4, 4 -> mean 4, variance 0 -> burstiness 0.0
         assert_eq!(coefficient_of_variation(&[4, 4, 4, 4]), Some(0.0));
-        // counts: 2, 4, 6, 8 -> mean 5, population variance = ((3)^2+(1)^2+(1)^2+(3)^2)/4 = 5,
-        // stddev = sqrt(5) ~= 2.236..., burstiness = 2.236/5 ~= 0.447
         let b = coefficient_of_variation(&[2, 4, 6, 8]).unwrap();
         assert!((b - 0.4472136).abs() < 1e-6, "got {b}");
     }
@@ -177,8 +155,6 @@ mod tests {
             .split_whitespace()
             .map(String::from)
             .collect();
-        // trigrams: "a b c", "b c a", "c a b", "a b c", "b c a", "c a b", "a b c" (7 total)
-        // unique: "a b c", "b c a", "c a b" (3) -> repeats = 7 - 3 = 4 -> 4/7
         let r = trigram_repetition(&words);
         assert!((r - (4.0 / 7.0)).abs() < 1e-9, "got {r}");
     }
@@ -191,32 +167,23 @@ mod tests {
 
     #[test]
     fn trigram_repetition_windowed_to_first_window_words() {
-        // Every word beyond TRIGRAM_WORD_WINDOW is fresh and unique; if it leaked into the
-        // computation it would pull the ratio down. It must not: only the first
-        // TRIGRAM_WORD_WINDOW words are counted.
         let mut words: Vec<String> =
             std::iter::repeat_n("same".to_string(), TRIGRAM_WORD_WINDOW).collect();
         let without_tail = trigram_repetition(&words);
         words.extend((0..5_000).map(|i| format!("word{i}")));
         let with_tail = trigram_repetition(&words);
         assert_eq!(without_tail, with_tail);
-        // Every trigram in the all-"same" window is "same same same": one unique trigram.
         assert!(with_tail > 0.99, "got {with_tail}");
     }
 
     #[test]
     fn short_document_stays_silent_even_if_templated() {
-        // Same templated sentence repeated: would trip both signals, but the document is
-        // nowhere near MIN_DOC_WORDS, so the length floor must keep it silent.
         let src = "The tool helps teams ship code. The tool helps teams ship code. The tool helps teams ship code.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn exactly_one_tripped_signal_stays_silent() {
-        // A long (>=200 word), lexically ordinary document, but with every sentence built to
-        // the same word count so ONLY burstiness trips. If the gate required either signal instead of
-        // both signals, this fixture would fire; it must not.
         let sentences = [
             "The server logs every request that arrives at the edge.",
             "The client sends a token with every call it makes today.",
@@ -249,8 +216,6 @@ mod tests {
 
     #[test]
     fn trigram_repetition_without_burstiness_stays_silent() {
-        // Alternating very short and very long sentences (huge sentence-length spread, so
-        // burstiness must NOT trip) built from a 5-word cycling vocabulary so trigram repetition trips.
         const CYCLE: [&str; 5] = ["alpha", "beta", "gamma", "delta", "epsilon"];
         let mut words = (0..300usize).map(|i| CYCLE[i % 5]);
         let mut src = String::new();

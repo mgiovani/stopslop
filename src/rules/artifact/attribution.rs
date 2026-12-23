@@ -22,9 +22,6 @@ static RE_TOOL: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
-/// Brazilian-Portuguese twin of `RE_TOOL`. The tool-name alternation is copied verbatim from
-/// `RE_TOOL` on purpose: every tool name is a loanword in Portuguese too, so it's the surrounding
-/// phrase that differs, not the token.
 static RE_TOOL_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?:(?:gerad|escrit|criad|sugerid|produzid)[oa]s?\s+(?:por|pel[oa]|com|usando|com (?:a )?ajuda d[oa]|com (?:o )?aux[íi]lio d[oa])|de autoria d[oa])\s+(?:o |a )?(?:chat\s?gpt|gpt-?[345o]?|copilot|claude(?:\s+code)?|gemini|codex|cursor|bard|llm)(?-u:\b)",
@@ -40,9 +37,7 @@ static RE_TURN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"turn\d+search\d+
 static RE_EMOJI: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)🤖\s*generated with").unwrap());
 
-// RE_SHARE, RE_OAICITE, RE_TURN, RE_EMOJI are language-neutral (URLs and tool-generated tokens),
-// so they run unconditionally below rather than being gated on `ctx.natlangs` -- there's no
-// Portuguese twin because there's nothing language-specific to translate.
+// tokens are language-neutral, so never gate on natlang
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);

@@ -19,16 +19,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// A final block that legitimately restates real content (as `clean_hedging.md` does: a long,
-/// fact-dense closing paragraph that happens to start with "In conclusion") must not fire --
-/// only a genuinely SHORT recap kicker is the AI-slop pattern this targets. Chosen with a
-/// comfortable margin under real long-form conclusions (a plain restatement is usually a single
-/// short sentence, well under this).
 const RECAP_WORD_CAP: usize = 20;
-/// Per spec: the fake-profound kicker sub-check only applies to a block this short or shorter.
 const KICKER_WORD_CAP: usize = 12;
 
-/// (a) anchored to the very start of the final block (case-insensitive).
 static RECAP_OPENER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^(in conclusion|ultimately|overall|in summary|to sum up|to summarize|all in all|the bottom line is|at the end of the day|in closing)(?-u:\b)",
@@ -36,13 +29,7 @@ static RECAP_OPENER: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RECAP_OPENER`. `\b` is attached per-alternative rather than once
-/// after the whole group (the `regex` crate has no look-around to require it only up to the
-/// comma): `no fim,` requires the literal comma instead, so a plain time reference like "no fim
-/// do dia" ("at the end of the day") doesn't also match -- only the standalone recap use of "No
-/// fim, ..." does, and the comma itself is a strong enough terminator without an extra boundary.
-/// Every alternative's last letter before its `(?-u:\b)` is ASCII (`s[íi]ntese`/`an[áa]lise` end
-/// on `e`), so the ASCII-scoped boundary is exact here, not one letter short.
+// comma keeps no fim do dia unmatched
 static RECAP_OPENER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^(?:em (?:conclus[ãa]o|suma|resumo|s[íi]ntese)(?-u:\b)|resumindo(?-u:\b)|concluindo(?-u:\b)|para (?:concluir|resumir|finalizar)(?-u:\b)|no (?:fim|final) das contas(?-u:\b)|por fim(?-u:\b)|enfim(?-u:\b)|afinal de contas(?-u:\b)|de modo geral(?-u:\b)|em [úu]ltima an[áa]lise(?-u:\b)|no fim,)",
@@ -50,45 +37,29 @@ static RECAP_OPENER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// (b) opens with a conjunction/deictic mic-drop word.
 static KICKER_OPENER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(and|because|that'?s)(?-u:\b)").unwrap());
-/// Brazilian-Portuguese twin of `KICKER_OPENER`. Every alternative ends on an ASCII letter
-/// ("isso"/"por isso" end on `o`), so `(?-u:\b)` is exact here too.
 static KICKER_OPENER_PT_BR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(e|porque|[ée] isso|[ée] por isso)(?-u:\b)").unwrap());
-/// (b) one of the stock mic-drop phrases, anywhere in the block.
 static KICKER_PHRASE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)changes everything|the real question|that'?s the whole game|welcome to the future",
     )
     .unwrap()
 });
-/// Brazilian-Portuguese twin of `KICKER_PHRASE`.
 static KICKER_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)muda tudo|a verdadeira (?:quest[ãa]o|pergunta)|bem-vindo ao futuro|esse [ée] o jogo|[ée] s[óo] isso|simples assim",
     )
     .unwrap()
 });
-/// (b) binary contrast: a short negative clause immediately followed by a short affirming one,
-/// e.g. "The future isn't coming. It's already here."
 static BINARY_CONTRAST: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?-u:\b)(?:isn'?t|is not|doesn'?t|does not|won'?t|will not|wasn'?t|weren'?t|can'?t|cannot|never)(?-u:\b)[^.!?\n]*[.!?]\s+(?:it'?s|it is|this is|that'?s|that is|they'?re|they are)(?-u:\b)[^.!?\n]*[.!?]$",
     )
     .unwrap()
 });
-/// Brazilian-Portuguese twin of `BINARY_CONTRAST`, e.g. "O futuro não está chegando. Ele já
-/// chegou." The affirming clause opens with the copula or a subject pronoun/demonstrative, the
-/// closed set that plays the role of English "it's"/"this is"/"they're".
-///
-/// The copula alternative is the literal word "é", not the single-character class `[ée]`: a
-/// class matches one letter, so it also matched the conjunction "E" starting the next sentence
-/// ("Não é bug. E foi corrigido rapidamente."). Every alternative in that group is followed by a
-/// required literal space instead of a trailing `\b`, since "é"/"já" end on an accented letter
-/// where `(?-u:\b)` would never match. `n[ãa]o|nunca|jamais|nem` all start and end on ASCII
-/// letters, so `(?-u:\b)` around that group is exact.
+// literal e-acute: a class matches conjunction E
 static BINARY_CONTRAST_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?-u:\b)(?:n[ãa]o|nunca|jamais|nem)(?-u:\b)[^.!?\n]*[.!?]\s+(?:é|ele|ela|eles|elas|isso|isto|esse|essa|este|esta|agora|j[áa]) [^.!?\n]*[.!?]$",
@@ -96,17 +67,12 @@ static BINARY_CONTRAST_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// (c) vague, generic positive-note ending: a stock upbeat closer with no concrete outcome
-/// behind it, e.g. "The future looks bright." / "Watch this space." Scoped to the same short
-/// final block as (b) (see `check`) since a long paragraph that happens to mention one of these
-/// phrases mid-content is ordinary prose, not a vacuous kicker.
 static POSITIVE_CONCLUSION_PHRASE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)the future looks bright|exciting times (?:lie ahead|are ahead)|a step in the right direction|the possibilities are endless|only time will tell|one thing is clear|the sky'?s the limit|watch this space",
     )
     .unwrap()
 });
-/// Brazilian-Portuguese twin of `POSITIVE_CONCLUSION_PHRASE`.
 static POSITIVE_CONCLUSION_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)o futuro [ée] promissor|o c[ée]u [ée] o limite|s[óo] o tempo dir[áa]|uma coisa [ée] certa|as possibilidades s[ãa]o infinitas|um passo na dire[çc][ãa]o certa|fique (?:ligado|de olho|atento)|vem coisa boa por a[íi]|o melhor ainda est[áa] por vir",
@@ -114,23 +80,13 @@ static POSITIVE_CONCLUSION_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Final prose block: text (non-comment lines joined with spaces) plus the byte offset of its
-/// first non-whitespace character, for the diagnostic anchor.
 struct Block {
     text: String,
     first_byte: usize,
 }
 
-/// Scans backward from the end of the document for the final real prose block, skipping
-/// trailing code fences (already blanked to whitespace-only lines in `doc.masked`, so they
-/// simply read as blank runs), link-reference-definition blocks, HTML-comment-only blocks,
-/// horizontal-rule lines, and heading-only lines. Lines that are individually pure HTML
-/// comments but sit inside an otherwise-real block (e.g. an `ai-slop-ignore` comment directly
-/// above a paragraph, with no blank line between them) are dropped from the returned text rather
-/// than causing the whole block to be skipped.
 fn final_prose_block(doc: &ProseDoc) -> Option<Block> {
     if doc.paragraphs.is_some() {
-        // The ending is the last paragraph outside the page's footer, aside, and nav.
         return doc
             .paragraph_blocks()
             .iter()
@@ -198,14 +154,6 @@ fn final_prose_block(doc: &ProseDoc) -> Option<Block> {
     }
 }
 
-/// Position-gated to the FINAL prose block only (see `final_prose_block`). (a) fires when that
-/// block both opens with a recap phrase and stays under `RECAP_WORD_CAP` words (a real,
-/// fact-dense closing paragraph that happens to start with "In conclusion" -- see
-/// `clean_hedging.md` -- must not fire; a short vacuous restatement is the actual target). (b)
-/// fires when the block is at most `KICKER_WORD_CAP` words AND matches one of three narrow
-/// mic-drop shapes. (c) fires on that same word-count cap when the block matches one of the
-/// stock vague-positive-conclusion phrases instead (distinct wording from (b)'s mic-drop set, so
-/// the two never compete for the same match). At most one diagnostic per file.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let Some(block) = final_prose_block(doc) else {
@@ -361,16 +309,12 @@ mod tests {
 
     #[test]
     fn clean_long_factual_conclusion_not_flagged() {
-        // Mirrors a real fixture risk: a genuine, fact-dense closing paragraph that happens to
-        // start with a recap phrase must not fire just because of the opener.
         let src = "In conclusion, the migration met its latency and reliability goals, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn clean_recap_phrase_outside_final_block_is_ignored() {
-        // Position-gated: "Overall" opens a non-final paragraph, so it must not fire even
-        // though it's a recap-opener phrase and short.
         let src = "Overall, the rollout went fine this week.\n\nThe team also fixed a minor dashboard bug unrelated to the rollout itself.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -396,8 +340,6 @@ mod tests {
 
     #[test]
     fn clean_short_factual_final_line_not_a_kicker() {
-        // Short (<=12 words) but matches none of the narrow kicker shapes: a legitimate short
-        // concluding sentence with a concrete fact must not fire.
         let src = "The service ships as version 2.4 starting next Tuesday.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -454,8 +396,6 @@ mod tests {
 
     #[test]
     fn clean_long_paragraph_mentioning_watch_this_space_mid_content() {
-        // The phrase appears, but the final block is well over KICKER_WORD_CAP words, so this is
-        // ordinary prose referencing the phrase, not the short vacuous-kicker shape.
         let src = "Watch this space is a phrase the team explicitly banned from release notes after an old announcement used it without ever following up with a real update for the next six months.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -469,8 +409,6 @@ mod tests {
 
     #[test]
     fn clean_long_recap_opener_pt_br_not_flagged() {
-        // Same opener as above, but the final block runs well past RECAP_WORD_CAP: a genuine
-        // fact-dense closing paragraph, not the short vacuous-recap shape.
         let src = "Resumindo, essa mudança reduziu o tempo de implantação em várias equipes ao longo do último trimestre, simplificou o processo de revisão de código e ainda deixou a documentação interna mais fácil de manter no dia a dia.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -482,8 +420,6 @@ mod tests {
         assert_eq!(diags[0].code, "SLOP029");
     }
 
-    /// The affirming-clause alternative must be the literal word "é", not the single-character
-    /// class `[ée]`, which also matched the conjunction "E" opening the next sentence.
     #[test]
     fn clean_negation_followed_by_unrelated_e_sentence_pt_br() {
         let diags = diagnostics_for("Não é bug. E foi corrigido rapidamente.\n");

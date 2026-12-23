@@ -298,7 +298,7 @@ const fraction = (f, t) => `${f}/${t}`;
 
 // ---------- Per-rule pooled numbers
 // Pooling and the verdict come from D.scoreboard (bench/corpus/results.py), not recomputed
-// here, so the page can never drift from bench/analyze_corpus.py's candidate_verdict().
+// here, so the page can never drift from bench/analysis/candidates.py's candidate_verdict().
 const VERDICT = {sep: 'separates', weak: 'leans AI', chance: 'at chance', inv: 'leans human', nodata: 'too few hits'};
 const RANK = {sep: 0, weak: 1, chance: 2, inv: 3, nodata: 4};
 const sbRows = D.scoreboard.map(r => ({

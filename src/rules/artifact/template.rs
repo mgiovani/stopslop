@@ -17,20 +17,11 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// (1) Bracketed instructional placeholders: just the opening `[` + keyword. The matching close
-/// `]` is found by hand (see `find_bracket_close`) rather than with `[^\]]*\]`, which stops at
-/// the FIRST `]` and is defeated by nested brackets in real link text (`[link to [our
-/// repo]](url)`). The post-match rejection below (no lookaround in the `regex` crate) is what
-/// keeps `[click here](url)` / `[link to docs](url)` from firing even though "link to" is itself
-/// a listed keyword.
 static RE_BRACKET_OPEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\[(insert|describe|add|replace|your name|company name|entertainer'?s name|link to|paste|tbd|todo|placeholder|xxx)(?-u:\b)")
         .unwrap()
 });
 
-/// Byte offset of the `]` that closes the `[` this match opened, tracking real nesting depth
-/// from `start` (the position right after the opening `[`+keyword). Returns `None` if the
-/// brackets never balance before EOF.
 fn find_bracket_close(s: &str, start: usize) -> Option<usize> {
     let mut depth = 1i32;
     for (i, ch) in s[start..].char_indices() {
@@ -48,70 +39,46 @@ fn find_bracket_close(s: &str, start: usize) -> Option<usize> {
     None
 }
 
-/// (2) ALL-CAPS fill-in tokens. Case-sensitive: requires a fill-in verb/possessive prefix or a
-/// `_HERE` suffix, so ordinary constants like `DATABASE_URL`/`MAX_RETRIES` never match.
+// require verb or _HERE so constants never match
 static RE_ALLCAPS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?-u:\b)(INSERT|PASTE|ADD|REPLACE|YOUR|SOURCE|EXAMPLE)_[A-Z0-9_]+(?-u:\b)|(?-u:\b)[A-Z0-9]+_HERE(?-u:\b)")
         .unwrap()
 });
 
-/// (3) Placeholder dates: literal XX stubs, or an `access-date=`/`date=` key still holding a
-/// TBD/TODO/XXXX/stub value.
 static RE_DATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)20\d{2}-[Xx]{2}-[Xx]{2}(?-u:\b)|(?-u:\b)20\d{2}-\d{2}-[Xx]{2}(?-u:\b)|(?-u:\b)(access-?date|date)\s*=\s*(tbd|todo|xxxx|20\d{2}-[Xx]{2}-[Xx]{2})(?-u:\b)")
         .unwrap()
 });
 
-/// (4) HTML-comment fill instructions, e.g. `<!-- Add citation -->`, and the `your … here` slot
-/// generated pages leave in the body (`<!-- Your content here -->`, `<!-- put your logo here -->`).
-/// The slot form is the whole comment: an optional verb, `your`, one to three words, `here`.
-/// `<!-- if your build fails here, see docs -->` is prose and must not match.
-/// `pub(crate)`: elision.rs reads this (and its pt-BR twin below) to skip an HTML comment that
-/// SLOP013 already owns, keeping the two rules' panels disjoint on a shared `<!-- ... -->` span.
 pub(crate) static RE_HTML_COMMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)<!--\s*(?:(?:add|insert|todo|fill in|replace|describe)(?-u:\b)[^>]*|(?:\w+\s+)?your\s+(?:\w+\s+){1,3}here[.!]?\s*)-->").unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RE_BRACKET_OPEN`. Same close-bracket rejection applies below --
-/// a Markdown link `[link para o site](url)` must stay quiet exactly like `[link to ...](url)`
-/// does in English.
 static RE_BRACKET_OPEN_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\[(?:inserir|insira|descrever|descreva|adicionar|adicione|substituir|substitua|colar|cole|seu nome|sua empresa|nome da empresa|nome d[oa] (?:artista|cliente|autor|autora|produto|projeto)|link para|a definir|a preencher|preencher|preencha|espa[çc]o reservado)(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RE_ALLCAPS`.
 static RE_ALLCAPS_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?-u:\b)(?:INSERIR|INSIRA|COLAR|COLE|ADICIONAR|ADICIONE|SUBSTITUIR|SUBSTITUA|SEU|SUA|FONTE|EXEMPLO)_[A-Z0-9_]+(?-u:\b)|(?-u:\b)[A-Z0-9]+_AQUI(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RE_DATE`. The `20\d{2}-XX-XX` stub is already language-neutral
-/// in `RE_DATE`, so this only adds the `a definir` value after a `data`/`data de acesso` key.
-/// "data" is also an ordinary English word (a plural of "datum"), so nothing looser than the
-/// literal `a definir` is accepted after it -- a bare `data = ...` would false-positive on
-/// English prose discussing data.
+// data is also English; keep the value strict
 static RE_DATE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)data(?:[ _-]?(?:de[ _-]?)?acesso)?\s*[=:]\s*a definir(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `RE_HTML_COMMENT`.
 pub(crate) static RE_HTML_COMMENT_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)<!--\s*(?:(?:adicionar|adicione|inserir|insira|preencher|preencha|substituir|substitua|descrever|descreva)(?-u:\b)[^>]*|(?:\w+\s+)?(?:seu|sua)\s+(?:\w+\s+){1,3}aqui[.!]?\s*)-->").unwrap()
 });
 
-/// One language panel's bracket-placeholder contribution: same close-bracket rejection as the
-/// call site in `check` below, factored out so the English and Portuguese panels share it.
 fn bracket_open_bytes(masked: &str, re: &Regex, bytes: &mut Vec<usize>) {
     for m in re.find_iter(masked) {
         let Some(close) = find_bracket_close(masked, m.end()) else {
             continue;
         };
-        // No lookaround in the `regex` crate: inspect the char right after the real closing `]`
-        // by hand and reject it if this is really a markdown inline link `[text](url)`,
-        // reference link `[text][ref]`, or reference/footnote definition `[text]:` rather than a
-        // placeholder.
         let after = masked[close + 1..].chars().next();
         if matches!(after, Some('(') | Some('[') | Some(':')) {
             continue;
@@ -120,10 +87,6 @@ fn bracket_open_bytes(masked: &str, re: &Regex, bytes: &mut Vec<usize>) {
     }
 }
 
-/// Scope: headings in scope, frontmatter IN SCOPE (placeholder dates commonly appear as
-/// `date: 2025-XX-XX` in YAML frontmatter), URLs in scope. Only code (already blanked in
-/// `doc.masked`) is excluded. One diagnostic per matching line, first byte wins. Each language's
-/// panel only runs when `ctx.natlangs` enables it; the default enables both (union).
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let masked = doc.masked.as_str();
@@ -244,8 +207,6 @@ mod tests {
 
     #[test]
     fn ignores_nested_bracket_markdown_link() {
-        // The inner `[our repo]` must not fool the rejection check into inspecting the wrong
-        // (inner) closing bracket's successor -- the real outer close is followed by `(`.
         let diags = diagnostics_for(
             "See the [link to [our repo]](https://github.com/example/repo) for details.\n",
         );
@@ -308,7 +269,6 @@ mod tests {
 
     #[test]
     fn ignores_pt_br_ordinary_data_sentence() {
-        // "data" alone is not a fill-in key -- only the literal "a definir" value is a stub.
         assert!(diagnostics_for("A tabela de dados foi publicada em 2024-03-01.\n").is_empty());
     }
 

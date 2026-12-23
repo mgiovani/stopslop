@@ -1,9 +1,5 @@
 use std::path::{Component, Path, PathBuf};
 
-/// Display paths carry a `./` prefix when the scan target was spelled `.` (the default) but not
-/// when it was spelled `docs`, so the same `docs/**` glob would match under one invocation and
-/// silently match nothing under the other. Strip both the glob and the path before matching so a
-/// glob means the same thing however the scan was invoked.
 pub fn strip_dot_slash(p: &str) -> &str {
     p.strip_prefix("./").unwrap_or(p)
 }
@@ -44,8 +40,7 @@ pub fn is_test_path(display_path: &str) -> bool {
         || name.ends_with("_pb2.py")
 }
 
-/// The path a project glob is matched against: relative to `base`, or as spelled when it lies
-/// outside, so a directory name above the project can never match an exclude.
+// directory names above the project never match globs
 pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
     let mut absolute = PathBuf::new();
     for part in cwd.join(path).components() {
@@ -58,7 +53,7 @@ pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
     if let Ok(relative) = absolute.strip_prefix(base) {
         return relative.to_path_buf();
     }
-    // `base` is canonical, so a path spelled through a symlink (`/tmp` on macOS) needs resolving.
+    // base is canonical, so resolve symlinks like /tmp
     absolute
         .parent()
         .zip(absolute.file_name())

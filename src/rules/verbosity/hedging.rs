@@ -20,18 +20,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Brazilian-Portuguese twin of `HEDGE_PHRASES`. `[ée]`/`[íi]`/`[áa]` classes cover the
-/// unaccented misspelling that's common online ("e importante ressaltar", "ate certo ponto") --
-/// `(?i)` alone doesn't fold a missing accent, only case. `relativamente`/`praticamente`/
-/// `basicamente`/`essencialmente` were tried and cut: on the pt-BR corpus (Wikipedia +
-/// public-domain fiction) they read as ordinary adverbs, not hedges, and pushed several clean
-/// articles over the density floor.
-///
-/// Split into two groups instead of one `\b(?:...)\b`: the ASCII-initial alternatives sit under
-/// an ASCII-scoped boundary on both ends, while the two alternatives that open on the accented
-/// "é" (`[ée] (importante|...) ...`, `[ée] poss[íi]vel que`) drop the leading boundary --
-/// `(?-u:\b)` right before an accented letter never matches -- and keep only the trailing one,
-/// since every one of those two ends in an ASCII letter (`r`, `e`).
+// accented e-acute alternatives drop the leading boundary
 static HEDGE_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?:(?-u:\b)(?:vale (?:a pena )?(?:ressaltar|destacar|lembrar|mencionar|notar)|de certa forma|de certo modo|em certa medida|at[ée] certo ponto|de alguma (?:forma|maneira)|a princ[íi]pio|em tese|na maioria dos casos|pode(?:-se)? dizer que|de um modo geral|de maneira geral|via de regra|tende a ser|um tanto(?: quanto)?)(?-u:\b)|(?:[ée] (?:importante|v[áa]lido|interessante) (?:ressaltar|destacar|notar|lembrar|mencionar|observar)|[ée] poss[íi]vel que)(?-u:\b))",
@@ -39,8 +28,6 @@ static HEDGE_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `ADJACENT_HEDGE_STACK`. Same independent-of-density gate: a
-/// stacked hedge is a defect on a single occurrence.
 static ADJACENT_HEDGE_STACK_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(?-u:\b)(?:pode(?:ria)? (?:potencialmente|possivelmente|talvez|eventualmente)|talvez (?:possivelmente|potencialmente|eventualmente)|provavelmente (?:talvez|possivelmente)|em geral,? geralmente)(?-u:\b)",
@@ -48,18 +35,6 @@ static ADJACENT_HEDGE_STACK_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// Counts hedging/filler-phrase occurrences in the masked prose stream (headings in scope,
-/// frontmatter and URLs skipped). A single "in conclusion" or "it's worth noting" is completely
-/// normal in human writing, so this never fires on one hit. Flags once, document-level,
-/// anchored at the first occurrence, when the total N meets the density floor
-/// (`N >= max(3, ceil(3 * words / 1000))`) OR any single phrase repeats `>= 2` times. Separately,
-/// below, an adjacent hedge stack ("might potentially") fires on every match regardless of
-/// density -- see the comment at that loop for why it can't share this gate.
-///
-/// Two natural-language panels (English, Portuguese) feed one tally: under the default union
-/// each runs when its language is enabled and every hit -- regardless of which panel matched --
-/// merges into the same `total`, `per_phrase`, and `first_byte` (by min, not "whichever panel
-/// ran first"; see filler.rs's FILLER_PHRASES/FILLER_ADVERBS merge for the same idiom).
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut total = 0usize;
@@ -88,11 +63,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         );
     }
 
-    // Integer ceil of 3 * words / 1000, floored at an absolute minimum of 3.
     let threshold = (3 * doc.words).div_ceil(1000).max(3);
-    // The two trigger conditions need different wording: "N occurrences vs threshold N" reads as
-    // a failed comparison when total < threshold and it's really the phrase-repeated branch that
-    // fired (e.g. total=2, threshold=3), so branch the message on which condition actually fired.
+    // repeat path can fire below the threshold
     let repeated_phrase = earliest_qualifying(&per_phrase, 2);
     if total >= threshold || repeated_phrase.is_some() {
         let (line, col) = doc.line_col(first_byte.unwrap());
@@ -107,9 +79,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         out.push(Diagnostic::at(rule, ctx, line, col, message));
     }
 
-    // Checked outside the density gate, on every match: that gate exists to avoid flagging one
-    // ordinary hedge, so a doubled-up hedge would get averaged away rather than surfaced.
-    // Stacking two hedges is a defect regardless of context.
     if en {
         push_adjacent_stacks(doc, &ADJACENT_HEDGE_STACK, rule, ctx, out);
     }
@@ -118,9 +87,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// One language panel's contribution to the document-level tally: every match outside
-/// frontmatter/URLs bumps `total`, tracks the earliest byte in `first_byte`, and tallies its
-/// lowercased text in `per_phrase` for the repeated-phrase branch.
 fn count_hedges(
     doc: &ProseDoc,
     re: &Regex,
@@ -143,8 +109,6 @@ fn count_hedges(
     }
 }
 
-/// One language panel's adjacent-hedge-stack diagnostics, pushed on every match regardless of
-/// the density gate (see the comment at its call site).
 fn push_adjacent_stacks(
     doc: &ProseDoc,
     re: &Regex,
@@ -212,8 +176,6 @@ mod tests {
 
     #[test]
     fn flags_repeated_single_phrase() {
-        // total=2 < threshold=3: this only fires via the repeated-phrase branch, so the message
-        // must not claim a "vs threshold" comparison that reads as failed (2 < 3).
         let src = "In conclusion, ship it. Later, in conclusion, ship it again.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -223,7 +185,6 @@ mod tests {
 
     #[test]
     fn clean_two_hedges_below_floor() {
-        // N=2, no repeated phrase -> below the absolute floor of 3, must not fire.
         let src =
             "It's worth noting that latency improved. In conclusion, the rollout succeeded.\n";
         assert!(diagnostics_for(src).is_empty());
@@ -231,8 +192,6 @@ mod tests {
 
     #[test]
     fn flags_single_adjacent_hedge_stack_independent_of_density() {
-        // A single hedge, nowhere near the density floor -- must still fire via the separate
-        // adjacent-stack path.
         let src = "This change might potentially fail under sustained load.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -242,8 +201,6 @@ mod tests {
 
     #[test]
     fn clean_non_adjacent_hedge_words() {
-        // "could" and "possibly" both appear, but not stacked back to back -- ordinary hedging,
-        // not the doubled-up shape this path targets.
         let src = "This could work, but possibly not for every workload.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -274,9 +231,6 @@ mod tests {
 
     #[test]
     fn flags_merged_pt_br_and_en_hedges_in_one_tally() {
-        // One Portuguese hedge + two English hedges in one short document: the union default
-        // means both panels run, and they must merge into ONE total (3), not two separate
-        // per-language tallies -- three hits clears the floor of 3.
         let src = "Vale ressaltar que o serviço caiu ontem. In conclusion, we rolled it back. It's worth noting that the rollback fixed it.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -285,8 +239,6 @@ mod tests {
 
     #[test]
     fn anchor_is_earliest_hedge_regardless_of_language() {
-        // The English hedge is textually first; the anchor must land there even though the
-        // Portuguese panel runs in a separate loop after the English one.
         let src = "It's worth noting that latency improved. Vale ressaltar que o time comemorou. Em tese, o problema está resolvido.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -295,14 +247,10 @@ mod tests {
 
     #[test]
     fn clean_pt_br_paragraph_without_hedges() {
-        // "de fato" and "certamente" assert rather than hedge -- neither is in the panel.
         let src = "De fato, o novo índice reduziu o tempo de consulta pela metade. A equipe certamente vai monitorar o comportamento em produção pelas próximas semanas antes de expandir o rollout para os demais serviços.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
-    /// Covers every `HEDGE_PHRASES_PT_BR` alternative not already exercised above, split across
-    /// the two boundary groups the panel is restructured into. Each phrase appears three times so
-    /// the density floor (not the repeated-phrase branch) is what fires.
     #[test]
     fn flags_each_untested_pt_br_hedge_phrase() {
         let phrases = [
@@ -334,11 +282,6 @@ mod tests {
         assert!(diagnostics_for_natlangs(en_positive, &[NatLang::PtBr]).is_empty());
     }
 
-    /// Two DIFFERENT hedge phrases both repeat (>=2) -- exactly the shape that used to read a
-    /// `HashMap`'s iteration order non-deterministically. Padded well past the density floor
-    /// (which scales with word count) so this exercises the repeated-phrase branch, not the
-    /// density branch: the message must always name "in conclusion" (textually first), never
-    /// "it's worth noting" (textually later), regardless of `HashMap` iteration order.
     #[test]
     fn repeated_phrase_message_names_the_earliest_occurrence() {
         let filler =

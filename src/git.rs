@@ -9,15 +9,12 @@ pub enum Scope {
     Since(String),
 }
 
-/// Files git reports as added, copied, modified or renamed (new name) under `dir`, relative to
-/// `dir`. Deletions are never linted.
 pub fn changed_files(
     dir: &Path,
     scope: &Scope,
     pathspecs: &[PathBuf],
 ) -> anyhow::Result<Vec<PathBuf>> {
-    // `git diff --cached` outside a repo prints a usage dump instead of "not a git repository",
-    // so ask for the repo first to surface git's own clear error.
+    // outside a repo, diff --cached only prints usage
     run(dir, &["rev-parse", "--show-toplevel"])?;
 
     let mut args: Vec<OsString> = vec![
@@ -30,8 +27,6 @@ pub fn changed_files(
     match scope {
         Scope::Staged => args.push("--cached".into()),
         Scope::Changed => args.push("HEAD".into()),
-        // Compares the merge base of `r` and HEAD against the working tree: `r` (e.g. main)
-        // advancing after the branch forked doesn't make main's own files show up.
         Scope::Since(r) => {
             args.push("--merge-base".into());
             args.push(OsString::from(r));
@@ -48,12 +43,8 @@ pub fn changed_files(
         .collect())
 }
 
-/// Bytes of `path` as staged in the index, so a partially staged file is linted as it will be
-/// committed rather than as it sits on disk. `walk::Accumulator::lint` reads this directly for
-/// every lang, image included, decoding to UTF-8 itself for the text langs.
 pub fn staged_bytes(dir: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
-    // One `git show` process per file is fine for a pre-commit-sized diff; if this ever needs to
-    // scale to thousands of staged files, switch to a single `git cat-file --batch` pipe instead.
+    // shortcut: one git show per file; batch later
     let spec = format!(":./{}", path.display());
     let output = Command::new("git")
         .current_dir(dir)
@@ -86,7 +77,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn git(dir: &Path, args: &[&str]) {
-        // Hermetic setup: a contributor's global gpgsign or hooksPath must not break these tests.
+        // global gpgsign or hooksPath would break tests
         let out = Command::new("git")
             .current_dir(dir)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")

@@ -19,39 +19,21 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// "boasts" and "game[-]changer" are omitted: VOCAB_TIER1 (SLOP016) and CLICHE_PHRASES (SLOP014)
-// already match them, so including them here would double-flag. Only the untaken
-// "game-changing" inflection stays.
 static PROMO_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(nestled (?:in|among|between)|in the heart of|renowned for|world-renowned|breathtaking|must-visit|must-have|stunning|state-of-the-art|best-in-class|industry-leading|award-winning|unparalleled|unrivaled|second to none|a commitment to excellence|natural beauty|a hidden gem|one-stop shop|game-changing|next-generation|turnkey|rich (?:history|heritage|tradition))(?-u:\b)")
         .unwrap()
 });
 
-/// Brazilian-Portuguese twin of `PROMO_PHRASES`. Measured against a 318-document,
-/// 1.3-million-word human corpus and dropped above 2 hits: `premiado` (5 human hits), `no coração
-/// de` (3), `de última geração` (2), `incomparável` (2), `inigualável` (1, kept out with
-/// `incomparável`), `imperdível` (1), `rica história/tradição/herança` (3), `aninhad[oa]
-/// (?:em|entre|no|na)` (3 human hits -- "aninhado em" is "nested in", a technical term in the
-/// translated Python docs) -- every one is ordinary Portuguese description, not brochure
-/// register. Same threshold and merged tally as English.
+// dropped phrasings are ordinary Portuguese description
 static PROMO_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:renomad[oa] p(?:or|elo|ela)|mundialmente (?:renomad|conhecid|famos)[oa]s?|de tirar o f[ôo]lego|deslumbrante|o melhor da categoria|l[íi]der (?:do|no|de) (?:setor|mercado|segmento)|sem igual|compromisso com a excel[êe]ncia|beleza natural|uma j[óo]ia escondida|solu[çc][ãa]o completa|pr[óo]xima gera[çc][ãa]o|pronto para uso|experi[êe]ncia [úu]nica|transforme (?:sua|seu|a sua|o seu)|para o pr[óo]ximo n[íi]vel|n[ãa]o perca|garanta (?:sua|seu|o seu|a sua)|vagas limitadas|resultados (?:reais|comprovados|garantidos))(?-u:\b)")
         .unwrap()
 });
 
-/// `garanta já` ends on the accented `á`, where the trailing `(?-u:\b)` never matches (the next
-/// char is whatever follows in prose, e.g. a comma, and `á`'s own trailing byte is not an ASCII
-/// word byte either -- see AGENTS.md's boundary trap); require the literal space or end-of-string
-/// that follows instead of a boundary. Kept as its own static rather than folded into
-/// `PROMO_PHRASES_PT_BR`'s trailing-`(?-u:\b)` group, whose other alternatives all end on plain
-/// ASCII letters.
+// accented a defeats the ASCII word boundary
 static PROMO_GARANTA_JA_PT_BR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)garanta j[áa](?:\s|$)").unwrap());
 
-/// Density rule over the masked prose stream (headings in scope, frontmatter and URLs
-/// skipped), same shape as `hedging.rs` (SLOP015): fires once, document-level, anchored at the
-/// first in-scope occurrence, when the total N meets the density floor
-/// (`N >= max(3, ceil(3 * words / 1000))`) OR any single phrase repeats `>= 2` times.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut total = 0usize;
@@ -107,10 +89,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// One language panel's contribution to the document-level tally: every match outside
-/// frontmatter/URLs bumps `total`, tracks the earliest byte in `first_byte` by min (not "first
-/// encountered" -- `check` can merge more than one pass, so the earliest match overall may come
-/// from any of them), and tallies its lowercased text in `per_phrase`.
 fn count_promo(
     doc: &ProseDoc,
     re: &Regex,
@@ -192,9 +170,6 @@ mod tests {
 
     #[test]
     fn does_not_duplicate_vocabulary_boast_span() {
-        // "boasts an?" is dropped from this panel: VOCAB_TIER1 (SLOP016) already matches bare
-        // "boast(s|ed|ing)?", so this rule must stay silent even on a promotional-sounding
-        // "boasts a" construction.
         let src =
             "The service boasts a fast API. The service boasts a fast API. The service boasts a fast API.\n";
         assert!(diagnostics_for(src).is_empty());
@@ -202,8 +177,6 @@ mod tests {
 
     #[test]
     fn does_not_duplicate_cliche_game_changer_span() {
-        // "game changer"/"game-changer" is CLICHE_PHRASES (SLOP014) territory; only the
-        // "-changing" inflection belongs to this panel.
         let src = "This release is a real game-changer for the team.\n";
         assert!(diagnostics_for(src).is_empty());
     }
@@ -244,7 +217,6 @@ mod tests {
 
     #[test]
     fn flags_three_distinct_pt_br_promo_hits_at_threshold() {
-        // 3 distinct pt-BR promo phrases, matching the density floor of 3 exactly.
         let src = "O restaurante é renomado por sua culinária local.\n\nA vista é de tirar o fôlego ao amanhecer.\n\nA decoração é deslumbrante em todos os detalhes.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -252,8 +224,6 @@ mod tests {
         assert!(diags[0].message.contains("vs threshold"));
     }
 
-    /// Every one of these has human hits in the pt-BR corpus (see `PROMO_PHRASES_PT_BR`'s doc
-    /// comment) and stays out of the panel.
     #[test]
     fn clean_pt_br_dropped_promo_shapes() {
         let dropped = [
@@ -282,10 +252,6 @@ mod tests {
         assert!(diagnostics_for_natlangs(en_positive, &[NatLang::PtBr]).is_empty());
     }
 
-    /// Two DIFFERENT promo phrases both repeat (>=2) -- exactly the shape that used to read a
-    /// `HashMap`'s iteration order non-deterministically. Padded well past the density floor so
-    /// this exercises the repeated-phrase branch: the message must always name
-    /// "state-of-the-art" (textually first), never "a hidden gem" (textually later).
     #[test]
     fn repeated_phrase_message_names_the_earliest_occurrence() {
         let filler =

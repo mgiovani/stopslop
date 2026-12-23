@@ -16,34 +16,14 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// The concrete replacement hint attached to every finding this rule emits, regardless of which
-/// of the three dash forms below tripped it.
 const FIX: &str = "rewrite the sentence, or use a comma, colon, or parentheses";
 
-/// Flags every U+2014 (em dash) and U+2013 (en dash) in the masked prose stream that isn't
-/// block-initial -- both the tight form (word—word) and the spaced form (word — word) count.
-/// Frontmatter is skipped (metadata, not prose); headings are in scope. Code is already blanked
-/// in `doc.masked`, so a dash inside a fence or inline span never reaches this scan. `---`
-/// thematic-break/frontmatter fence lines are bare hyphen runs, never U+2014/U+2013 (not the same
-/// character at all), so they never match. The en dash gets one extra exemption: a numeric range
-/// (`2020–2024`, `120–140ms`) is legitimate typography, not a rewritten em dash, so an en dash
-/// flanked on BOTH sides by an ASCII digit is silently allowed, tight or evenly spaced (see
-/// `digit_flanked`). The one allowed dash form otherwise is the attribution/quote convention -- a
-/// dash that opens a *block* (after optional whitespace/blockquote `>` markers), as in `—
-/// Oscar Wilde` -- since that's a typographic convention, not mid-sentence punctuation. A dash
-/// opening a line that merely continues the preceding one (wrapped prose, list-item continuation)
-/// is ordinary punctuation that happened to land at a wrap point, so it is flagged. Each
-/// qualifying occurrence gets its own diagnostic (not deduped per line): a line with two
-/// mid-prose dashes is two problems to fix, not one.
-///
-/// ASCII ` -- ` and `word--word` are deliberately not scanned: reStructuredText and Sphinx
-/// authors type them for a dash, so they point toward human prose.
+// ASCII double hyphen is how RST authors type
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut block_initial = HashMap::new();
 
-    // HTML spells a dash as `&mdash;` as often as it types one; the parse decodes those into
-    // `doc.entities`, merged here in byte order because the block-initial memo assumes it.
+    // merge in byte order: the memo assumes it
     let mut dashes: Vec<(usize, char)> = doc
         .masked
         .char_indices()
@@ -75,11 +55,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// True if the char at `byte` (whose encoded length is `ch.len_utf8()`) sits between two ASCII
-/// digits, either tight (`3–5`) or with one space on each side (`3 – 5`) -- the numeric-range
-/// exemption for the en dash. The spacing must match on both sides: a table cell like `3 – 5` is
-/// a range, while `in 2024 –5` or `5 –onward` is a lopsided dash, not typography. The spaced form
-/// was 12 of 4,361 sampled findings in a run over a large mixed Markdown tree, all ranges.
 fn digit_flanked(masked: &str, byte: usize, ch: char) -> bool {
     let mut before = &masked[..byte];
     let mut after = &masked[byte + ch.len_utf8()..];
@@ -91,21 +66,8 @@ fn digit_flanked(masked: &str, byte: usize, ch: char) -> bool {
         && matches!(after.chars().next(), Some(c) if c.is_ascii_digit())
 }
 
-/// True if this em dash opens a block: nothing but whitespace and blockquote `>` markers precede
-/// it on its line, *and* the line itself starts a block: it is the document's first line (or the
-/// first after frontmatter), it carries a `>` marker, or the line above is blank or itself a
-/// blockquote line. Opening a line is not enough -- prose wraps, so a dash that merely landed at a
-/// wrap point or on a list-item continuation line still needs flagging. One deliberate exception:
-/// a `>`-marked line is always treated as block-initial, so a wrapped continuation *inside* a
-/// blockquote stays exempt -- `> -- Author` under a quote is indistinguishable from attribution,
-/// and attribution is the likelier reading. A second exception covers the travessão: Portuguese-
-/// (and English-) language fiction repeats a line-opening dash on every line of a dialogue
-/// exchange, the same shape as attribution, so a run of such lines is exempt down its whole
-/// length -- see the walk-back below. `memo` caches the verdict per dash byte: `check` visits
-/// dashes in byte order, so a run of N dialogue lines costs N single-step walks instead of the
-/// N^2 a fresh walk per dash would (the quadratic shape `7d502e5` removed from this rule).
+// memo avoids quadratic walk-back on dialogue runs
 fn is_block_initial(doc: &ProseDoc, byte: usize, memo: &mut HashMap<usize, bool>) -> bool {
-    // An HTML dash that opens its `<p>`/`<td>` is the same attribution shape with the tag blanked.
     let verdict = doc.block_initial(byte) || walk_back(doc, byte, memo);
     memo.insert(byte, verdict);
     verdict
@@ -131,19 +93,14 @@ fn walk_back(doc: &ProseDoc, byte: usize, memo: &HashMap<usize, bool>) -> bool {
         };
         let prev_start = before.rfind('\n').map_or(0, |i| i + 1);
         if doc.in_frontmatter(prev_start) {
-            return true; // first prose line after frontmatter -- the body's real first line
+            return true;
         }
         let prev_line = &before[prev_start..];
         let prev = prev_line.trim();
-        // Blank line above => this dash opens a block. `>` line above => this is the lazy
-        // continuation of a blockquote, where an unmarked `-- Author` line is the same
-        // attribution convention.
         if prev.is_empty() || prev.starts_with('>') {
             return true;
         }
-        // A previous line that itself opens with a dash extends the exemption down the run.
-        // Walk back onto that dash and retest it in a loop, not recursion (see
-        // context::walk_tree), so a non-block-initial dash can't launder the line below it.
+        // loop, not recursion: long runs would overflow
         match dash_start_byte(doc, prev_line, prev_start) {
             Some(prev_dash_byte) => match memo.get(&prev_dash_byte) {
                 Some(&decided) => return decided,
@@ -154,9 +111,6 @@ fn walk_back(doc: &ProseDoc, byte: usize, memo: &HashMap<usize, bool>) -> bool {
     }
 }
 
-/// If `line` (the raw, untrimmed content of one line, starting at absolute offset `line_offset`
-/// in `doc.masked`) opens -- after optional whitespace and blockquote `>` markers -- with an em
-/// dash, en dash, or the two-hyphen ASCII form, returns that dash's absolute byte offset.
 fn dash_start_byte(doc: &ProseDoc, line: &str, line_offset: usize) -> Option<usize> {
     let stripped = line.trim_start_matches(|c: char| c.is_whitespace() || c == '>');
     let lead = line.len() - stripped.len();
@@ -166,7 +120,7 @@ fn dash_start_byte(doc: &ProseDoc, line: &str, line_offset: usize) -> Option<usi
     {
         return Some(line_offset + lead);
     }
-    // An `&mdash;` opening the line is blank in `masked` and only visible in the side table.
+    // an opening mdash entity is blank in masked
     doc.entities
         .iter()
         .filter(|&&(_, ch)| ch == '\u{2014}')
@@ -256,7 +210,6 @@ mod tests {
 
     #[test]
     fn flags_single_occurrence_no_density_floor() {
-        // Old rule needed >= 3 dashes at a density above 1%; the new rule fires on one.
         let diags = diagnostics_for(
             "This document is otherwise ordinary and reasonably long, but one clause here\u{2014}right here\u{2014}breaks the flow.\n",
         );
@@ -283,15 +236,12 @@ mod tests {
 
     #[test]
     fn allows_attribution_on_blockquote_lazy_continuation_line() {
-        // CommonMark lazy continuation: the unmarked line still belongs to the blockquote, and
-        // `-- Author` directly under a quote is the attribution convention, not mid-prose dash.
         let diags = diagnostics_for("> A quoted line of prose.\n\u{2014} Oscar Wilde\n");
         assert!(diags.is_empty());
     }
 
     #[test]
     fn allows_attribution_on_first_body_line_after_frontmatter() {
-        // The closing `---` is not a blank line, but the line after it still opens the body.
         let diags = diagnostics_for("---\ntitle: Report\n---\n\u{2014} Oscar Wilde\n");
         assert!(diags.is_empty());
     }
@@ -304,7 +254,6 @@ mod tests {
 
     #[test]
     fn flags_dash_starting_a_wrapped_continuation_line() {
-        // The original false negative: prose wraps, and a dash landing at the wrap point escaped.
         let diags = diagnostics_for("a \u{2014} b\n      \u{2014} c\n\u{2014} d\n");
         assert_eq!(diags.len(), 3);
         assert_eq!((diags[0].line, diags[0].col), (1, 3));
@@ -397,14 +346,12 @@ mod tests {
 
     #[test]
     fn flags_spaced_em_dash_between_digits() {
-        // The range exemption is the en dash's alone; an em dash between numbers is still prose.
         let diags = diagnostics_for("We shipped 3 \u{2014} 5 of them broke.\n");
         assert_eq!(diags.len(), 1);
     }
 
     #[test]
     fn flags_en_dash_with_one_digit_and_one_word_neighbor() {
-        // Only ONE side is a digit, so the numeric-range exemption doesn't apply.
         let diags = diagnostics_for("See page 5\u{2013}onward for the rest of the appendix.\n");
         assert_eq!(diags.len(), 1);
     }
@@ -417,8 +364,6 @@ mod tests {
 
     #[test]
     fn allows_dialogue_run_but_flags_its_mid_line_dash() {
-        // A pt-BR travessão dialogue exchange: every line opens with the same attribution-style
-        // dash, so only the mid-line dash (the narrator's "— respondeu ela" aside) is prose.
         let src = "\u{2014} Voc\u{ea} viu?\n\u{2014} Vi. \u{2014} respondeu ela.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
@@ -428,14 +373,12 @@ mod tests {
     #[test]
     fn allows_dialogue_runs_of_any_length_in_any_dash_form() {
         assert!(diagnostics_for("\u{2014} Oi.\n\u{2014} Tudo bem?\n\u{2014} Tudo.\n").is_empty());
-        // An ASCII `--` opener above extends the exemption to the em dash below it.
         assert!(diagnostics_for("-- Oi.\n\u{2014} Tudo bem?\n").is_empty());
         assert!(diagnostics_for("> \u{2014} Oi.\n> \u{2014} Tudo bem?\n").is_empty());
     }
 
     #[test]
     fn wrapped_dash_line_does_not_launder_the_dash_line_below_it() {
-        // Line 2's dash is a wrap point (line 1 is prose), so line 3 inherits nothing from it.
         let src = "Prose that wraps right here\n\u{2014} continued\n\u{2014} and again\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 2);
@@ -444,8 +387,6 @@ mod tests {
 
     #[test]
     fn flags_wrapped_dash_line_under_a_non_dash_opening_line() {
-        // A line that starts with a dash purely because prose wrapped at that point (the line
-        // above it does NOT itself open with a dash) is still ordinary mid-prose punctuation.
         let src = "The rollout finished cleanly and every check passed without issue at all\n\u{2014} except for one flaky integration test.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);

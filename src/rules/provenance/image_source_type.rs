@@ -15,62 +15,18 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// IPTC's digital-source-type vocabulary carries two AI-related terms: `trainedAlgorithmicMedia`
-/// (fully generated) and `compositeWithTrainedAlgorithmicMedia` (an AI-assisted edit of a real
-/// photograph). One case-insensitive needle, the shorter term, catches both, because the longer
-/// one contains it as a substring differing only in case -- there is no way to match one without
-/// also matching the other, so the check below distinguishes them after the fact rather than
-/// running two separate scans.
-///
-/// This is deliberately one rule, not two, even though the two terms mean opposite things (fully
-/// synthetic vs. AI-touched original). The value can surface in an XMP packet, a legacy IPTC
-/// block, or inside a C2PA manifest's CBOR assertion -- `printable()` (image.rs) extracts it as a
-/// plain substring regardless of which container it came from -- and a single real file (a C2PA
-/// manifest plus an XMP sidecar packet saying the same thing) carries it in more than one of
-/// those containers at once. Splitting by container would double-report that one fact and break
-/// the panel-disjointness invariant (AGENTS.md); keying on the value itself does not.
-///
-/// Deliberately NOT flagged: C2PA manifest *presence* on its own. A Leica M11-P or Sony Alpha
-/// body signs every frame it takes with a `caBX` chunk (PNG) or an APP11 segment (JPEG) carrying
-/// real camera provenance, so keying on that chunk/segment existing would flag every photo shot
-/// on either camera. Only this vocabulary value distinguishes an AI-authored manifest from a
-/// camera-authored one, which is why the rule reads field *values* and never the presence of a
-/// C2PA container by itself.
+// cameras sign C2PA too, match values only
 const NEEDLE: &str = "trainedalgorithmicmedia";
 const COMPOSITE_NEEDLE: &str = "compositewithtrainedalgorithmicmedia";
 
-/// Exposed for SLOP048 (AGENTS.md panel-disjointness): a field that declares a digital source
-/// type is SLOP047's fact even where the same field's value also names the generator that
-/// produced it -- `Adobe Firefly` is in SLOP048's panel precisely because Firefly signs C2PA
-/// manifests, and `digitalSourceType` lives in exactly those manifests. Confirmed on the real
-/// corpus: a C2PA/EXIF field can carry both at the identical offset. `NEEDLE` alone is enough
-/// here too, same as inside `check` below: `COMPOSITE_NEEDLE` contains it as a substring, so one
-/// check catches both terms.
+// composite term contains NEEDLE, one check suffices
 pub(crate) fn declares_source_type(value_lower: &str) -> bool {
     value_lower.contains(NEEDLE)
 }
 
-/// Blind spot, recorded rather than left silent (AGENTS.md: "record a rejected alternative
-/// wherever the next reader would otherwise re-propose it"): a zTXt chunk, or an iTXt with its
-/// compression flag set, always yields an empty `MetaField::value` (image.rs adds no zlib
-/// dependency -- SLOP037/038 exist to say adding one for what a few lines already avoid needing
-/// is a defect, and decompressing here would be exactly that for a value this rule only ever
-/// substring-matches). An image whose `trainedAlgorithmicMedia` declaration sits only in a
-/// *compressed* text chunk defeats this rule: `field.compressed` is `true` and `value` is `""`,
-/// so `lower.contains(NEEDLE)` never fires. Pinned by
-/// `compressed_source_type_declaration_is_a_known_blind_spot` below.
-///
-/// One diagnostic per file, first match in `doc.fields` order -- same rationale as SLOP046: this
-/// is a file-level fact, and a real file can repeat it across an XMP packet and a C2PA manifest
-/// at once.
-///
-/// Skips SLOP046's keys first, same disjointness fix SLOP048 already applies and for the same
-/// reason (see `image_prompt::owns_field`): InvokeAI has been adding
-/// Content-Credentials fields to its own metadata export, so a real `invokeai_metadata` field
-/// (SLOP046's key) can carry `trainedAlgorithmicMedia` inside its own JSON value.
+// prompt-rule keys skipped to avoid double reports
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.image else { return };
-    // Lowercased once and carried out of the search, to avoid copying `f.value` a second time.
     let Some((field, lower)) = doc.fields.iter().find_map(|f| {
         if image_prompt::owns_field(doc, &f.key) {
             return None;
@@ -202,9 +158,6 @@ mod tests {
         assert_eq!(diagnostics_for(&bytes).len(), 1);
     }
 
-    /// The deliberate false-positive guard: a C2PA-shaped manifest that names real camera
-    /// provenance and nothing from the AI vocabulary must stay silent, or the rule would flag
-    /// every Leica/Sony frame.
     #[test]
     fn clean_on_c2pa_camera_provenance_with_no_ai_vocabulary() {
         let bytes = png(&[
@@ -223,9 +176,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// Disjointness guard (A1): a real InvokeAI export can put Content-Credentials-style JSON
-    /// inside its own `invokeai_metadata` field, so the same field would fire both SLOP046 (the
-    /// key) and SLOP047 (the value) without this skip. That fact is SLOP046's to report.
     #[test]
     fn skips_slop046_owned_key_even_when_its_value_declares_source_type() {
         let bytes = png(&[
@@ -241,9 +191,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// Known limitation, not a regression (see the blind-spot doc comment on `check`): zTXt
-    /// values are always empty, so a `trainedAlgorithmicMedia` declaration inside a compressed
-    /// chunk is invisible to this rule. Pinned here so a future reader sees it as known.
     #[test]
     fn compressed_source_type_declaration_is_a_known_blind_spot() {
         let bytes = png(&[("zTXt", &ztxt_chunk("XML:com.adobe.xmp")), ("IEND", &[])]);

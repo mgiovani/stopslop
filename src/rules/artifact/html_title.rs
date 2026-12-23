@@ -16,17 +16,10 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// `<title>Document</title>` is what the VS Code Emmet `!` expansion (and the pages generated
-/// from it) leaves in place; an empty `<title>` is the other way a page ships unnamed. Any other
-/// title is the author's call, so the panel stops at these two. Scanned in `ctx.source` rather
-/// than the masked stream: the tag is what identifies the span, and the masked stream blanks it.
 static RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<title(?:\s[^>]*)?>\s*(document)?\s*</title\s*>").unwrap());
 static OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<title[\s>]").unwrap());
 
-/// Only the first `<title>` in the document is the page title. A later one is an SVG
-/// accessible name (`<svg><title></title></svg>`), which is a different element with its own
-/// rules, so it never counts here.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let Some(first) = OPEN.find(ctx.source) else {

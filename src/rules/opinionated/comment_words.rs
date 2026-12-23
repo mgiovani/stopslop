@@ -1,0 +1,141 @@
+use crate::comments;
+use crate::context::{LintContext, TextNode};
+use crate::diagnostic::{Diagnostic, Tier};
+use crate::lang::{self, Lang};
+use crate::registry::RuleDef;
+
+pub static RULE: RuleDef = RuleDef {
+    code: "OPN002",
+    name: "Comment over 8 words",
+    tier: Tier::A,
+    langs: lang::CODE_LANGS,
+    natlangs: lang::ALL_NATLANGS,
+    default_on: false,
+    path_gated: false,
+    check,
+};
+
+const MAX_WORDS: usize = 8;
+const MSG: &str = "comment runs over 8 words";
+const FIX: &str = "rename or extract until the code says it; keep only a short why";
+
+fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
+    if comments::is_generated(ctx) {
+        return;
+    }
+    let godoc = comments::godoc_lines(ctx);
+    let cgo = comments::cgo_preamble_lines(ctx);
+    let is_plain =
+        |c: &TextNode| !comments::is_doc(c) && !godoc.contains(&c.line) && !cgo.contains(&c.line);
+    for block in comments::blocks(ctx, ctx.comments, is_plain) {
+        let words: usize = block
+            .iter()
+            .filter(|c| !comments::is_directive(c))
+            .map(|c| comments::word_count(c.text))
+            .sum();
+        if words > MAX_WORDS
+            && !comments::is_license_header(block)
+            && !block.iter().any(|c| is_required(c, ctx.lang))
+        {
+            let (line, col) = (block[0].line, block[0].col);
+            out.push(Diagnostic::at_fix(rule, ctx, line, col, MSG, FIX));
+        }
+    }
+}
+
+// read by clippy, uv and go test
+fn is_required(c: &TextNode, lang: Lang) -> bool {
+    let body = comments::body_of(c.text);
+    body.starts_with("SAFETY:")
+        || body.starts_with("/// script")
+        || (lang == Lang::Go
+            && ["Output:", "Unordered output:"]
+                .iter()
+                .any(|p| body.starts_with(p)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::opinionated::flagged_lines;
+
+    const NINE: &str = "a b c d e f g h i";
+
+    #[test]
+    fn eight_words_pass_and_nine_do_not() {
+        assert!(flagged_lines(&RULE, Lang::Rust, "// a b c d e f g h\nfn f() {}\n").is_empty());
+        let src = format!("fn f() {{\n    g(); // {NINE}\n}}\n");
+        assert_eq!(flagged_lines(&RULE, Lang::Rust, &src), vec![2]);
+    }
+
+    #[test]
+    fn consecutive_lines_count_as_one_comment() {
+        let src = "x = 1\n# a b c d e\n# f g h i\ny = 2\n";
+        assert_eq!(flagged_lines(&RULE, Lang::Python, src), vec![2]);
+        let src = "x = 1  # a b c d e\n# f g h i\ny = 2\n";
+        assert!(flagged_lines(&RULE, Lang::Python, src).is_empty());
+    }
+
+    #[test]
+    fn tool_comments_exempt() {
+        for body in [
+            format!("eslint-disable-next-line no-console -- {NINE}"),
+            format!("ai-slop-ignore: SLOP001 {NINE}"),
+            format!("istanbul ignore next -- {NINE}"),
+            format!("SAFETY: {NINE}"),
+            format!("Copyright {NINE}"),
+        ] {
+            let src = format!("// {body}\nlet x = 1;\n");
+            assert!(flagged_lines(&RULE, Lang::Ts, &src).is_empty(), "{body}");
+        }
+        let src = format!("/*\n * eslint-disable no-console -- {NINE}\n */\nlet x = 1;\n");
+        assert!(flagged_lines(&RULE, Lang::Ts, &src).is_empty());
+        let src = "#!/usr/bin/env python3\n# /// script\n# dependencies = [\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\", \"h\"]\n# ///\n";
+        assert!(flagged_lines(&RULE, Lang::Python, src).is_empty());
+    }
+
+    #[test]
+    fn shebang_and_coding_cookie_do_not_count() {
+        let head =
+            "#!/usr/bin/env -S uv run --quiet --script --with requests\n# -*- coding: utf-8 -*-\n";
+        let src = format!("{head}# a b c d e f g h\nx = 1\n");
+        assert!(flagged_lines(&RULE, Lang::Python, &src).is_empty());
+        let src = format!("{head}# {NINE}\nx = 1\n");
+        assert_eq!(flagged_lines(&RULE, Lang::Python, &src), vec![1]);
+    }
+
+    #[test]
+    fn go_toolchain_comments_exempt() {
+        for src in [
+            format!("package p\n\n// #include <a.h>\n// {NINE}\nimport \"C\"\n"),
+            format!("package p\n\n/*\n{NINE}\n*/\nimport \"C\"\n"),
+            format!("package p\n\nfunc f() {{\n\t//lint:ignore U1000 {NINE}\n\tg()\n}}\n"),
+            format!("package p\n\nfunc f() {{\n\tg()\n\t// Output:\n\t// {NINE}\n}}\n"),
+        ] {
+            assert!(flagged_lines(&RULE, Lang::Go, &src).is_empty(), "{src}");
+        }
+        let src = format!("package p\n\n// {NINE}\nimport \"fmt\"\n");
+        assert_eq!(flagged_lines(&RULE, Lang::Go, &src), vec![3]);
+    }
+
+    #[test]
+    fn asking_not_to_edit_is_not_a_generated_marker() {
+        let src = "# do not edit this value without updating the server too\nx = 1\n";
+        assert_eq!(flagged_lines(&RULE, Lang::Python, src), vec![1]);
+        for marker in [
+            "Created by cgo - DO NOT EDIT",
+            "Autogenerated.\n# Do not edit.",
+        ] {
+            let src = format!("# {marker}\n\n# {NINE}\nx = 1\n");
+            assert!(flagged_lines(&RULE, Lang::Python, &src).is_empty());
+        }
+    }
+
+    #[test]
+    fn doc_comments_belong_to_the_docstring_rule() {
+        let src = format!("/// {NINE}\nfn f() {{}}\n");
+        assert!(flagged_lines(&RULE, Lang::Rust, &src).is_empty());
+        let src = format!("package p\n\n// {NINE}\nfunc f() {{\n\t// {NINE}\n}}\n");
+        assert_eq!(flagged_lines(&RULE, Lang::Go, &src), vec![5]);
+    }
+}

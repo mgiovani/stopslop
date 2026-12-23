@@ -17,29 +17,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Generator names distinctive enough on their own that seeing one anywhere in image metadata is
-/// the tell: no ordinary photo, screenshot, or hand-edited image carries "Midjourney" or
-/// "ComfyUI" in a metadata value for any other reason. Every entry is matched with a word-boundary
-/// guard (`contains_word_bounded`, no ordinary alphanumeric flanking it), never a bare
-/// `.contains()`: without it `DALLE` matched inside "medalled" and `Recraft` matched inside
-/// "we recraft your brand image every quarter", both real false positives on ordinary English.
-///
-/// Deliberately excluded, each a real false positive: bare `Adobe`, `Photoshop`, `Canon`,
-/// `Nikon`, `Sony` (every retouched or camera-original photo carries these in EXIF -- verified
-/// against a real Canon EOS 10D JPEG whose EXIF reads "Adobe Photoshop CS2 Windows"; only the
-/// full "Adobe Firefly" is distinctive enough to flag), and bare `Firefly`, `Imagen`, `Flux`,
-/// `Grok`, `Aurora`, `Gemini` (ordinary words; `Imagen` is Portuguese for "image", and this
-/// crate lints pt-BR prose).
-///
-/// Also removed, and not just guarded: bare `DALLE`. `DALL-E` and `DALL·E` above already cover
-/// the real spellings, and the boundary guard alone would not save a hyphenless `dalle` form:
-/// "medalled" is caught by the guard (both flanking letters are alphanumeric), but `dalle` is
-/// also an ordinary standalone word in its own right (French for a paving slab or roof gutter),
-/// which the guard cannot distinguish from a generator name since a whole-word match passes it
-/// cleanly either way. And bare `Recraft`: a word boundary does not help here either, since "we
-/// recraft your brand" uses it as a standalone ordinary verb -- the whole word matches, not a
-/// substring inside one. It can come back once there is a distinctive multi-word or domain form
-/// to key on instead (e.g. "Recraft AI", "recraft.ai").
+// ordinary words like Imagen or Flux false-positive
 static GENERATORS: &[&str] = &[
     "Midjourney",
     "DALL-E",
@@ -60,21 +38,10 @@ static GENERATORS: &[&str] = &[
     "FLUX.1",
 ];
 
-/// Lowercased once at first use rather than per field per candidate: `check` runs on every
-/// metadata field of every image in the tree, and rebuilding 17 short `String`s inside that loop
-/// is the same waste AGENTS.md's "compile every regex in a module-scope `LazyLock`" rule exists
-/// to prevent. Indices line up with `GENERATORS`, which keeps the display casing for the message.
 static GENERATORS_LOWER: LazyLock<Vec<String>> =
     LazyLock::new(|| GENERATORS.iter().map(|g| g.to_ascii_lowercase()).collect());
 
-/// A plain `.contains()` treats "medalled" as containing "dalle" and "we recraft" as containing
-/// "recraft" -- both real false positives (see `GENERATORS`'s doc comment). This requires the
-/// match not be flanked by an ASCII alphanumeric on either side, no regex needed: AGENTS.md warns
-/// that a single Unicode `\b` in a regex sends the whole match to PikeVM on any non-ASCII input
-/// (measured 2.3x slower on an 8 MB English file), so this stays a plain byte check.
-/// `match_indices` (not a manual `find` + index-advance loop) is what keeps every checked index a
-/// valid UTF-8 char boundary without extra bookkeeping, since `haystack` can contain a multi-byte
-/// character (`DALL·E`'s `·`).
+// bare contains matches medalled; regex boundaries slow
 fn contains_word_bounded(haystack: &str, needle: &str) -> bool {
     let bytes = haystack.as_bytes();
     haystack.match_indices(needle).any(|(start, matched)| {
@@ -85,35 +52,7 @@ fn contains_word_bounded(haystack: &str, needle: &str) -> bool {
     })
 }
 
-/// Disjointness with SLOP046 is load-bearing, not incidental: a real ComfyUI PNG has the literal
-/// string "ComfyUI" inside its own `prompt` and `workflow` JSON payloads, so without this skip
-/// the same file would report both SLOP046 (the prompt chunk itself) and SLOP048 (the generator
-/// name inside it) for one underlying fact. Asking `image_prompt::owns_field` rather than
-/// re-listing its keys keeps the two panels from drifting apart (AGENTS.md allows sibling-rule
-/// imports for exactly this).
-///
-/// Disjointness with SLOP047 (A2) is the same fix in the other direction: SLOP048 defers to
-/// SLOP047 rather than the reverse, because the source-type declaration is the more specific,
-/// higher-tier signal, and the generator name inside the same manifest adds no new location.
-/// Confirmed on the real corpus: `c2pa_ai_assertion.png` and
-/// `c2pa_ai_assertion_firefly_google.png` each reported both SLOP047 and SLOP048 on the identical
-/// `caBX` field at the identical offset before this skip existed, because `Adobe Firefly` is in
-/// `GENERATORS` precisely because Firefly signs C2PA manifests, and `digitalSourceType` lives in
-/// exactly those manifests.
-///
-/// Blind spot, recorded rather than left silent (AGENTS.md: "record a rejected alternative"): a
-/// zTXt chunk, or an iTXt with its compression flag set, always yields an empty
-/// `MetaField::value` (image.rs adds no zlib dependency -- SLOP037/038 exist to say adding one
-/// for what a few lines already avoid needing is a defect). A generator name that ships only
-/// inside a *compressed* text chunk is invisible to this rule the same way it is to SLOP047.
-/// Pinned by `compressed_generator_name_is_a_known_blind_spot` below.
-///
-/// this reads a `printable()` extract (image.rs), so it can't tell which EXIF tag a
-/// name came from -- a generator named in `ImageDescription` matches the same as one in
-/// `Software`. Acceptable at Tier B; the upgrade path is parsing IFD0 and reading tag `0x0131`
-/// (Software) by its actual offset. That precision would currently be a regression: a real
-/// corpus file puts "Ideogram AI" in tag `0x010F` (Make), not `0x0131`, so the imprecise version
-/// is the one that actually catches it.
+// prompt and source-type rules own shared fields
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.image else { return };
     for field in &doc.fields {
@@ -227,9 +166,6 @@ mod tests {
         assert_eq!(diagnostics_for(&bytes).len(), 1);
     }
 
-    /// Disjointness guard: a ComfyUI PNG's own `prompt`/`workflow` field is skipped even though
-    /// its JSON literally contains "ComfyUI" -- that fact is SLOP046's to report, not this
-    /// rule's too.
     #[test]
     fn skips_slop046_owned_keys_even_when_they_name_a_generator() {
         let json = r#"{"generator": "ComfyUI", "nodes": []}"#;
@@ -241,7 +177,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// A lone `prompt` field isn't SLOP046's, so the generator it names is this rule's to report.
     #[test]
     fn flags_generator_named_in_a_lone_prompt_field() {
         let json = r#"{"filename_prefix": "ComfyUI"}"#;
@@ -277,9 +212,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// Real false positive (B1) that a bare `.contains()` produced: "medalled" contains "dalle".
-    /// `DALLE` is dropped from `GENERATORS` entirely rather than merely boundary-guarded, since
-    /// `DALL-E`/`DALL·E` already cover the real spellings.
     #[test]
     fn clean_on_medalled_athlete_word_containing_dalle() {
         let bytes = png(&[
@@ -295,9 +227,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// Real false positive (B2) that a bare `.contains()` produced: "recraft" used as an ordinary
-    /// verb. `Recraft` is dropped from `GENERATORS` entirely, since a word-boundary guard would
-    /// not have saved it -- the whole word matches here, not a substring inside one.
     #[test]
     fn clean_on_recraft_used_as_an_ordinary_verb() {
         let bytes = png(&[
@@ -310,9 +239,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// Disjointness guard (A2): a C2PA/EXIF field can declare `digitalSourceType` and name its
-    /// signing generator in the same value -- confirmed on the real corpus at an identical offset
-    /// -- and SLOP047 (the more specific, higher-tier signal) owns that fact, not this rule.
     #[test]
     fn skips_field_that_declares_source_type_even_when_it_also_names_a_generator() {
         let bytes = png(&[
@@ -325,9 +251,6 @@ mod tests {
         assert!(diagnostics_for(&bytes).is_empty());
     }
 
-    /// Known limitation, not a regression (see the blind-spot doc comment on `check`): zTXt
-    /// values are always empty, so a generator name that ships only inside a compressed text
-    /// chunk is invisible to this rule. Pinned here so a future reader sees it as known.
     #[test]
     fn compressed_generator_name_is_a_known_blind_spot() {
         let bytes = png(&[("zTXt", &ztxt_chunk("Software")), ("IEND", &[])]);

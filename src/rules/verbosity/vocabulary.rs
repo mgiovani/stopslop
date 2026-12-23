@@ -23,10 +23,8 @@ static VOCAB_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:abrangendo|abrangente|abordagem|assegurando|complexas|complexo|compreensão|cruciais|cuidadosa|desempenha|detalhada|distintas|eficazes|enfatiza|enfatizando|especialmente|essenciais|frequentemente|fundamentada|garantindo|implicações|incluindo|integrada|maximizar|oferecendo|positivamente|profunda|profundidade|refletindo|significativos|sugerindo|utilizando|valiosas)(?-u:\b)").unwrap()
 });
 
-/// Every marker is an ordinary word, so only density plus breadth across a document counts.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    // Mixed prose can qualify twice. Report only the earliest independently qualifying panel.
     if let Some(hit) = ctx
         .natlangs
         .iter()
@@ -99,11 +97,6 @@ fn finding(
     })
 }
 
-/// A clean, unambiguous 1:1 replacement for a matched vocab lemma, keyed by prefix/exact match on
-/// the lowercased matched text (so any inflected form -- "delves"/"delved"/"delving" -- maps to
-/// the same replacement). Not every flagged term has one: this only covers the subset of both
-/// panels with a genuinely obvious plain-English substitute; anything else returns `None` and is
-/// simply left out of the fix string.
 fn lemma_replacement(lemma: &str) -> Option<&'static str> {
     if lemma.starts_with("leverag") || lemma.starts_with("utiliz") || lemma.starts_with("harness") {
         Some("use")
@@ -132,11 +125,7 @@ fn lemma_replacement(lemma: &str) -> Option<&'static str> {
     }
 }
 
-/// Builds the fix string from whichever matched lemmas (in this document) have a clean 1:1
-/// replacement, grouping lemmas that share the same replacement together (e.g. "leverage"/
-/// "utilize" both -> "use"). Returns `None` when no matched lemma has a known replacement, per
-/// `Diagnostic`'s convention of leaving density findings unfixed when there's no substitutable
-/// span. Output is sorted for determinism (HashMap/HashSet iteration order isn't stable).
+// sort: HashMap order is not stable
 fn replacement_fix<'a>(matched_lemmas: impl Iterator<Item = &'a String>) -> Option<String> {
     let mut groups: HashMap<&'static str, Vec<&str>> = HashMap::new();
     for lemma in matched_lemmas {
@@ -197,15 +186,11 @@ mod tests {
 
     #[test]
     fn flags_dense_short_doc() {
-        // words < 250: weighted >= 6 && distinct >= 4. 4 distinct tier-1 hits (weight 2 each) =
-        // weighted 8, distinct 4 -> fires.
         let src = "The team delved into the archive, unveiling a tapestry of intricate detail that underscored a truly meticulous process.\n";
         let diags = diagnostics_for(src);
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "SLOP016");
         assert!(diags[0].message.contains("top markers"));
-        // "delved" -> `examine` and "underscored" -> `emphasize` both have known replacements;
-        // "unveiling"/"tapestry"/"intricate"/"meticulous" don't, and are simply left out.
         let fix = diags[0].fix.as_deref().unwrap();
         assert!(fix.contains("`delved` -> `examine`"));
         assert!(fix.contains("`underscored` -> `emphasize`"));
@@ -232,8 +217,6 @@ mod tests {
 
     #[test]
     fn boundary_words_500_density_exactly_12_fires() {
-        // words >= 250 branch: 6 distinct tier-2 markers (weighted=6, distinct=6) over exactly
-        // 500 words gives density = 6*1000/500 = 12, right at the threshold.
         let markers = "robust crucial vital pertinent pivotal adept";
         let filler = "filler ".repeat(500 - markers.split_whitespace().count());
         let src = format!("{markers} {filler}\n");
@@ -243,8 +226,6 @@ mod tests {
 
     #[test]
     fn boundary_words_501_density_truncates_below_threshold_stays_clean() {
-        // Same 6 distinct markers, but one extra filler word: integer-truncating density is
-        // 6000/501 = 11 (< 12), so this must NOT fire.
         let markers = "robust crucial vital pertinent pivotal adept";
         let filler = "filler ".repeat(501 - markers.split_whitespace().count());
         let src = format!("{markers} {filler}\n");

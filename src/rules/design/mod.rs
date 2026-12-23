@@ -40,7 +40,6 @@ pub(crate) fn is_gradient(value: &str) -> bool {
     value.contains("gradient(")
 }
 
-/// `-webkit-background-clip` and `background-clip` name the same property.
 pub(crate) fn unprefixed(property: &str) -> &str {
     property.strip_prefix("-webkit-").unwrap_or(property)
 }

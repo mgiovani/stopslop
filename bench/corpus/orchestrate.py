@@ -1,5 +1,3 @@
-"""Per-dataset fetch and score orchestration, plus the `fetched.json` manifest that lets
-`--fetch-only` and `--no-fetch` run as separate `just` recipes."""
 import json
 import os
 import sys
@@ -17,23 +15,11 @@ def cell_root(args, name, label, lang):
 
 
 def _cell_lang_wanted(args, lang):
-    """`args.langs` restricts which cells `fetch_dataset` touches; shared by the CELL_KINDS
-    and "local" branches below so the same filter applies to hf_filter/git cells and --local
-    directories alike, instead of two copies of the same `continue` guard."""
     return not args.langs or lang in args.langs
 
 
 def fetch_dataset(name, ds, args):
-    """Fetch and materialize every cell of one dataset without linting it; returns
-    `({(label, lang): {"ext", "files", "empty", "index"}}, not_fetched)`.
-
-    A cell whose fetch returns `None` (retries exhausted under `--skip-failures`) never
-    touches disk: destroying an already-materialized cell on a transient failure would turn
-    one bad network call into a full re-fetch, so a `None` cell instead falls back to the
-    last successful fetch's own files, still on disk and still listed in the previous
-    manifest at this run's `--limit` -- `write_cell` is what actually rebuilds a cell, and it
-    runs only on a real (possibly empty) result.
-    """
+    # a failed fetch must not destroy cells
     cache_dir = os.path.join(args.dir, "cache", name)
     os.makedirs(cache_dir, exist_ok=True)
     written, not_fetched = {}, []
@@ -63,24 +49,19 @@ def fetch_dataset(name, ds, args):
     kind = ds["kind"]
     named_ds = ds | {"name": name}
     if kind in CELL_KINDS:
-        # One fetch call per declared cell: `ds["fetch"]` takes (ds, cell, limit, cache_dir,
-        # skip_failures) and returns that one cell's items (or None under --skip-failures).
         for cell in ds["cells"]:
             if not _cell_lang_wanted(args, cell["lang"]):
                 continue
             items = ds["fetch"](named_ds, cell, args.limit, cache_dir, args.skip_failures)
             store(cell["label"], cell["lang"], cell.get("ext", EXT[cell["lang"]]), items)
     elif kind in DATASET_KINDS:
-        # One fetch call for the whole dataset: `ds["fetch"]` takes (ds, limit, cache_dir,
-        # skip_failures) and returns every declared cell's items keyed by label at once,
-        # because these sources split human/ai out of one shared row stream or clone.
         if args.langs and not any(c["lang"] in args.langs for c in ds["cells"]):
             return written, not_fetched
         result = ds["fetch"](named_ds, args.limit, cache_dir, args.skip_failures)
         for cell in ds["cells"]:
             items = None if result is None else result.get(cell["label"])
             store(cell["label"], cell["lang"], cell.get("ext", EXT[cell["lang"]]), items)
-    else:  # kind == "local", the last member of the closed set `self_check` asserts
+    else:
         for cell in ds["cells"]:
             if not _cell_lang_wanted(args, cell["lang"]):
                 continue
@@ -90,7 +71,6 @@ def fetch_dataset(name, ds, args):
 
 
 def score_dataset(name, ds, written, args):
-    """Lint every materialized cell of one dataset; returns lang -> label -> cell."""
     by_lang = {}
     for (label, lang), counts in sorted(written.items()):
         root = cell_root(args, name, label, lang)
@@ -121,9 +101,6 @@ def manifest_path(args):
 
 
 def _stored_manifest(args):
-    """The previous run's manifest, or `None` when absent or written by a different schema --
-    a soft lookup for `carry_over` and `fetch_dataset`'s restore path. `read_manifest`
-    (`--no-fetch`) needs one to exist and raises instead."""
     path = manifest_path(args)
     if not os.path.exists(path):
         return None
@@ -133,12 +110,7 @@ def _stored_manifest(args):
 
 
 def carry_over(args, selected, datasets, not_fetched):
-    """Keep the manifest entries of datasets this run did not touch, so `--datasets x` fills
-    one cell without erasing the record of the other twenty -- including a selected dataset
-    whose refresh produced nothing (every cell of it landed in `not_fetched`), so retries
-    exhausted on the one dataset asked to refresh doesn't drop it from the manifest either.
-    An entry whose cells are no longer on disk, or are missing their index, is dropped rather
-    than carried, because `--no-fetch` would fail on it."""
+    # drop entries with missing cells; --no-fetch fails
     old = _stored_manifest(args)
     if old is None:
         return not_fetched
@@ -156,8 +128,6 @@ def carry_over(args, selected, datasets, not_fetched):
         entry = old["datasets"][name]
         if all(cell_materialized(cell_root(args, name, c["label"], c["lang"])) for c in entry["cells"]):
             datasets[name] = entry
-    # A cell just restored into `datasets` (above, or already by `fetch_dataset`) is no
-    # longer "not fetched", whether it came from `old`'s record or this run's own failures.
     stale = {f"{name}/{c['label']}/{c['lang']}" for name, e in datasets.items() for c in e["cells"]}
     kept = [x for x in old.get("not_fetched", ()) if x.split("/")[0] not in selected and x not in stale]
     fresh = [x for x in not_fetched if x not in stale]
@@ -165,10 +135,6 @@ def carry_over(args, selected, datasets, not_fetched):
 
 
 def write_manifest(args, fetched, revisions, registry, not_fetched, selected):
-    """Record what `--fetch-only` materialized so `--no-fetch` can score it later: the limit
-    (a rerun must not re-declare it), per-cell counts (the walk guard needs `files`, the report
-    needs `empty`), revisions (network or clone state), and the full registry entry of any
-    dataset outside `DATASETS` (a `--local` or synth cell has nowhere else to live)."""
     datasets = {}
     for name, written in sorted(fetched.items()):
         entry = {"revision": revisions[name], "cells": [

@@ -1,7 +1,3 @@
-"""Deterministic stress inputs for bench/run.sh and tests/stress.rs.
-
-usage: python3 bench/gen_inputs.py <outdir>
-"""
 import os
 import pathlib
 import random
@@ -74,16 +70,6 @@ def slice_to(text, nbytes):
 
 
 def code_file():
-    """One TypeScript file shaped to catch the quadratics AST rules have actually shipped.
-
-    Every section targets a specific past bug family, so a regression shows up as wall time
-    rather than as a rule that quietly got slower:
-      - 5,000 methods in ONE class body: a `next_named_sibling()` step is O(index) per call.
-      - 20k comments and 20k string literals next to 2,000 regex hits: rules that ask
-        `in_comment_or_string` per match pay matches x spans.
-      - 200-level nesting: parent-chain walks.
-      - one ~200 KB line: anything that rescans to the line start, or from byte 0, per finding.
-    """
     parts = ["import { readFile, writeFile } from 'node:fs/promises';\n"]
     parts += [f"import {{ helper{i} }} from './mod{i}';\n" for i in range(200)]
     parts.append("import express from 'express';\nimport lodash from 'lodash';\n\n")
@@ -100,8 +86,6 @@ def code_file():
         parts.append(f"const label{i} = 'entry-{i}-payload-string-with-some-length';\n")
         parts.append(f"const note{i} = \"another {i} string literal, kept for the span count\";\n")
 
-    # Indentation makes each of these ~80 KB, so eight is enough to exercise the parent walks
-    # without the nesting section dominating the file's size.
     for i in range(8):
         parts.append(f"export function deep{i}(n: number): number {{\n")
         for d in range(200):

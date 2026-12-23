@@ -1,6 +1,3 @@
-"""results.json: the same numbers the markdown report holds, plus flagged lines, per-message
-tallies, rule metadata and a pooled per-rule scoreboard, for `bench/analyze_corpus.py` and
-`bench/render_report.py`."""
 import re
 import subprocess
 
@@ -13,8 +10,6 @@ RULE_TABLE_ROW = re.compile(
 
 
 def parse_rules(rules_md_text):
-    """The docs/rules.md rule table is the only place that records each rule's langs, natlangs and
-    one-line description; `--list-rules` carries neither langs nor description."""
     rules = {}
     for line in rules_md_text.splitlines():
         m = RULE_TABLE_ROW.match(line)
@@ -33,10 +28,6 @@ def rule_codes(binary):
 
 
 def load_rules(binary, rules_path):
-    """rules.md table vs `--list-rules`: a rule shipped but undocumented (or the reverse) would
-    silently drop out of every table downstream, so the mismatch is an error here -- and so
-    would an empty parse on either side, which a stale `--bin` or a reformatted table turns
-    into a vacuously matching pair of empty sets."""
     with open(rules_path, encoding="utf-8") as fh:
         rules = parse_rules(fh.read())
     codes = rule_codes(binary)
@@ -80,9 +71,7 @@ def _cell_hits(cell, code):
 
 
 def _pooled(cells, code, applicable, na_rules):
-    """Files hit / files total for `code`, pooled over `cells` that apply to it -- the
-    (h, a, b) building block of `scoreboard`, matching `bench/report_template.html`'s
-    `pooled(code, list)`."""
+    # mirrors pooled() in bench/report_template.html
     f = t = 0
     for c in cells:
         if code in applicable.get(c["lang"], ()) and code not in na_rules.get(c["dataset"], ()):
@@ -92,9 +81,7 @@ def _pooled(cells, code, applicable, na_rules):
 
 
 def _dataset_order(dataset_meta_by_name, cells_by_dataset):
-    """Reproduces `bench/report_template.html`'s `ORDER`: verified datasets first, then code
-    over prose, then a human split over AI-only, then alphabetical -- the order `dsHits`
-    lists a rule's firing datasets in."""
+    # mirrors ORDER in bench/report_template.html
     def key(name):
         cs = cells_by_dataset.get(name, ())
         verified = dataset_meta_by_name[name]["verified"]
@@ -105,14 +92,7 @@ def _dataset_order(dataset_meta_by_name, cells_by_dataset):
 
 
 def scoreboard(cells, applicable, rules, na_rules, dataset_meta_by_name):
-    """One row per rule code that appears in some `applicable[lang]`, pooling hit rates over
-    verified-human and plain-ai cells the way `bench/report_template.html`'s `sbRows` does, so
-    the page can render the scoreboard without recomputing the pooling itself.
-
-    `lift` is `None` for both the JS's `Infinity` (human rate 0, ai rate > 0) and its `NaN`
-    (both rates 0) cases -- the page already renders both as "-", and a rule with `verdict`
-    "nodata" never trusts `lift` either way.
-    """
+    # mirrors sbRows in bench/report_template.html
     cells_by_dataset = {}
     for c in cells:
         cells_by_dataset.setdefault(c["dataset"], []).append(c)

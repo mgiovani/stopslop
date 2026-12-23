@@ -15,16 +15,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-/// Metadata keys that carry a full generation prompt or workflow graph verbatim: A1111's
-/// `parameters`, ComfyUI's `workflow`, and the three InvokeAI variants. Compared with `==`
-/// against the whole key, never a substring match: this repo's own `assets/findings.png` carries
-/// a zTXt chunk keyed `Raw profile type icc` (an ICC color profile) and a real corpus file
-/// carries one keyed `author`, and both happen to contain "i" and other short fragments a loose
-/// substring panel could still snag on somewhere down the line -- exact equality is what
-/// actually rules that out, not caution.
-///
-/// Rejected: bare `prompt` as a key here, since any app can key its own text that way (a judgment
-/// call Tier A must not carry) and ComfyUI, which writes it, also writes `workflow`.
+// exact match; substrings snag unrelated keys
 pub static PROMPT_KEYS: &[&str] = &[
     "parameters",
     "workflow",
@@ -33,10 +24,7 @@ pub static PROMPT_KEYS: &[&str] = &[
     "invokeai_workflow",
 ];
 
-/// Whether this rule owns the field keyed `key` in `doc`, so the sibling image rules skip it:
-/// every `PROMPT_KEYS` field, plus ComfyUI's bare `prompt` once this rule fires on the file. Its
-/// JSON names ComfyUI beside the `workflow` field already reported here, one fact; a lone
-/// `prompt` stays open to the Tier B generator rule.
+// lone prompt key stays with generator rule
 pub(crate) fn owns_field(doc: &ImageDoc, key: &str) -> bool {
     PROMPT_KEYS.contains(&key) || (key == "prompt" && first_prompt_field(doc).is_some())
 }
@@ -47,12 +35,6 @@ fn first_prompt_field(doc: &ImageDoc) -> Option<&MetaField> {
         .find(|f| PROMPT_KEYS.contains(&f.key.as_str()))
 }
 
-/// Names the metadata container in every image rule's message using `doc.format`, replacing the
-/// generic "image metadata field" wording: PNG and WebP metadata lives in length-prefixed RIFF
-/// chunks, JPEG's in APPn segments -- different enough vocabulary that the wrong one reads as
-/// wrong to anyone who has opened a hex editor on either. Shared by all three image rules
-/// (SLOP046-048) rather than duplicated per file, same reasoning as `PROMPT_KEYS` being imported
-/// rather than re-listed.
 pub(crate) fn container_label(format: ImageFormat) -> &'static str {
     match format {
         ImageFormat::Png => "png chunk",
@@ -61,16 +43,7 @@ pub(crate) fn container_label(format: ImageFormat) -> &'static str {
     }
 }
 
-/// One diagnostic per file: this is a file-level fact ("this image carries a prompt chunk"), and
-/// a C2PA-style image can genuinely repeat the same signal in more than one field. Stops at the
-/// first match in `doc.fields` order (the order the container's own chunks/segments appear in),
-/// so the finding is deterministic regardless of how many prompt-shaped fields the file actually
-/// carries.
-///
-/// The message never quotes `field.value`: the keyword alone is the tell either way. When
-/// `field.compressed` is set (zTXt, or an iTXt with its compression flag on) the value is empty
-/// (see `MetaField::compressed`'s doc comment in image.rs), and the message says so explicitly
-/// rather than silently reading the same as an uncompressed hit.
+// never quote value; compressed ones are empty
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.image else { return };
     let Some(field) = first_prompt_field(doc) else {
@@ -109,8 +82,7 @@ mod tests {
 
     const PNG_SIG: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-    // ImageDoc::parse never validates the trailing CRC (image.rs's own doc comment says so), so
-    // these unit-test PNGs use a dummy one; only tests/image_fixtures.rs needs byte-valid CRCs.
+    // parser skips CRC, so a dummy works
     fn png(chunks: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = PNG_SIG.to_vec();
         for (chunk_type, data) in chunks {
@@ -180,7 +152,6 @@ mod tests {
         let diags = diagnostics_for(&bytes);
         assert_eq!(diags.len(), 1);
         assert!(diags[0].message.contains("workflow"));
-        // The value is compressed and empty; the message must not claim to quote it.
         assert!(!diags[0].message.contains("not-real-zlib-data"));
     }
 
