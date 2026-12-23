@@ -22,6 +22,15 @@ impl DepIndex {
     /// Manifests matching a config `exclude` glob are ignored, so fixture manifests cannot make
     /// the rest of the repo look undeclared.
     pub fn discover(roots: &[PathBuf], exclude: &[String]) -> DepIndex {
+        Self::discover_from(roots, exclude, Path::new(""), Path::new(""))
+    }
+
+    pub(crate) fn discover_from(
+        roots: &[PathBuf],
+        exclude: &[String],
+        cwd: &Path,
+        base: &Path,
+    ) -> DepIndex {
         let mut excluded = globset::GlobSetBuilder::new();
         for glob in exclude {
             if let Ok(g) = globset::Glob::new(crate::paths::strip_dot_slash(glob)) {
@@ -34,7 +43,12 @@ impl DepIndex {
         let mut manifests = Vec::new();
         let mut idx = DepIndex::default();
         for root in roots {
-            find_manifests(root, &excluded, &mut manifests, &mut idx.python_local);
+            find_manifests(
+                root,
+                &|p| excluded.is_match(crate::paths::glob_path(cwd, base, p)),
+                &mut manifests,
+                &mut idx.python_local,
+            );
         }
         for path in manifests {
             let Ok(text) = std::fs::read_to_string(&path) else {
@@ -74,10 +88,6 @@ fn local_key(dir: &Path) -> String {
     crate::paths::strip_dot_slash(&dir.to_string_lossy()).to_string()
 }
 
-fn is_excluded(path: &Path, excluded: &globset::GlobSet) -> bool {
-    excluded.is_match(crate::paths::strip_dot_slash(&path.to_string_lossy()))
-}
-
 fn note_python_module(
     dir: &Path,
     entry: &std::fs::DirEntry,
@@ -113,13 +123,13 @@ fn record_siblings(dir: &Path, local: &mut HashMap<String, HashSet<String>>) {
 
 fn find_manifests(
     root: &Path,
-    excluded: &globset::GlobSet,
+    excluded: &impl Fn(&Path) -> bool,
     out: &mut Vec<PathBuf>,
     local: &mut HashMap<String, HashSet<String>>,
 ) {
     if root.is_file() {
         record_siblings(root.parent().unwrap_or(Path::new(".")), local);
-        if is_manifest_name(root) && !is_excluded(root, excluded) {
+        if is_manifest_name(root) && !excluded(root) {
             out.push(root.to_path_buf());
         }
         // A file argument has no subtree to search, so climb instead: `stopslop --check-imports
@@ -128,7 +138,7 @@ fn find_manifests(
         for dir in root.ancestors().skip(1) {
             for name in MANIFEST_NAMES {
                 let p = dir.join(name);
-                if p.is_file() {
+                if p.is_file() && !excluded(&p) {
                     out.push(p);
                 }
             }
@@ -157,9 +167,7 @@ fn find_manifests(
                 continue;
             }
             find_manifests(&entry.path(), excluded, out, local);
-        } else if name.is_some_and(|n| MANIFEST_NAMES.contains(&n))
-            && !is_excluded(&entry.path(), excluded)
-        {
+        } else if name.is_some_and(|n| MANIFEST_NAMES.contains(&n)) && !excluded(&entry.path()) {
             out.push(entry.path());
         }
     }

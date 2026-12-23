@@ -29,19 +29,25 @@ pub const PROSE_LANGS: &[Lang] = &[Lang::Md, Lang::Mdx, Lang::Txt, Lang::Rst, La
 pub const STYLE_LANGS: &[Lang] = &[Lang::Css, Lang::Html, Lang::Tsx];
 pub const IMAGE_LANGS: &[Lang] = &[Lang::Image];
 
-/// A `.min.css` bundle is one giant line of generated rules; reading it costs a full parse for
+/// A `.min.css` or `.min.js` bundle is one giant line of generated code; reading it costs a full parse for
 /// findings nobody can act on.
-fn is_minified_css(p: &Path) -> bool {
-    p.file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.ends_with(".min.css"))
+fn is_minified(p: &Path) -> bool {
+    p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+        [".min.css", ".min.js", ".min.mjs", ".min.cjs"]
+            .iter()
+            .any(|ext| n.ends_with(ext))
+    })
 }
 
 impl Lang {
     pub fn from_path(p: &Path) -> Option<Lang> {
+        if is_minified(p) {
+            return None;
+        }
         match p.extension()?.to_str()? {
             "ts" | "mts" | "cts" => Some(Lang::Ts),
-            "tsx" => Some(Lang::Tsx),
+            // JSX is common in plain `.js`, and only the TSX grammar reads it.
+            "tsx" | "jsx" | "js" | "mjs" | "cjs" => Some(Lang::Tsx),
             "py" | "pyi" => Some(Lang::Python),
             "go" => Some(Lang::Go),
             "rs" => Some(Lang::Rust),
@@ -52,7 +58,7 @@ impl Lang {
             "html" | "htm" => Some(Lang::Html),
             // tree-sitter-css has no SCSS grammar: plain declarations parse, but `$var:` and
             // `@include` can hide a neighbouring declaration.
-            "css" | "scss" if !is_minified_css(p) => Some(Lang::Css),
+            "css" | "scss" => Some(Lang::Css),
             "png" | "jpg" | "jpeg" | "webp" => Some(Lang::Image),
             _ => None,
         }
@@ -139,7 +145,13 @@ mod path_tests {
         for name in ["a.css", "dir/a.scss", "a.module.css"] {
             assert_eq!(Lang::from_path(Path::new(name)), Some(Lang::Css), "{name}");
         }
-        for name in ["a.min.css", "dist/app.min.css"] {
+        for name in [
+            "a.min.css",
+            "dist/app.min.css",
+            "a.min.js",
+            "a.min.mjs",
+            "a.min.cjs",
+        ] {
             assert_eq!(Lang::from_path(Path::new(name)), None, "{name}");
         }
     }
