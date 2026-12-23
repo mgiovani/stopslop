@@ -5,6 +5,13 @@ migration notes live here.
 
 ## Unreleased
 
+- SLOP016 has a Brazilian Portuguese vocabulary panel, scored separately from
+  the English one. It is on by default; `language = "en"` turns it off.
+- SLOP016's English panel adds `comprehending`, `endeavors`, `expediting`,
+  `formidable`, `intricately`, `surpass` and `unraveling`, and drops
+  `emblematic`, `performant`, `salient` and `ubiquitous`.
+- SLOP027 no longer counts `basically`, `clearly`, `essentially` or
+  `obviously`, which human prose uses at least as often as generated prose.
 - JavaScript (`.js`, `.mjs`, `.cjs`) and JSX (`.jsx`) files are now linted with
   the TSX rules, design checks included. A CI run that covered `.` can fail on
   Tier A findings in files it used to skip; `exclude` or a baseline holds them

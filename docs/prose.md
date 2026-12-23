@@ -55,9 +55,17 @@ lexicons a rule's phrase panels actually cover, listed per rule in the `NL`
 column of the [rule table](rules.md). Structural and statistical rules (AST shape, punctuation,
 density) need no lexicon and already run on pt-BR text. Phrase-panel rules
 gain a pt-BR panel one rule at a time, each proven by a fixture under
-`tests/fixtures/markdown/pt-br/` before the rule may list `pt-BR`; SLOP014
-(cliché phrases), SLOP016 (vocabulary), and SLOP032 (hyphenated-compound
-overuse) still stay English-only, and
+`tests/fixtures/markdown/pt-br/` before the rule may list `pt-BR`.
+SLOP016 counts English and Brazilian Portuguese vocabulary separately. A
+document must reach both the density and distinct-word thresholds in one
+language. The pt-BR panel requires at least 150 words, three distinct
+word forms and seven occurrences per 1,000 words. Each occurrence counts once.
+We selected words whose share of Brazilian-affiliated Portuguese abstracts
+in 2024 exceeded the trend projected from 2021 and 2022, then calibrated
+the thresholds on [DiplomatrixBR essays](https://huggingface.co/datasets/melll-uff/diplomatrixbr-gen).
+
+SLOP014 (cliché phrases) and SLOP032 (hyphenated-compound
+overuse) remain English-only, and
 [issue #30](https://github.com/mgiovani/stopslop/issues/30) tracks the rest.
 `pt` and `pt-PT` both resolve to the same Brazilian lexicon as `pt-BR`, a
 best-effort alias rather than a separate European-Portuguese panel. An HTML
