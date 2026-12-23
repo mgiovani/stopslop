@@ -117,6 +117,8 @@ file under `[per-file-ignores]`. A file that has to stay long takes
 | SLOP058 | verbosity | High connective density | B, off | Markdown, MDX, Text, reST, HTML | en | At least two paragraphs of 50+ words and three or more sentences each use basic connectives for at least 10% of their words |
 | SLOP059 | verbosity | Sentence simplicity | B, off | Markdown, MDX, Text, reST, HTML | en | Across 15+ statements of six or more words, at most 10% contain an explicit subordination marker |
 | SLOP060 | artifact | Prose line outside a comment | B, on | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | An unindented sentence of four or more words sitting in source with no comment marker or quotes around it (`Here is the fixed code:`, `This function reads the file and prints it.`), the explanation half of a pasted chat reply. Reads only lines the parser could not make sense of, so a file that parses never fires. Consecutive lines give one finding |
+| SLOP061 | artifact | File name comment at the top | B, on | JS, TS, JSX, TSX, Go | en, pt-BR | A first comment that holds only a file name (`// utils.ts`, `// cmd/api/main.go`), the label a chat answer puts above a code block. A shebang or `"use client"` line may sit above it. A header block that continues on the next line, such as a license, and generated files are exempt |
+| SLOP062 | verbosity | Comment narrates the imports | B, on | JS, TS, JSX, TSX | en | A non-doc comment that opens by announcing the imports (`// Import necessary libraries`, `// Load required modules`). The restatement rule leaves these lines to this one |
 | OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Tool directives (`/** @type`, `//export`), license headers, `# Safety` sections and generated files are exempt |
 | OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Shebangs, linter and compiler directives, `SAFETY:` notes, license headers, PEP 723 script blocks, cgo preambles, Go example `Output:` blocks and generated files are exempt |
 | OPN003 | opinionated | File over 300 lines | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A file with more than 300 lines, blank lines included. Rust's inline `#[cfg(test)]` modules do not count, and generated files are exempt. For another cap, use a `max-lines` [custom rule](configuration.md#file-rules) |
@@ -129,7 +131,7 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   the run (exit 1) and blocks CI.
 - **Tier A, off by default (3 rules)**: the `opinionated` group. The checks are
   mechanical, but the policy is a taste, so you opt in by name.
-- **Tier B, on by default (38 rules)**: everything else except SLOP010,
+- **Tier B, on by default (40 rules)**: everything else except SLOP010,
   SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
   heuristics) that warn without ever exiting 1. Expect some noise; silence

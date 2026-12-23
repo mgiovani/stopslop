@@ -4,6 +4,7 @@ pub mod citation;
 pub mod demo_block;
 pub mod elision;
 pub mod fence;
+pub mod filename_comment;
 pub mod html_title;
 pub mod preamble;
 pub mod residue;
