@@ -80,7 +80,7 @@ def self_check():
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Render the standalone corpus scorecard from results.json and analysis.json.")
     ap.add_argument("--results", default="target/corpus/results.json")
     ap.add_argument("--analysis", default="target/corpus/analysis.json",
                      help="optional; the candidate section is hidden without it")

@@ -75,7 +75,7 @@ def parse_local(spec):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Per-rule hit rate for the registered rules across a labelled human-vs-AI corpus registry.")
     ap.add_argument("--bin", default="target/release/stopslop", help="stopslop binary to lint each cell with")
     ap.add_argument("--dir", default="target/corpus",
                      help="corpus root: cache/<dataset>/ plus a rebuilt <dataset>/<label>/<lang>/ per cell")

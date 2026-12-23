@@ -950,7 +950,7 @@ def self_check():
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Deterministic analysis over the corpus `bench/score_corpus.py` materialized and scored.")
     ap.add_argument("--dir", default="target/corpus", help="corpus root written by score_corpus.py")
     ap.add_argument("--results", default="target/corpus/results.json", help="results.json from score_corpus.py")
     ap.add_argument("--candidates", default="bench/candidates.toml", help="candidate table to measure")

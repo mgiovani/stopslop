@@ -656,7 +656,7 @@ def self_check():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Synthesize AI-authored corpus cells for cells no public dataset covers.")
     parser.add_argument("--cells", default=",".join(CELLS), help="comma-separated cell names")
     parser.add_argument("--limit", type=int, default=200, help="max files per cell")
     parser.add_argument("--dir", default="target/corpus", help="output root")
