@@ -1,8 +1,7 @@
 use crate::context::{walk_tree, NodeIndex, TextNode};
 use crate::lang::{ts_language, Lang};
-use crate::prose::{compute_line_starts, ProseDoc};
+use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
 use std::borrow::Cow;
-use std::cell::Cell;
 use tree_sitter::{Node, Parser, Point, Range};
 
 /// One `property: value` pair, wherever it was written: a CSS declaration, a `style="..."`
@@ -37,9 +36,7 @@ pub struct StyleDoc<'a> {
     pub class_lists: Vec<Vec<ClassToken<'a>>>,
     source: &'a str,
     line_starts: Vec<usize>,
-    /// (byte, column) of the last `line_col` answer, so ascending queries on one line count
-    /// characters from there instead of from the line start (a minified stylesheet is one line).
-    col_memo: Cell<(usize, usize)>,
+    col_memo: ColumnMemo,
 }
 
 impl<'a> StyleDoc<'a> {
@@ -135,7 +132,7 @@ impl<'a> StyleDoc<'a> {
             class_lists,
             source,
             line_starts,
-            col_memo: Cell::new((0, 1)),
+            col_memo: ColumnMemo::default(),
         }
     }
 
@@ -145,22 +142,7 @@ impl<'a> StyleDoc<'a> {
     }
 
     pub fn line_col(&self, byte: usize) -> (usize, usize) {
-        let byte = byte.min(self.source.len());
-        let idx = self.line_starts.partition_point(|&s| s <= byte) - 1;
-        let line_start = self.line_starts[idx];
-        let (memo_byte, memo_col) = self.col_memo.get();
-        let (from, col) = if (line_start..=byte).contains(&memo_byte) {
-            (memo_byte, memo_col)
-        } else {
-            (line_start, 1)
-        };
-        let col = col
-            + self
-                .source
-                .get(from..byte)
-                .map_or(byte - from, |s| s.chars().count());
-        self.col_memo.set((byte, col));
-        (idx + 1, col)
+        self.col_memo.line_col(&self.line_starts, self.source, byte)
     }
 }
 
@@ -630,7 +612,7 @@ mod tests {
     fn line_col_survives_a_byte_inside_a_multibyte_character() {
         let doc = css("a { content: \"\u{e9}\" }\n");
         let mid = doc.source.find('\u{e9}').unwrap() + 1;
-        assert_eq!(doc.line_col(mid).0, 1);
+        assert_eq!(doc.line_col(mid), (1, 15));
         assert_eq!(doc.line_col(usize::MAX).0, 2);
     }
 
