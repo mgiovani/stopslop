@@ -14,7 +14,8 @@ imports, the stdlib/wrapper/single-implementation heuristics, and
   `fixtures`, `fixture`, `mocks`, `mock`, `examples`, `example`, `vendor`,
   `node_modules`, or `generated`.
 - Filenames matching `test_*`, `conftest.py`, `*_test.go`, `*_test.py`,
-  `*.test.ts(x)`, `*.spec.ts(x)`, `*.pyi`, `*.pb.go`, `*_pb2.py`, `*.min.js`.
+  `*.test.*` and `*.spec.*` for every JavaScript and TypeScript extension,
+  `*.pyi`, `*.pb.go`, `*_pb2.py`.
 
 SLOP001–004 (the junk-text rules) are **not** path-gated: a leaked chat
 preamble or elision comment is junk in a test file too.

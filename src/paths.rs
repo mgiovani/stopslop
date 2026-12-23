@@ -33,14 +33,15 @@ pub fn is_test_path(display_path: &str) -> bool {
         || name == "conftest.py"
         || name.ends_with("_test.go")
         || name.ends_with("_test.py")
-        || name.ends_with(".test.ts")
-        || name.ends_with(".test.tsx")
-        || name.ends_with(".spec.ts")
-        || name.ends_with(".spec.tsx")
+        || name.rsplit_once('.').is_some_and(|(stem, ext)| {
+            matches!(
+                ext,
+                "ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs"
+            ) && (stem.ends_with(".test") || stem.ends_with(".spec"))
+        })
         || name.ends_with(".pyi")
         || name.ends_with(".pb.go")
         || name.ends_with("_pb2.py")
-        || name.ends_with(".min.js")
 }
 
 /// The path a project glob is matched against: relative to `base`, or as spelled when it lies
@@ -67,15 +68,23 @@ pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-mod glob_path_tests {
-    use super::glob_path;
-    use std::path::Path;
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_javascript_test_and_spec_files() {
+        for ext in ["mts", "cts", "js", "jsx", "mjs", "cjs"] {
+            assert!(is_test_path(&format!("src/form.test.{ext}")));
+            assert!(is_test_path(&format!("src/form.spec.{ext}")));
+            assert!(!is_test_path(&format!("src/form.{ext}")));
+        }
+    }
 
     #[test]
     fn outside_paths_keep_their_spelling() {
-        let (cwd, base) = (Path::new("/work/app"), Path::new("/work/app"));
+        let base = Path::new("/work/app");
         for path in ["../ext/e.md", "/elsewhere/build/e.md"] {
-            assert_eq!(glob_path(cwd, base, Path::new(path)), Path::new(path));
+            assert_eq!(glob_path(base, base, Path::new(path)), Path::new(path));
         }
     }
 
