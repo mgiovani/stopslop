@@ -2,7 +2,7 @@ import sys
 
 import anthropic
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-opus-5-6"
 PRICE_PER_MTOK = {DEFAULT_MODEL: (4.0, 20.0)}
 ASSUMED_INPUT_TOKENS = 200
 ASSUMED_OUTPUT_TOKENS = 800
