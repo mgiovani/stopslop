@@ -3,6 +3,16 @@
 Notable changes per release. The README describes current behavior only;
 migration notes live here.
 
+## Unreleased
+
+### Changed
+
+- `exclude` and `[per-file-ignores]` globs resolve from the directory of the
+  project's `stopslop.toml`, so a run from a subdirectory gives the same result
+  as a run from the root.
+- `exclude` now applies to files named on the command line, including the file
+  lists a pre-commit hook passes. Use `--no-config` to lint an excluded file.
+
 ## 0.7.1
 
 ### Fixed
