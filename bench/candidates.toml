@@ -157,7 +157,7 @@ scope = "file-first-line"
 ignorecase = true
 regex = '''^\s*(rust|python|typescript|javascript|golang|go|ts|js|py|bash|sh|json|cpp|java)[,:]?\s*$'''
 relation = "extend SLOP003; the same paste artifact with the backticks already stripped"
-tier = "B"
+tier = "A"
 notes = """Only a chat reply carries a fence, and when the backticks are removed the language
 tag survives as a line that is not valid syntax in any of these languages. The head-of-file
 scope is load-bearing: the same word appears mid-file as a legitimate identifier. Shipped
@@ -208,8 +208,8 @@ notes = """A prose sentence at file scope with no comment marker and no quotes, 
 does not parse: the chat reply minus the fence. This line regex is a weak proxy and hits
 docstrings and block-comment interiors, which is why the human rate is not zero; a real rule
 would read tree-sitter ERROR nodes and exclude comment and string spans, and only that
-implementation can be measured honestly. Compiled rule, 2026-12-23: 68/500 semeval13
-ai-adversarial Python, 12 files across the plain AI cells, and 3 human files (2 in rosetta
+implementation can be measured honestly. Compiled rule, 2026-12-23: 77/500 semeval13
+ai-adversarial Python, 19 files across the plain AI cells, and 3 human files (2 in rosetta
 Python, 1 in hairosetta TypeScript), all three real prose pasted outside a comment. Dropping the
 unindented requirement adds JSX text in .ts files and cut-off block comments from human code."""
 
@@ -222,7 +222,7 @@ natlangs = "en"
 scope = "line"
 ignorecase = true
 regex = '''^[ \t]*here(?: is|['\u2019]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):'''
-relation = "extend SLOP011; SLOP002 owns the comment form"
+relation = "extend SLOP011; in code comments SLOP002 owns only the contracted Here's the form"
 tier = "A"
 notes = """Measured 2026-12-23: no human file and no AI file. The AI prose cells hold essays and
 answers, not code replies, so the corpus shows the phrase is rare in human docs and cannot show
