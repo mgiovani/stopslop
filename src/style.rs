@@ -171,24 +171,19 @@ fn split_variant(token: &str) -> (&str, &str) {
     (variant, rest.trim_start_matches('!').trim_end_matches('!'))
 }
 
-/// Parses `source` once per `<style>` body range. Ranges must be sorted and disjoint to be set
-/// together; if the grammar rejects the set, each range is parsed alone so a bad one loses only
-/// itself.
+/// Parses each `<style>` body on its own: a stray quote or CDATA marker in one would otherwise
+/// swallow every stylesheet after it.
 fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
     let mut parser = Parser::new();
     parser
         .set_language(&ts_language(Lang::Css))
         .expect("bundled css grammar");
-    let together = parser.set_included_ranges(ranges).is_ok();
-    let batches: Vec<&[Range]> = if together {
-        vec![ranges]
-    } else {
-        ranges.chunks(1).collect()
-    };
-    batches
-        .into_iter()
-        .filter_map(|batch| {
-            parser.set_included_ranges(batch).ok()?;
+    ranges
+        .iter()
+        .filter_map(|range| {
+            parser
+                .set_included_ranges(std::slice::from_ref(range))
+                .ok()?;
             parser.parse(source, None)
         })
         .collect()
@@ -621,18 +616,23 @@ mod tests {
     }
 
     #[test]
-    fn rejected_style_ranges_fall_back_to_one_parse_per_range() {
-        let src = "a { color: red } b { color: blue }";
-        let range = |s: usize, e: usize| Range {
-            start_byte: s,
-            end_byte: e,
-            start_point: Point { row: 0, column: s },
-            end_point: Point { row: 0, column: e },
-        };
-        let overlapping = [range(0, 20), range(10, 34)];
-        assert_eq!(css_trees(src, &overlapping).len(), 2);
-        let disjoint = [range(0, 16), range(17, 34)];
-        assert_eq!(css_trees(src, &disjoint).len(), 1);
+    fn a_broken_style_body_does_not_swallow_the_next_one() {
+        for broken in [
+            "<svg><style><![CDATA[ .a { color: red } ]]></style></svg>",
+            "<template><style>.a { content: \"x</style></template>",
+            "<style>.a { content: \"x</style>",
+        ] {
+            let src = format!(
+                "{broken}
+<style>.b {{ color: blue }}</style>
+"
+            );
+            let doc = html(&src);
+            assert!(
+                doc.decls.iter().any(|d| d.value.trim() == "blue"),
+                "{broken}"
+            );
+        }
     }
 
     #[test]

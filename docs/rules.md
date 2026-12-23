@@ -131,7 +131,9 @@ releases.
 
 The `design` group reads three places a generated UI keeps its styling:
 `.css`/`.scss` files, `<style>` bodies and `style=`/`class=` attributes in
-`.html`, and `style={{ }}` objects plus `className` strings in `.tsx`. One
+`.html`, and `style={{ }}` objects plus `className` strings in `.tsx`. In
+`.html` that includes markup the prose rules skip, such as `<svg>`,
+`<template>`, `<pre>` and `<code>`. One
 `StyleDoc` per file holds the declarations and the utility-class lists, so a
 rule never re-parses a stylesheet. SCSS parses with the plain CSS grammar:
 nesting and plain declarations work, but `$variables` and `@include` can hide a

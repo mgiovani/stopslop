@@ -232,23 +232,22 @@ impl<'a> ProseDoc<'a> {
         url_spans.sort_unstable_by_key(|&(s, _)| s);
         let url_spans = merge_overlapping(url_spans);
         let words = masked.split_whitespace().count();
-        let comments = scan_visible_comments(source, &masked, &line_starts);
         let columns = ColumnMemo::default();
-        let attr_values = scan
-            .attrs
-            .iter()
-            .map(|&(s, e)| {
-                let (line, col) = columns.line_col(&line_starts, source, s);
-                TextNode {
-                    text: &source[s..e],
-                    start_byte: s,
-                    end_byte: e,
-                    line,
-                    col,
-                    is_doc: false,
-                }
-            })
-            .collect();
+        let text_node = |&(s, e): &(usize, usize)| {
+            let (line, col) = columns.line_col(&line_starts, source, s);
+            TextNode {
+                text: &source[s..e],
+                start_byte: s,
+                end_byte: e,
+                line,
+                col,
+                is_doc: false,
+            }
+        };
+        let mut comments = scan_visible_comments(source, &masked, &line_starts);
+        // Design rules report inside hidden subtrees, so a directive there has to reach them.
+        comments.extend(scan.hidden_directives.iter().map(text_node));
+        let attr_values = scan.attrs.iter().map(text_node).collect();
 
         // A leaf block is one paragraph. A block holding another block keeps the text before
         // that child, because tree-sitter-html leaves an unclosed `<p>` open across the list
@@ -978,6 +977,7 @@ struct HtmlScan {
     footers: Vec<(usize, usize)>,
     style_ranges: Vec<(usize, usize)>,
     hidden_style_attrs: Vec<(usize, usize)>,
+    hidden_directives: Vec<(usize, usize)>,
 }
 
 /// The document's declared language from its root `<html lang="...">` start tag, read off the
@@ -1076,6 +1076,14 @@ fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlSc
                     .push((node.start_byte(), node.end_byte()));
             }
             false
+        }
+        "comment" if node.start_byte() < hidden_until => {
+            let body = crate::suppress::comment_body(&prepared[node.byte_range()]);
+            if body.starts_with("ai-slop-ignore") {
+                scan.hidden_directives
+                    .push((node.start_byte(), node.end_byte()));
+            }
+            true
         }
         _ if node.start_byte() < hidden_until => true,
         "element" | "script_element" | "style_element" => {
