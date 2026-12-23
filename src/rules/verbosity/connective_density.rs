@@ -15,12 +15,8 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// Bao et al. (https://arxiv.org/abs/2505.12218, Table 4) give examples of basic
-// connectives. We approximate them with English coordinating conjunctions.
 const CONNECTIVES: &[&str] = &["for", "and", "nor", "but", "or", "yet", "so"];
 
-// Local corpus thresholds for Bao et al.'s frequency measure (Table 7).
-// Requiring a second dense paragraph lets a single extended comparison pass.
 const MIN_WORDS: usize = 50;
 const MIN_SENTENCES: usize = 3;
 const MIN_PERCENT: usize = 10;
@@ -42,8 +38,12 @@ fn dense(text: &str) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let mut blocks = doc.paragraph_blocks().iter().filter(|b| dense(&b.text));
+    let mut blocks = doc
+        .paragraph_blocks()
+        .iter()
+        .filter(|b| !b.text.starts_with('>') && dense(&b.text));
     let Some(first) = blocks.next() else { return };
+    // One extended comparison is ordinary; the tell is a second dense paragraph.
     if blocks.next().is_some() {
         let (line, col) = doc.line_col(first.first_byte);
         out.push(Diagnostic::at(
@@ -101,9 +101,9 @@ mod tests {
     }
 
     #[test]
-    fn lists_and_fences_do_not_supply_a_second_paragraph() {
+    fn lists_fences_and_quotes_do_not_supply_a_second_paragraph() {
         let p = at_threshold();
-        let src = format!("{p}\n\n- {p}\n\n```\n{p}\n```");
+        let src = format!("{p}\n\n- {p}\n\n> {p}\n\n```\n{p}\n```");
         assert!(diagnostics_for(&src).is_empty());
     }
 

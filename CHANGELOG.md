@@ -14,6 +14,8 @@ migration notes live here.
 
 - SLOP041 now requires both uniform sentence lengths and repeated word
   trigrams. Low vocabulary diversity no longer contributes to a warning.
+  Baselined SLOP041 findings whose message named the type-token ratio come
+  back; rerun `--write-baseline`.
 
 ## 0.7.1
 

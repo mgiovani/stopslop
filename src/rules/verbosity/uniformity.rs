@@ -1,6 +1,5 @@
-//! SLOP041 measures document-wide sentence-length variation and repeated word trigrams.
-//! Requiring both signals avoids flagging narrow technical prose solely for its vocabulary
-//! and distinguishes document-level repetition from SLOP030's paragraph-level rhythm check.
+//! Both signals must trip: narrow technical prose legitimately repeats its vocabulary, and flat
+//! rhythm alone is SLOP030's paragraph-level finding.
 
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
@@ -22,8 +21,6 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const MIN_DOC_WORDS: usize = 200;
-/// Lexical diversity is omitted because its direction varies across corpora and models
-/// (Kendro et al., 2026, https://doi.org/10.1111/ijal.70115).
 const BURSTINESS_THRESHOLD: f64 = 0.45;
 const TRIGRAM_REPETITION_THRESHOLD: f64 = 0.04;
 // Cap the sample to bound the trigram set's memory on large documents.
@@ -196,7 +193,7 @@ mod tests {
     fn trigram_repetition_windowed_to_first_window_words() {
         // Every word beyond TRIGRAM_WORD_WINDOW is fresh and unique; if it leaked into the
         // computation it would pull the ratio down. It must not: only the first
-        // TRIGRAM_WORD_WINDOW words are counted, same idea as the TTR window test above.
+        // TRIGRAM_WORD_WINDOW words are counted.
         let mut words: Vec<String> =
             std::iter::repeat_n("same".to_string(), TRIGRAM_WORD_WINDOW).collect();
         let without_tail = trigram_repetition(&words);

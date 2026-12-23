@@ -17,8 +17,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// Bao et al. (2025, arXiv:2505.12218, Table 3) motivate the direction. The local
-// corpus sets the cutoffs for this lexical proxy, which cannot see implicit clauses.
 const MIN_STATEMENTS: usize = 15;
 const MAX_MARKED_PERCENT: usize = 10;
 // Exclude the short fragments already handled by SLOP030.
@@ -28,9 +26,10 @@ static SUBORDINATOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:after|although|because|before|unless|whereas|when|whenever|where|wherever|while|if|since|though|whether|who|whom|whose|which|that)(?-u:\b)").unwrap()
 });
 
-// Absence of English markers means little in the default multilingual run.
+// Missing English markers mean nothing in another language. `is`, `in`, `it` and `was` stay out
+// because German and Dutch spell them the same way.
 static ENGLISH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:the|of|to|is|in|it|they|this|was|are|with)(?-u:\b)").unwrap()
+    Regex::new(r"(?i)(?-u:\b)(?:the|and|of|from|they|this|are|with)(?-u:\b)").unwrap()
 });
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -132,7 +131,13 @@ mod tests {
     #[test]
     fn requires_english_even_in_the_default_union() {
         let pt = "O trem saiu da estação às oito horas. ".repeat(15);
-        assert!(diagnostics_for(&pt).is_empty());
+        for other in [
+            &pt,
+            &"Der Zug stand in der Halle am Morgen. ".repeat(15),
+            &"De trein is vandaag in het station gebleven. ".repeat(15),
+        ] {
+            assert!(diagnostics_for(other).is_empty(), "{other}");
+        }
         assert!(diagnostics_for(&format!("{pt}{}", SIMPLE.repeat(14))).is_empty());
     }
 }

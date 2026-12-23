@@ -53,6 +53,7 @@ SLOP059 looks for explicit clause markers such as *because* or *which* in
 statements ending in a period. At least half the statements must contain
 common English words. The rule misses clauses that omit the marker.
 It also counts "that" when it points to a noun, as in "that train".
+Both skip Markdown block quotes, but not `<blockquote>` text in HTML.
 
 Every enabled rule runs every natural-language panel it declares, on every document,
 by default: nothing to configure, nothing to detect. `Lang` is the file
