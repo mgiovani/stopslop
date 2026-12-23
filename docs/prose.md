@@ -59,7 +59,7 @@ gain a pt-BR panel one rule at a time, each proven by a fixture under
 SLOP016 counts English and Brazilian Portuguese vocabulary separately. A
 document must reach both the density and distinct-word thresholds in one
 language. The pt-BR panel requires at least 150 words, three distinct
-markers and seven occurrences per 1,000 words. Each occurrence counts once.
+word forms and seven occurrences per 1,000 words. Each occurrence counts once.
 We selected words whose share of Brazilian-affiliated Portuguese abstracts
 in 2024 exceeded the trend projected from 2021 and 2022, then calibrated
 the thresholds on [DiplomatrixBR essays](https://huggingface.co/datasets/melll-uff/diplomatrixbr-gen).

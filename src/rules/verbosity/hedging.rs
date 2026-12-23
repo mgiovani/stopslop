@@ -9,9 +9,6 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// Apply the vocabulary rule’s trend comparison to complete hedge phrases and stacks
-/// in each language. A rise or decline in one component cannot establish the trend
-/// of the phrase. Check repeated phrases and isolated stacks separately on labelled prose.
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP015",
     name: "Hedging & filler-phrase density",

@@ -8,13 +8,6 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// For each language, count the share of documents containing each word form by year
-/// in comparable genres. Following Kobak et al., project the pre-LLM trend two years
-/// forward (3 × the last share minus 2 × the previous share). Rank observed usage by
-/// both ratio and gap over that baseline. Exclude topic terms and spans owned elsewhere.
-/// Check declines across inflections and other corpora before retiring a word family.
-/// For pt-BR, select style words on development essays and maximize generated coverage
-/// at zero human hits. Reserve later exam years for one evaluation of the frozen gates.
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP016",
     name: "Overused-vocabulary density",
@@ -30,6 +23,7 @@ static VOCAB_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(?:abrangendo|abrangente|abordagem|assegurando|complexas|complexo|compreensão|cruciais|cuidadosa|desempenha|detalhada|distintas|eficazes|enfatiza|enfatizando|especialmente|essenciais|frequentemente|fundamentada|garantindo|implicações|incluindo|integrada|maximizar|oferecendo|positivamente|profunda|profundidade|refletindo|significativos|sugerindo|utilizando|valiosas)(?-u:\b)").unwrap()
 });
 
+/// Every marker is an ordinary word, so only density plus breadth across a document counts.
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     // Mixed prose can qualify twice. Report only the earliest independently qualifying panel.

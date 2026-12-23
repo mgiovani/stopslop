@@ -3,6 +3,21 @@
 Notable changes per release. The README describes current behavior only;
 migration notes live here.
 
+## Unreleased
+
+### Added
+
+- SLOP016 has a Brazilian Portuguese vocabulary panel, scored separately from
+  the English one. It is on by default; `language = "en"` turns it off.
+
+### Changed
+
+- SLOP016's English panel adds `comprehending`, `endeavors`, `expediting`,
+  `formidable`, `intricately`, `surpass` and `unraveling`, and drops
+  `emblematic`, `performant`, `salient` and `ubiquitous`.
+- SLOP027 no longer counts `basically`, `clearly`, `essentially` or
+  `obviously`, which human prose uses at least as often as generated prose.
+
 ## 0.7.1
 
 ### Fixed

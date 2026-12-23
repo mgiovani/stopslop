@@ -1,8 +1,3 @@
-//! For each language, compare document rates before and after LLM adoption
-//! against the pre-release trend. Check candidates on matched human and generated
-//! texts using the same position gate. Count whole phrases separately because
-//! a change in one word's frequency says little about the phrase.
-
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
