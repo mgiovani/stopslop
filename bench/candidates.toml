@@ -189,10 +189,17 @@ ignorecase = false
 regex = '''^(Em (conclus[ãa]o|suma|resumo|s[íi]ntese)|Por fim|Concluindo|Resumindo|Em [úu]ltima an[áa]lise|In conclusion|In summary|To sum up|To summarize|Overall|Ultimately|In short|All in all|To conclude|In closing),'''
 relation = "extend SLOP029; recap.rs gates the same panel at a 20-word kicker so a long conclusion passes"
 tier = "B"
+shipped = "SLOP029"
 notes = """The measured word counts of real hits overlap almost completely between the splits,
 so length is descriptive noise, not a discriminator. In Portuguese the shape is also what ENEM
 essay pedagogy teaches, so the human student-essay rate is high on purpose: read the pt-BR row
-as a genre marker, and the doubled close as the separating form."""
+as a genre marker, and the doubled close as the separating form.
+Shipped 2026-12-23 for English only, and only when a comma follows the opener. Compiled rule,
+closing blocks flagged: verified human 6/4176 (0.14%, all beemo, gpt2-output or hc3), plain AI
+205/4498 (4.56%), spread over semeval24-m4 (12.60%), ghostbuster (12.00%), pan25 (7.20%,
+unverified), beemo (4.80%) and hc3 (3.40%). Portuguese keeps the 20-word cap: without
+Diplomatrix the plain AI cell (wetbench-pt) reads 0/500 with no cap at all, while the unverified
+essay-br human essays reach 5.20%. The pooled 8.30% above was mostly Diplomatrix."""
 
 [[candidate]]
 name = "Chat prose leaked outside any comment or string"
