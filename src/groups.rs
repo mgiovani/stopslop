@@ -55,7 +55,25 @@ pub static GROUPS: &[(&str, &[&str])] = &[
         "design",
         &["SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056"],
     ),
+    // House policy rather than AI tells, so only this name, `OPN` or an exact code selects it.
+    (OPINIONATED, &["OPN001", "OPN002", "OPN003"]),
 ];
+
+const OPINIONATED: &str = "opinionated";
+
+/// `expand` for `select`: there `ALL` skips the opinionated group, so nobody gets a house policy
+/// they did not ask for. `ignore`, suppressions and per-file ignores keep the full `ALL`.
+pub fn expand_select(pats: &[String]) -> Vec<String> {
+    pats.iter()
+        .flat_map(|p| {
+            let mut codes = expand(std::slice::from_ref(p));
+            if p == "ALL" {
+                codes.retain(|c| group_of(c) != OPINIONATED);
+            }
+            codes
+        })
+        .collect()
+}
 
 /// The group a code belongs to, for `--list-rules`. `SLOP9NN` codes are user-defined
 /// (`crate::custom`), special-cased here the same way `ALL` is special-cased in `expand` below --
@@ -134,6 +152,15 @@ mod tests {
     fn group_of_slop9_prefix_is_custom() {
         assert_eq!(group_of("SLOP900"), "custom");
         assert_eq!(group_of("SLOP999"), "custom");
+    }
+
+    #[test]
+    fn select_all_skips_opinionated_until_named() {
+        let codes =
+            |pats: &[&str]| expand_select(&pats.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+        assert!(!codes(&["ALL"]).iter().any(|c| c.starts_with("OPN")));
+        assert!(codes(&["ALL", "opinionated"]).contains(&"OPN001".to_string()));
+        assert_eq!(codes(&["ALL"]).len(), RULES.len() - 3);
     }
 
     #[test]

@@ -1,8 +1,8 @@
-use crate::context::{self, LintContext, TextNode};
+use crate::comments::{self, body_of, word_count};
+use crate::context::{LintContext, TextNode};
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, Lang};
 use crate::registry::RuleDef;
-use crate::suppress::comment_body;
 
 /// Off by default (issue #61): pinned 2019 standard libraries write long rationale comments on
 /// purpose, so 20.38% (450/2,208) of verified human files cross the cap against 0.50% (25/5,000)
@@ -26,8 +26,7 @@ const FIX: &str = "keep the reason in a sentence or two; the rest belongs in a d
 README or the commit message";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    let comments = ctx.comments;
-    if is_generated(ctx) {
+    if comments::is_generated(ctx) {
         return;
     }
     let bodies = if ctx.lang == Lang::Go {
@@ -35,32 +34,14 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     } else {
         Vec::new()
     };
-    let mut i = 0;
-    while i < comments.len() {
-        let head = &comments[i];
-        if head.is_doc || (ctx.lang == Lang::Go && !inside(&bodies, head)) {
-            i += 1;
-            continue;
-        }
-        let mut j = i;
-        while j + 1 < comments.len() {
-            let next = &comments[j + 1];
-            let continues = !next.is_doc
-                && next.line == end_line(&comments[j]) + 1
-                && is_leading(ctx, &comments[j])
-                && is_leading(ctx, next);
-            if !continues {
-                break;
-            }
-            j += 1;
-        }
-        let block = &comments[i..=j];
+    let is_plain = |c: &TextNode| !c.is_doc && (ctx.lang != Lang::Go || inside(&bodies, c));
+    for block in comments::blocks(ctx, ctx.comments, is_plain) {
         let words: usize = block.iter().map(|c| word_count(c.text)).sum();
         if words > MAX_WORDS && !is_exempt(block) {
+            let (line, col) = (block[0].line, block[0].col);
             let msg = format!("comment runs {words} words");
-            out.push(Diagnostic::at_fix(rule, ctx, head.line, head.col, msg, FIX));
+            out.push(Diagnostic::at_fix(rule, ctx, line, col, msg, FIX));
         }
-        i = j + 1;
     }
 }
 
@@ -83,46 +64,6 @@ fn inside(ranges: &[(usize, usize)], c: &TextNode) -> bool {
     i > 0 && c.end_byte <= ranges[i - 1].1
 }
 
-/// The `DO NOT EDIT` / `@generated` marker may follow a license header (protoc-gen-go does), so
-/// every comment ahead of the first line of code is checked. Shared with SLOP045, which needs
-/// the same exemption for a different reason: generated files are mechanically uniform by
-/// definition, and saying so about them is not a finding.
-pub(crate) fn is_generated(ctx: &LintContext) -> bool {
-    let first_code = first_code_byte(ctx.source);
-    ctx.comments
-        .iter()
-        .take_while(|c| c.start_byte < first_code)
-        .any(|c| {
-            let t = c.text.to_lowercase();
-            t.contains("do not edit") || t.contains("@generated")
-        })
-}
-
-fn first_code_byte(source: &str) -> usize {
-    let mut offset = 0;
-    for line in source.split_inclusive('\n') {
-        let t = line.trim_start();
-        let header = t.is_empty()
-            || t.starts_with("//")
-            || t.starts_with('#')
-            || t.starts_with("/*")
-            || t.starts_with('*');
-        if !header {
-            return offset;
-        }
-        offset += line.len();
-    }
-    offset
-}
-
-fn end_line(c: &TextNode) -> usize {
-    c.line + c.text.matches('\n').count()
-}
-
-fn is_leading(ctx: &LintContext, c: &TextNode) -> bool {
-    context::is_leading(ctx.source, c.start_byte, c.col - 1)
-}
-
 /// A license header is boilerplate nobody wrote for this file, and commented-out code isn't
 /// prose (it fails the symbol-density test the same way a line of code would).
 fn is_exempt(block: &[TextNode]) -> bool {
@@ -131,10 +72,7 @@ fn is_exempt(block: &[TextNode]) -> bool {
         .map(|c| body_of(c.text))
         .collect::<Vec<_>>()
         .join("\n");
-    let lower = body.to_lowercase();
-    if block[0].line <= 3
-        && (lower.contains("copyright") || lower.contains("license") || lower.contains("spdx"))
-    {
+    if comments::is_license_header(block) {
         return true;
     }
     let non_ws: Vec<char> = body.chars().filter(|c| !c.is_whitespace()).collect();
@@ -143,26 +81,6 @@ fn is_exempt(block: &[TextNode]) -> bool {
         .filter(|c| !(c.is_alphanumeric() || **c == '_'))
         .count();
     symbols * 4 > non_ws.len()
-}
-
-fn body_of(raw: &str) -> String {
-    let body = comment_body(raw);
-    if !raw.trim_start().starts_with("/*") {
-        return body.to_string();
-    }
-    body.strip_suffix("*/")
-        .unwrap_or(body)
-        .lines()
-        .map(|l| l.trim().strip_prefix('*').map_or(l.trim(), str::trim))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn word_count(raw: &str) -> usize {
-    body_of(raw)
-        .split_whitespace()
-        .filter(|w| w.chars().any(char::is_alphanumeric))
-        .count()
 }
 
 #[cfg(test)]

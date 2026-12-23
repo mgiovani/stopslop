@@ -16,6 +16,13 @@ const LANG_DIRS: &[&str] = &[
     "css",
 ];
 
+/// The `opinionated` fixtures get their own run: every other fixture is full of comments.
+fn enabled_for(path: &Path) -> HashSet<&'static str> {
+    let opinionated = path.components().any(|c| c.as_os_str() == "opinionated");
+    let prefix = if opinionated { "OPN" } else { "SLOP" };
+    resolve_enabled(&[prefix.to_string()], &[], &[], &[], &[], false)
+}
+
 fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
@@ -38,8 +45,8 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Parse `expect: SLOPNNN [SLOPMMM ...]` (same line) and `expect-line: NNN SLOPXXX` (anywhere)
 /// markers out of raw source text.
 fn parse_markers(source: &str) -> HashSet<(usize, String)> {
-    let code_re = Regex::new(r"SLOP\d+").unwrap();
-    let expect_line_re = Regex::new(r"expect-line:\s*(\d+)\s+(SLOP\d+)").unwrap();
+    let code_re = Regex::new(r"(?:SLOP|OPN)\d+").unwrap();
+    let expect_line_re = Regex::new(r"expect-line:\s*(\d+)\s+((?:SLOP|OPN)\d+)").unwrap();
     let mut expected = HashSet::new();
 
     for (idx, line) in source.lines().enumerate() {
@@ -63,21 +70,19 @@ fn fixtures_match_markers() {
 
     let mut checked = 0;
     for lang_dir in LANG_DIRS {
-        // Fixtures exercise ALL rule codes (incl. Tier B, default_on=false) so opt-in
-        // density/style rules' `expect:`/`expect-line:` markers actually fire under this
-        // harness. SLOP010 stays off: resolve_enabled drops it when check_imports == false.
-        let settings = Settings {
-            enabled: resolve_enabled(&["SLOP".to_string()], &[], &[], &[], &[], false),
-            deps: None,
-            custom_rules: Vec::new(),
-            natlangs: ALL_NATLANGS.to_vec(),
-        };
         let dir = root.join(lang_dir);
         let mut files = Vec::new();
         collect_files(&dir, &mut files);
         for path in files {
             let Some(lang) = Lang::from_path(&path) else {
                 continue;
+            };
+            // Opt-in rules run too; SLOP010 stays off because check_imports is false.
+            let settings = Settings {
+                enabled: enabled_for(&path),
+                deps: None,
+                custom_rules: Vec::new(),
+                natlangs: ALL_NATLANGS.to_vec(),
             };
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
@@ -153,7 +158,8 @@ fn every_declared_lang_has_a_fixture_witness() {
         }
     }
 
-    let enabled = resolve_enabled(&["SLOP".to_string()], &[], &[], &[], &[], false);
+    let selected = ["SLOP".to_string(), "OPN".to_string()];
+    let enabled = resolve_enabled(&selected, &[], &[], &[], &[], false);
 
     let mut missing = Vec::new();
     for rule in stopslop::registry::RULES {

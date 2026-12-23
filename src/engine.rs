@@ -34,17 +34,16 @@ pub fn resolve_enabled(
     // Groups expand to member codes first, so downstream only sees codes/prefixes.
     // `groups::expand`'s `ALL` only knows the static `RULES` table, so custom codes are
     // appended here for that one selector.
-    let expand = |pats: &[String]| -> Vec<String> {
-        let mut out = crate::groups::expand(pats);
+    let with_custom = |pats: &[String], mut out: Vec<String>| {
         if pats.iter().any(|p| p == "ALL") {
             out.extend(custom_codes.iter().map(|c| c.to_string()));
         }
         out
     };
-    let select = &expand(select);
-    let extend_select = &expand(extend_select);
-    let ignore = &expand(ignore);
-    let extend_ignore = &expand(extend_ignore);
+    let select = &with_custom(select, groups::expand_select(select));
+    let extend_select = &with_custom(extend_select, groups::expand_select(extend_select));
+    let ignore = &with_custom(ignore, groups::expand(ignore));
+    let extend_ignore = &with_custom(extend_ignore, groups::expand(extend_ignore));
 
     let m = |code: &str, pats: &[String]| {
         pats.iter()
@@ -416,6 +415,24 @@ mod tests {
     fn select_all_expands_before_unmatched_check() {
         let expanded = crate::groups::expand(&["ALL".to_string()]);
         assert!(unmatched_patterns(&expanded, &[]).is_empty());
+    }
+
+    #[test]
+    fn opinionated_rules_need_their_own_selector() {
+        let run = |select: &[&str], ignore: &[&str]| {
+            let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            resolve_enabled(&own(select), &[], &own(ignore), &[], &[], false)
+                .iter()
+                .filter(|c| c.starts_with("OPN"))
+                .count()
+        };
+        for quiet in [&[][..], &["ALL"], &["SLOP"]] {
+            assert_eq!(run(quiet, &[]), 0, "{quiet:?}");
+        }
+        assert_eq!(run(&["OPN"], &[]), 3);
+        assert_eq!(run(&["ALL", "opinionated"], &[]), 3);
+        assert_eq!(run(&["OPN003"], &[]), 1);
+        assert_eq!(run(&["opinionated"], &["ALL"]), 0);
     }
 
     /// extend-select unions on top of an explicit select rather than replacing it; extend-ignore

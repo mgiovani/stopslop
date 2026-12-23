@@ -81,6 +81,9 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::format::separator::RULE,          // SLOP057
     &crate::rules::verbosity::connective_density::RULE, // SLOP058
     &crate::rules::verbosity::sentence_simplicity::RULE, // SLOP059
+    &crate::rules::opinionated::docstring::RULE,
+    &crate::rules::opinionated::comment_words::RULE,
+    &crate::rules::opinionated::file_length::RULE,
 ];
 
 #[cfg(test)]
