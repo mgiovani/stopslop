@@ -569,7 +569,7 @@ shipped = "SLOP065"
 regex = '''(?:box|text)-shadow\s*:[^;]*\b0(?:px)?\s+(?:\d+px\s+)?(?:[5-9]|\d\d+)px[^;]*(?:#[0-9a-f]{6}|rgba?\(|hsla?\()'''
 relation = "SLOP065"
 tier = "B"
-notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: bolt.new 2/17, Lovable 8/45, Replit Agent 6/23, Same.new 0/12, pooled AI 16/97 (16.5%) from 9 repos; verified human 0/275, a thin baseline since highlighting themes carry almost no shadows; Design2Code (unverified) 19/484 (3.9%). Selectors holding :focus are skipped: with them Design2Code rises to 14.7%, nearly all Bootstrap focus rings. TSX style objects and arbitrary shadow utilities hit 0.6% of AI TSX, under the 1% floor, so TSX is not read."
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: bolt.new 2/17, Lovable 8/45, Replit Agent 1/23, Same.new 0/12, pooled AI 11/97 (11.3%) from 8 repos; verified human 0/275, a thin baseline since highlighting themes carry almost no shadows; Design2Code (unverified) 14/484 (2.9%). Colors whose brightest channel is under 128 are elevation shadows, not glows: counting them reads 16/97 and 19/484. Selectors holding :focus are skipped: with them Design2Code rises to 14.7%, nearly all Bootstrap focus rings. TSX style objects and arbitrary shadow utilities hit 0.6% of AI TSX, under the 1% floor, so TSX is not read."
 
 [[candidate]]
 name = "Radial gradient fading to transparent (halo or spotlight)"

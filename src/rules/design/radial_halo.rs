@@ -1,5 +1,6 @@
+use super::line_pattern::is_line_pattern;
 use super::purple_gradient::is_purple_blue;
-use super::{call_args, report, split_top};
+use super::{call_args, is_mask, report, split_top};
 use crate::color::{colors_in, parse};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
@@ -49,7 +50,7 @@ fn is_tinted(stop: &str) -> bool {
 fn is_halo(args: &str) -> bool {
     // sizes like 600px precede the stops
     let stops: Vec<&str> = split_top(args, |c| c == ',')
-        .filter(|s| is_color_stop(s))
+        .skip_while(|s| !is_color_stop(s))
         .collect();
     let Some((last, before)) = stops.split_last() else {
         return false;
@@ -63,9 +64,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {
         let halo = block.iter().find(|d| {
-            !d.value.contains("repeating-radial")
+            call_args(d.value, "radial-gradient").any(is_halo)
+                && !is_mask(d)
+                && !is_line_pattern(d.value)
                 && !is_purple_blue(&colors_in(d.value))
-                && call_args(d.value, "radial-gradient").any(is_halo)
         });
         if let Some(d) = halo {
             let message = format!(
@@ -114,6 +116,26 @@ mod tests {
         ] {
             assert_eq!(css(miss), 0, "{miss}");
         }
+    }
+
+    #[test]
+    fn unreadable_last_stops_and_masks_stay_quiet() {
+        assert_eq!(
+            css("radial-gradient(circle, #fff, transparent 50%, navy)"),
+            0
+        );
+        assert_eq!(
+            css("radial-gradient(circle, #fff, transparent 50%, $brand)"),
+            0
+        );
+        let mask = ".a { -webkit-mask-image: radial-gradient(#000 40%, transparent 80%); }";
+        assert!(run(&RULE, Lang::Css, mask).is_empty());
+    }
+
+    #[test]
+    fn a_halo_over_grid_lines_belongs_to_the_line_rule() {
+        let src = "radial-gradient(#7c3aed, transparent), linear-gradient(#eee 1px, transparent 1px), linear-gradient(90deg, #eee 1px, transparent 1px)";
+        assert_eq!(css(src), 0);
     }
 
     #[test]

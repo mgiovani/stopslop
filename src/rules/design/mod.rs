@@ -49,6 +49,11 @@ pub(crate) fn unprefixed(property: &str) -> &str {
     property.strip_prefix("-webkit-").unwrap_or(property)
 }
 
+// masks shape content, they draw nothing
+pub(crate) fn is_mask(d: &Decl) -> bool {
+    unprefixed(&d.property).starts_with("mask")
+}
+
 pub(crate) fn is_gradient_background(d: &Decl) -> bool {
     matches!(unprefixed(&d.property), "background" | "background-image") && is_gradient(d.value)
 }
@@ -69,7 +74,6 @@ pub(crate) fn split_top(value: &str, is_separator: fn(char) -> bool) -> impl Ite
         .filter(|part| !part.is_empty())
 }
 
-// arguments of every call to a function
 pub(crate) fn call_args<'v>(value: &'v str, name: &'v str) -> impl Iterator<Item = &'v str> {
     value.match_indices(name).filter_map(move |(at, _)| {
         let rest = value[at + name.len()..].strip_prefix('(')?;
