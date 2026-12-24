@@ -13,6 +13,7 @@
   .selo { box-shadow: 0 0 20px #0891b2; } /* expect: SLOP065 */
   .topo { background: radial-gradient(at top, #0e7490, transparent 60%); } /* expect: SLOP066 */
   .faixa { background: repeating-linear-gradient(45deg, #eee, #eee 4px, #fff 8px); } /* expect: SLOP067 */
+  .corpo { font-family: Manrope, sans-serif; } /* expect: SLOP070 */
 </style>
 </head>
 <body>
@@ -24,5 +25,7 @@
 <p class="bg-amber-500">Quase</p>
 <p class="bg-blue-500">Entrega</p> <!-- expect: SLOP063 -->
 <p class="bg-pink-500">Oferta</p>
+<p class="uppercase tracking-widest">Novidades</p> <!-- expect: SLOP071 -->
+<p class="text-[10px]">Sujeito a estoque</p> <!-- expect: SLOP072 -->
 </body>
 </html>

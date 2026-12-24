@@ -5,6 +5,9 @@ migration notes live here.
 
 ## Unreleased
 
+- Three typography rules in the `design` group, all Tier B and on by default:
+  default generated font (SLOP070, CSS, SCSS and HTML), spaced uppercase label
+  (SLOP071) and tiny arbitrary text (SLOP072), the last two for HTML and JSX.
 - Five colour rules in the `design` group, all Tier B and on by default:
   palette sprawl (SLOP063, HTML and JSX), cream page background (SLOP064),
   chromatic glow (SLOP065), radial halo (SLOP066) and stripe or grid-line
