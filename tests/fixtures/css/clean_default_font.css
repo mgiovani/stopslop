@@ -1,0 +1,11 @@
+body {
+  font-family: Inter, Manrope, sans-serif;
+}
+
+h1 {
+  font-family: Georgia, serif;
+}
+
+.a {
+  --brand: Manrope;
+}

@@ -1,10 +1,13 @@
 pub mod chromatic_glow;
 pub mod cream_background;
+pub mod default_font;
 pub mod gradient_text;
 pub mod line_pattern;
 pub mod palette_sprawl;
 pub mod purple_gradient;
 pub mod radial_halo;
+pub mod spaced_caps;
+pub mod tiny_text;
 pub mod violet_accent;
 pub mod violet_hex;
 pub mod violet_theme;

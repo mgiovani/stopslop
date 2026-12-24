@@ -124,6 +124,9 @@ file under `[per-file-ignores]`. A file that has to stay long takes
 | SLOP065 | design | Chromatic glow | B, on | CSS, SCSS, HTML | en, pt-BR | A `box-shadow` or `text-shadow` layer with blur over 4px, RGB chroma of at least 30 and blur times alpha of at least 3. Rules on a `:focus` selector stay quiet, as do `filter: drop-shadow()`, `var()` colors and Tailwind shadow utilities |
 | SLOP066 | design | Radial halo | B, on | CSS, SCSS, HTML | en, pt-BR | A `radial-gradient()` that starts from a color and ends at alpha 0.05 or less. Gradients with pixel stops (dot grids, cut-outs) and repeating gradients stay quiet, and saturated purple-blue gradients are left to SLOP053 |
 | SLOP067 | design | Stripe or grid-line background | B, on | CSS, SCSS, HTML | en, pt-BR | A `repeating-*-gradient()`, or two or more `linear-gradient()` layers that each draw a `1px` line to `transparent`. A single hairline divider stays quiet, and saturated purple-blue gradients are left to SLOP053 |
+| SLOP070 | design | Default generated font | B, on | CSS, SCSS, HTML | en, pt-BR | A `font-family` or `--font-*` declaration whose first family is Fraunces, JetBrains Mono, Cormorant Garamond or Manrope (variable versions included). Inter is left out: human sites use it too often. Fallback positions and font stylesheet URLs are not read. One finding per file |
+| SLOP071 | design | Spaced uppercase label | B, on | JSX, TSX, HTML | en, pt-BR | One class list with `uppercase` and `tracking-wider`, `tracking-widest` or an arbitrary `tracking-[…em]` of 0.05em or more |
+| SLOP072 | design | Tiny arbitrary text | B, on | JSX, TSX, HTML | en, pt-BR | An arbitrary `text-[…px]` or `text-[…rem]` size below 12px. Scale steps such as `text-xs`, CSS `font-size` and `text-[0px]` stay quiet |
 | OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Tool directives (`/** @type`, `//export`), license headers, `# Safety` sections and generated files are exempt |
 | OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Shebangs, linter and compiler directives, `SAFETY:` notes, license headers, PEP 723 script blocks, cgo preambles, Go example `Output:` blocks and generated files are exempt |
 | OPN003 | opinionated | File over 300 lines | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A file with more than 300 lines, blank lines included. Rust's inline `#[cfg(test)]` modules do not count, and generated files are exempt. For another cap, use a `max-lines` [custom rule](configuration.md#file-rules) |
@@ -136,7 +139,7 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   the run (exit 1) and blocks CI.
 - **Tier A, off by default (3 rules)**: the `opinionated` group. The checks are
   mechanical, but the policy is a taste, so you opt in by name.
-- **Tier B, on by default (45 rules)**: everything else except SLOP010,
+- **Tier B, on by default (48 rules)**: everything else except SLOP010,
   SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
   heuristics) that warn without ever exiting 1. Expect some noise; silence
@@ -177,10 +180,11 @@ neighboring declaration. Minified files (`.min.css`, `.min.js`) are skipped. A s
 file, and in an HTML comment for `.html`; a `/* */` comment inside a `<style>`
 body is not read as a directive.
 
-SLOP052, SLOP053, SLOP055, SLOP056 and SLOP063 to SLOP067 are Tier B and on by
+SLOP052, SLOP053, SLOP055, SLOP056, SLOP063 to SLOP067 and SLOP070 to SLOP072 are Tier B and on by
 default: they fire on files from AI app builders and almost never on verified
 human ones. The verified human stylesheets are mostly library and highlighting
-themes, so the CSS rates rest on a thin baseline. SLOP054
+themes, so the CSS rates rest on a thin baseline. The newer fonts SLOP070 names
+postdate most of the human pages, so part of their rarity there is age. SLOP054
 stays Tier C and opt-in (`--extend-select SLOP054`). `bench/candidates.toml`
 holds the measured rates.
 
