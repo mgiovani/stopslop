@@ -196,8 +196,8 @@ essay pedagogy teaches, so the human student-essay rate is high on purpose: read
 as a genre marker, and the doubled close as the separating form.
 Shipped 2026-12-23 for English only, and only when a comma follows the opener. Compiled rule,
 closing blocks flagged: verified human 6/4176 (0.14%, all beemo, gpt2-output or hc3), plain AI
-205/4498 (4.56%), spread over semeval24-m4 (12.60%), ghostbuster (12.00%), pan25 (7.20%,
-unverified), beemo (4.80%) and hc3 (3.40%). Portuguese keeps the 20-word cap: without
+206/4498 (4.58%), spread over semeval24-m4 (12.60%), ghostbuster (12.00%), pan25 (7.20%,
+unverified), beemo (5.00%), hc3 (3.40%) and faidset (1.00%, unverified). Portuguese keeps the 20-word cap: without
 Diplomatrix the plain AI cell (wetbench-pt) reads 0/500 with no cap at all, while the unverified
 essay-br human essays reach 5.20%. The pooled 8.30% above was mostly Diplomatrix."""
 
