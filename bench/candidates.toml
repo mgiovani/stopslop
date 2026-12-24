@@ -196,8 +196,8 @@ essay pedagogy teaches, so the human student-essay rate is high on purpose: read
 as a genre marker, and the doubled close as the separating form.
 Shipped 2026-12-23 for English only, and only when a comma follows the opener. Compiled rule,
 closing blocks flagged: verified human 6/4176 (0.14%, all beemo, gpt2-output or hc3), plain AI
-205/4498 (4.56%), spread over semeval24-m4 (12.60%), ghostbuster (12.00%), pan25 (7.20%,
-unverified), beemo (4.80%) and hc3 (3.40%). Portuguese keeps the 20-word cap: without
+206/4498 (4.58%), spread over semeval24-m4 (12.60%), ghostbuster (12.00%), pan25 (7.20%,
+unverified), beemo (5.00%), hc3 (3.40%) and faidset (1.00%, unverified). Portuguese keeps the 20-word cap: without
 Diplomatrix the plain AI cell (wetbench-pt) reads 0/500 with no cap at all, while the unverified
 essay-br human essays reach 5.20%. The pooled 8.30% above was mostly Diplomatrix."""
 
@@ -332,7 +332,7 @@ regex = '''^\s*(?://|/\*)\s*[A-Za-z0-9_.\-/]+\.(?:js|jsx|ts|tsx|mjs|cjs)\s*(?:\*
 relation = "new, artifact group; sibling of the measured 'Bare fence language tag' candidate on the same scope."
 tier = "B"
 shipped = "SLOP061"
-notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 95/1000 (9.50%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/500 vs 13/500 (2.60%, SemEval-2026 only). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
+notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 96/1000 (9.60%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/500 vs 13/500 (2.60%, SemEval-2026 only). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
 
 [[candidate]]
 name = "Definitional \"Function to VERB\" comment over a declaration"
