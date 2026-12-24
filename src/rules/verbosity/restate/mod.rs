@@ -133,6 +133,9 @@ fn evaluate_block(
         .map(|k| normalize_body(ctx.node_text(k)))
         .collect();
     if super::import_narration::owns(ctx.lang, ctx.node_text(&kids[i]))
+        || kids[i..=j]
+            .iter()
+            .any(|k| crate::rules::artifact::stand_in::owns(ctx.node_text(k)))
         || lines.iter().any(String::is_empty)
     {
         return None;

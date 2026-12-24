@@ -7,3 +7,10 @@ export function close(socket: { end(): void }) {
 export function gated() {
   return 1;
 }
+
+function bounds() {
+    // Here we check the bounds before slicing
+    // the simulator simulates one disk per node
+    // from here you could see the whole ring
+    // Simulator state for one node
+}
