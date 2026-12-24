@@ -5,6 +5,11 @@ migration notes live here.
 
 ## Unreleased
 
+- SLOP061 flags a first comment that holds only a file name, such as
+  `// utils.ts`, in JavaScript, TypeScript and Go. Tier B, on by default.
+- SLOP062 flags `// Import necessary libraries` and close variants in
+  JavaScript and TypeScript. Tier B, on by default. SLOP042 no longer reports
+  those lines.
 - SLOP060 flags a prose sentence left in source outside any comment or string,
   such as `Here is the fixed code:` above a pasted function. Tier B, on by
   default. It reads only lines that fail to parse.

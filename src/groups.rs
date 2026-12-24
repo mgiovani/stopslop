@@ -3,7 +3,7 @@ pub static GROUPS: &[(&str, &[&str])] = &[
         "artifact",
         &[
             "SLOP001", "SLOP002", "SLOP003", "SLOP004", "SLOP011", "SLOP012", "SLOP013", "SLOP044",
-            "SLOP050", "SLOP051", "SLOP060",
+            "SLOP050", "SLOP051", "SLOP060", "SLOP061",
         ],
     ),
     (
@@ -25,7 +25,7 @@ pub static GROUPS: &[(&str, &[&str])] = &[
         "verbosity",
         &[
             "SLOP015", "SLOP016", "SLOP027", "SLOP028", "SLOP032", "SLOP033", "SLOP034", "SLOP041",
-            "SLOP042", "SLOP043", "SLOP058", "SLOP059",
+            "SLOP042", "SLOP043", "SLOP058", "SLOP059", "SLOP062",
         ],
     ),
     // Claims with no checkable source behind them.

@@ -132,7 +132,9 @@ fn evaluate_block(
         .iter()
         .map(|k| normalize_body(ctx.node_text(k)))
         .collect();
-    if lines.iter().any(String::is_empty) {
+    if super::import_narration::owns(ctx.lang, ctx.node_text(&kids[i]))
+        || lines.iter().any(String::is_empty)
+    {
         return None;
     }
     let body_raw = lines.join(" ");
@@ -303,6 +305,15 @@ mod tests {
             .len(),
             1
         );
+    }
+
+    #[test]
+    fn import_narration_left_to_its_own_rule() {
+        let src = "// Import required libraries\nimport { library } from 'required-libraries';\n";
+        assert!(run(Lang::Ts, src).is_empty());
+        assert!(run(Lang::Tsx, src).is_empty());
+        let py = "# Import required libraries\nimport required_libraries\n";
+        assert_eq!(run(Lang::Python, py).len(), 1);
     }
 
     #[test]

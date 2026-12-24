@@ -78,6 +78,8 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::verbosity::connective_density::RULE, // SLOP058
     &crate::rules::verbosity::sentence_simplicity::RULE, // SLOP059
     &crate::rules::artifact::bare_prose::RULE,       // SLOP060
+    &crate::rules::artifact::filename_comment::RULE, // SLOP061
+    &crate::rules::verbosity::import_narration::RULE, // SLOP062
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,
