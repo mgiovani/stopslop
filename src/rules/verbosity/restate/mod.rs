@@ -319,9 +319,12 @@ mod tests {
 
     #[test]
     fn go_template_phrasing_left_to_its_own_rule() {
-        let body = |c| format!("package p\nfunc f() {{\n\t// {c}\n\thelperFunction()\n}}\n");
-        assert!(run(Lang::Go, &body("helper function")).is_empty());
-        assert_eq!(run(Lang::Go, &body("call helperFunction")).len(), 1);
+        let report = |comment: &str, call: &str| {
+            let src = format!("package p\nfunc f() {{\n\t// {comment}\n\t{call}()\n}}\n");
+            run(Lang::Go, &src).len()
+        };
+        assert_eq!(report("helper function", "helperFunction"), 0);
+        assert_eq!(report("reverse list", "reverseList"), 1);
     }
 
     #[test]
