@@ -20,7 +20,7 @@ pub static RULE: RuleDef = RuleDef {
 
 static HUE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:text|bg|border(?:-[xytrblse])?|ring(?:-offset)?|fill|stroke|outline|decoration|accent|caret|divide|shadow|placeholder|from|via|to)-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?-u:\d+)(?:/.*)?$",
+        r"^(?:text|bg|border(?:-[xytrblse])?|(?:inset-)?ring(?:-offset)?|inset-shadow|fill|stroke|outline|decoration|accent|caret|divide|shadow|placeholder|from|via|to)-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?-u:\d+)(?:/.*)?$",
     )
     .unwrap()
 });
@@ -105,6 +105,8 @@ mod tests {
     #[test]
     fn counts_variants_opacity_and_gradient_stops() {
         let src = "hover:bg-red-500 md:text-blue-500/50 from-green-400 to-amber-200 text-sky-600";
+        assert_eq!(html(src).len(), 1);
+        let src = "border-s-red-500 border-e-blue-500 inset-ring-green-500 inset-shadow-amber-500 text-teal-500";
         assert_eq!(html(src).len(), 1);
     }
 

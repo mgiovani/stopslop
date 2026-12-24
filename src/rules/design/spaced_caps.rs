@@ -30,7 +30,8 @@ fn is_wide(utility: &str) -> bool {
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for list in &style.class_lists {
-        if !list.iter().any(|t| t.utility == "uppercase") {
+        let has = |utility| list.iter().any(|t| t.utility == utility);
+        if !has("uppercase") || has("normal-case") {
             continue;
         }
         if let Some(token) = list.iter().find(|t| is_wide(t.utility)) {
@@ -75,6 +76,7 @@ mod tests {
             "uppercase tracking-[0.04em]",
             "uppercase tracking-[2px]",
             "normal-case tracking-wider",
+            "uppercase md:normal-case md:tracking-wider",
         ] {
             assert_eq!(html(class), 0, "{class}");
         }

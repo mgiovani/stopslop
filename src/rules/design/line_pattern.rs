@@ -1,5 +1,5 @@
 use super::purple_gradient::is_purple_blue;
-use super::{call_args, report};
+use super::{call_args, is_mask, report};
 use crate::color::colors_in;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
@@ -33,7 +33,7 @@ fn is_hairline(args: &str) -> bool {
             .any(|t| t == "1px")
 }
 
-fn is_line_pattern(value: &str) -> bool {
+pub(crate) fn is_line_pattern(value: &str) -> bool {
     REPEATING.iter().any(|r| value.contains(r))
         || call_args(value, "linear-gradient")
             .filter(|a| is_hairline(a))
@@ -45,9 +45,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {
         // purple-blue gradients already have an owner
-        let found = block
-            .iter()
-            .find(|d| is_line_pattern(d.value) && !is_purple_blue(&colors_in(d.value)));
+        let found = block.iter().find(|d| {
+            !is_mask(d) && is_line_pattern(d.value) && !is_purple_blue(&colors_in(d.value))
+        });
         if let Some(d) = found {
             let message = format!("{} draws decorative stripes or grid lines", d.property);
             report(rule, ctx, style, d.start, message, FIX, out);
@@ -92,6 +92,13 @@ mod tests {
         ] {
             assert_eq!(css(miss), 0, "{miss}");
         }
+    }
+
+    #[test]
+    fn masks_stay_quiet() {
+        let mask =
+            ".a { mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 8px); }";
+        assert!(run(&RULE, Lang::Css, mask).is_empty());
     }
 
     #[test]

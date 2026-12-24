@@ -102,7 +102,13 @@ fn is_standalone(value: &str, start: usize, end: usize) -> bool {
 }
 
 fn opaque_spans(value: &str) -> Vec<(usize, usize)> {
-    let mut spans = Vec::new();
+    let mut spans: Vec<(usize, usize)> = value
+        .match_indices("/*")
+        .map(|(at, _)| {
+            let end = value[at..].find("*/").map_or(value.len(), |e| at + e + 2);
+            (at, end)
+        })
+        .collect();
     for opener in ["var(", "url("] {
         let mut from = 0;
         while let Some(at) = value[from..].find(opener) {

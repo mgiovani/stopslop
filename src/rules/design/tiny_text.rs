@@ -19,7 +19,9 @@ const MIN_PX: f32 = 12.0;
 const FIX: &str = "use text-xs or larger";
 
 fn arbitrary_px(utility: &str) -> Option<f32> {
-    let size = utility.strip_prefix("text-[")?.strip_suffix(']')?;
+    // a line height may follow: text-[10px]/4
+    let (size, _) = utility.strip_prefix("text-[")?.split_once(']')?;
+    let size = size.strip_prefix("length:").unwrap_or(size);
     let (number, scale) = match size.strip_suffix("rem") {
         Some(n) => (n, 16.0),
         None => (size.strip_suffix("px")?, 1.0),
@@ -59,6 +61,8 @@ mod tests {
             "md:text-[11px]",
             "text-[11.5px]",
             "!text-[0.7rem]",
+            "text-[10px]/4",
+            "text-[length:10px]",
         ] {
             assert_eq!(html(class), 1, "{class}");
         }
@@ -68,6 +72,7 @@ mod tests {
     fn twelve_pixels_scale_steps_colours_and_zero_stay_quiet() {
         for class in [
             "text-[12px]",
+            "text-[14px]/[10px]",
             "text-[0.75rem]",
             "text-[0px]",
             "text-xs",
