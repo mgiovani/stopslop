@@ -20,3 +20,9 @@ func opener() {
 	// Example usage can be added here // expect: SLOP051
 }
 // expect-line: 18 SLOP050
+
+// fetchUser returns a simulated response. // expect: SLOP050
+func fetchUser() { wait() }
+
+// FetchData is a placeholder implementation. // expect: SLOP050
+func FetchData() { wait() }

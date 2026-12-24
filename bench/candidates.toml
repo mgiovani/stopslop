@@ -261,7 +261,7 @@ regex = '''^simulat(e|es|ed|ing)\b'''
 relation = "extends 'Narrated stand-in comment' (its simulate arm is narrower than this)."
 tier = "B"
 shipped = "SLOP050"
-notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 201/1500 (13.40%); Python 1/499 vs 81/3000, TypeScript 0/209 vs 59/1000, TSX 0/1000 vs 11/1326, Rust 0/500. A Go comment opening with the name it documents is exempt. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 4/3725 (0.11%) after, against 395/6826 (5.79%) before and 664/6826 (9.73%) after; Go 176/1500 to 322/1500."
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 201/1500 (13.40%); Python 1/499 vs 81/3000, TypeScript 0/209 vs 59/1000, TSX 0/1000 vs 11/1326, Rust 0/500. A Go comment opening with the name it documents is exempt. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 3/3725 (0.08%) after, against 395/6826 (5.79%) before and 665/6826 (9.74%) after; Go 176/1500 to 323/1500."
 
 [[candidate]]
 name = "Comment that names the function's category instead of its identifier"
@@ -274,7 +274,7 @@ regex = '''^(a |an |the )?(main|helper|utility|wrapper|dummy|mock) function\b'''
 relation = "new; SLOP042 skips Go file-scope comments entirely (restate/mod.rs)."
 tier = "B"
 shipped = "SLOP068"
-notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 1/1017 (0.10%), AI 88/1500 (5.87%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 2/1017 (0.20%), plain AI 150/1500 (10.00%)."
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 1/1017 (0.10%), AI 88/1500 (5.87%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 1/1017 (0.10%), plain AI 136/1500 (9.07%). It reads openers on the first line of a comment only, and `function` only before to, that, for, which or the end; without those limits it reads 2/1017 and 150/1500."
 
 [[candidate]]
 name = "Constructor doc comment that says it initializes a new X"
@@ -287,7 +287,7 @@ regex = '''^\w+ initializes a new\b'''
 relation = "new, same instrument as the category-noun row; SLOP042 is out of reach in Go file scope."
 tier = "B"
 shipped = "SLOP068"
-notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 1/1017 (0.10%, a Prometheus `New initializes a new web Handler.`), AI 66/1500 (4.40%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 2/1017 (0.20%), plain AI 150/1500 (10.00%)."
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 1/1017 (0.10%, a Prometheus `New initializes a new web Handler.`), AI 66/1500 (4.40%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 1/1017 (0.10%), plain AI 136/1500 (9.07%). It reads openers on the first line of a comment only, and `function` only before to, that, for, which or the end; without those limits it reads 2/1017 and 150/1500."
 
 [[candidate]]
 name = "Passive invitation to extend the stub later"
@@ -300,7 +300,7 @@ regex = '''(can|could|may|would) be (added|implemented|placed|inserted|extended)
 relation = "extends 'Narrated stand-in comment' (active forms only: `would go here`); this is the passive form."
 tier = "B"
 shipped = "SLOP050"
-notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 16/1500 (1.07%); TypeScript 1/209 vs 14/1000, Python 0/499 vs 4/3000. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 4/3725 (0.11%) after, against 395/6826 (5.79%) before and 664/6826 (9.73%) after; Go 176/1500 to 322/1500."
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 16/1500 (1.07%); TypeScript 1/209 vs 14/1000, Python 0/499 vs 4/3000. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 3/3725 (0.08%) after, against 395/6826 (5.79%) before and 665/6826 (9.74%) after; Go 176/1500 to 323/1500."
 
 [[candidate]]
 name = "Comment that addresses the reader as a tutorial instead of documenting the code"
@@ -313,7 +313,7 @@ regex = '''^here,? (you|we)('d|'ll)?( would| could| should| can| may| might| typ
 relation = "new; SLOP011 is PROSE_LANGS only (residue.rs:15), never reaches a code comment."
 tier = "B"
 shipped = "SLOP050"
-notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 2/1017 (0.20%), AI 30/1500 (2.00%), but TypeScript 5/209 (2.39%) human against 7/1000 AI, so the bare `here we` does not ship. Only a modal or habit word after it does (would, could, might, typically, normally): Go 1/1017 vs 15/1500, all languages 2/3225 vs 30/6826. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 4/3725 (0.11%) after, against 395/6826 (5.79%) before and 664/6826 (9.73%) after; Go 176/1500 to 322/1500."
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 2/1017 (0.20%), AI 30/1500 (2.00%), but TypeScript 5/209 (2.39%) human against 7/1000 AI, so the bare `here we` does not ship. Only a modal or habit word after it does (would, could, might, typically, normally): Go 1/1017 vs 15/1500, all languages 2/3225 vs 30/6826. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 3/3725 (0.08%) after, against 395/6826 (5.79%) before and 665/6826 (9.74%) after; Go 176/1500 to 323/1500."
 
 [[candidate]]
 name = "Struct doc padded with represents the structure of"
@@ -326,7 +326,7 @@ regex = '''represents the structure of'''
 relation = "new, third row of the Go-doc instrument; SLOP042 skips Go file scope."
 tier = "B"
 shipped = "SLOP068"
-notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 21/1500 (1.40%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 2/1017 (0.20%), plain AI 150/1500 (10.00%)."
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 21/1500 (1.40%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 1/1017 (0.10%), plain AI 136/1500 (9.07%). It reads openers on the first line of a comment only, and `function` only before to, that, for, which or the end; without those limits it reads 2/1017 and 150/1500."
 
 [[candidate]]
 name = "Filename comment at the head of the file"

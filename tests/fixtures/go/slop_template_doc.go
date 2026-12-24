@@ -9,5 +9,6 @@ type Store struct{}
 // Helper function to reverse a string // expect: SLOP068
 func reverse(s string) string { return s }
 
-// main function // expect: SLOP068
+// main function
 func main() { reverse("") }
+// expect-line: 12 SLOP068

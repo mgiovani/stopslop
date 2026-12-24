@@ -8,6 +8,8 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang, CODE_LANGS};
 use crate::registry::RuleDef;
+use crate::rules::artifact::stand_in;
+use crate::rules::verbosity::template_doc;
 use anchor::{find_anchor, is_attribute_assignment, names_other_identifier};
 use exempt::{is_comment_kind, is_leading, should_skip};
 use lexicon::{
@@ -120,6 +122,10 @@ struct Scope<'a> {
     python_class_body: bool,
 }
 
+fn has_owner(lang: Lang, comment: &str, opens_block: bool) -> bool {
+    stand_in::owns(comment, opens_block) || template_doc::owns(lang, comment, opens_block)
+}
+
 fn evaluate_block(
     ctx: &LintContext,
     kids: &[Node],
@@ -135,7 +141,8 @@ fn evaluate_block(
     if super::import_narration::owns(ctx.lang, ctx.node_text(&kids[i]))
         || kids[i..=j]
             .iter()
-            .any(|k| crate::rules::artifact::stand_in::owns(ctx.node_text(k)))
+            .enumerate()
+            .any(|(n, k)| has_owner(ctx.lang, ctx.node_text(k), n == 0))
         || lines.iter().any(String::is_empty)
     {
         return None;

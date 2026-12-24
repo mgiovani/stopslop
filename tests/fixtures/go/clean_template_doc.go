@@ -14,3 +14,8 @@ func Init() { reverse("") }
 // Reset initializes a newline buffer.
 // This misrepresents the structure of older trees.
 func reverse(s string) string { return s }
+
+// The wrapper function must be called with the lock held.
+// Middleware goes on the
+// wrapper function returned here.
+func Wrap() { reverse("") }
