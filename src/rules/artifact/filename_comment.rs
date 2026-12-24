@@ -1,4 +1,4 @@
-use crate::comments::is_generated;
+use crate::comments::{is_generated, is_leading};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -26,7 +26,7 @@ static GO_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[\w.-]+/)*[\w.-]+\.go$").unwrap());
 
 fn opens_file(line: &str) -> bool {
-    let line = line.trim();
+    let line = line.trim_start_matches('\u{feff}').trim();
     line.is_empty()
         || line.starts_with("#!")
         || line.starts_with("'use ")
@@ -44,12 +44,13 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     if ctx
         .comments
         .get(1)
-        .is_some_and(|c| c.line == first.line + 1)
+        .is_some_and(|c| c.line == first.line + 1 && !c.is_doc && is_leading(ctx, c))
     {
         return;
     }
     let body = comment_body(first.text).trim_end();
     let body = body.strip_suffix("*/").unwrap_or(body).trim_end();
+    let body = body.trim_start_matches('*').trim_start();
     let name = if ctx.lang == Lang::Go {
         &GO_NAME
     } else {
@@ -113,6 +114,10 @@ mod tests {
                 "\n/* server.js */\nconst a = 1;\n",
                 "#!/usr/bin/env node\n// cli.mjs\nrun();\n",
                 "'use client';\n// Button.ts\nexport const a = 1;\n",
+                "// utils.ts\nexport const a = 1; // ttl\n",
+                "// utils.ts\n/** Adds one. */\nexport const inc = 1;\n",
+                "\u{feff}// utils.ts\n\nexport const a = 1;\n",
+                "/**\n * utils.ts\n */\nexport const a = 1;\n",
             ],
         );
         assert_count(
