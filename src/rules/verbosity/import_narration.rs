@@ -1,3 +1,4 @@
+use crate::comments::opens_block;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
@@ -19,19 +20,27 @@ pub static RULE: RuleDef = RuleDef {
 
 static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)^(?:import(?:ing)?|load(?:ing)?|require|include)\s+(?:the\s+|all\s+)?(?:necessary|required|needed)\s+(?:librar|module|dependenc|package|component|import)",
+        r"(?i)^(?:import(?:ing)?|load(?:ing)?|require|include)\s+(?:the\s+|all\s+)?(?:necessary|required|needed)\s+(?:librar(?:y|ies)|modules?|dependenc(?:y|ies)|packages?|components?|imports?)(?-u:\b)",
     )
     .unwrap()
 });
 
+// the tail then explains, not announces
+static REASON: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)[;?]|(?-u:\b)(?:to|because|so|or)(?-u:\b)").unwrap());
+
 // the restatement rule defers on these
 pub(crate) fn owns(lang: Lang, comment: &str) -> bool {
-    RULE.langs.contains(&lang) && RE.is_match(comment_body(comment))
+    let body = comment_body(comment);
+    RULE.langs.contains(&lang)
+        && RE
+            .find(body)
+            .is_some_and(|m| !REASON.is_match(&body[m.end()..]))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    for c in ctx.comments {
-        if !c.is_doc && owns(ctx.lang, c.text) {
+    for (i, c) in ctx.comments.iter().enumerate() {
+        if !c.is_doc && owns(ctx.lang, c.text) && opens_block(ctx, i) {
             out.push(Diagnostic::at_fix(
                 rule,
                 ctx,
@@ -81,6 +90,7 @@ mod tests {
             "// Importing the required modules\n",
             "/* Load all needed dependencies */\n",
             "// include necessary components for VR\n",
+            "// Import required modules from the Esri library\n",
         ] {
             assert_eq!(diagnostics_for(s).len(), 1, "{s}");
         }
@@ -90,5 +100,18 @@ mod tests {
     fn ignores_mentions_doc_comments_and_other_objects() {
         let src = "// we import the required modules lazily\n// Load the required data\n// Import order matters\n/** Import required modules before calling. */\nfunction f() {}\n";
         assert!(diagnostics_for(src).is_empty());
+    }
+
+    #[test]
+    fn ignores_wrapped_lines_and_reasons() {
+        for s in [
+            "// Each plugin file is free-standing and has to\n// import the required modules on its own.\n",
+            "// Load required components on demand to keep the bundle small.\n",
+            "// Include needed modules or tree-shaking drops them.\n",
+            "// Import required packages? No, the CDN ships them.\n",
+            "// Load the necessary component_id from storage\n",
+        ] {
+            assert!(diagnostics_for(s).is_empty(), "{s}");
+        }
     }
 }
