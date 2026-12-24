@@ -603,6 +603,140 @@ relation = "new"
 tier = "B"
 notes = "Not shipped. Script run 2026-12-23, same variant, no bold weight. Any shade: pooled AI 15/1326 (1.1%) from 8 repos against verified human 3/1000 (0.3%). Read by eye, the hits are mostly two branches of a conditional class merged into one list, or a pale 50 or 100 tint where gray text reads fine. Restricted to shade 400 and up, the actual tell: AI 6/1326 (0.5%), human 2/1000 (0.2%). A plain CSS block version hit codemirror 11/73 and no AI file. Do not ship without branch-aware class lists."
 
+[[candidate]]
+name = "Generated-UI default font family first in the stack"
+kind = "code"
+langs = "css,html"
+scope = "line"
+shipped = "SLOP070"
+regex = '''(?:font-family|--font[\w-]*)\s*:\s*[\x22']?(?:Fraunces|JetBrains Mono|Cormorant Garamond|Manrope)\b'''
+relation = "SLOP070"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos. CSS: Lovable 12/45, bolt.new 0/17, Same 0/12, Replit 2/23, pooled 14/97 (14.4%); verified human CSS 0/275; Design2Code (unverified) 0/484. AI repos with CSS, out of 58: Fraunces 6, JetBrains Mono 5, Cormorant Garamond 4, Manrope 3, any 14. All four spread after most of the human cells were pinned, so a zero there partly measures age. Inter was measured and left out: 12/58 AI repos against 1/10 human Tailwind repos is about 2x, under the bar, and the human repos stop at 2022. TSX 2/1326 with Inter included, so TSX is not read."
+
+[[candidate]]
+name = "Uppercase label with wide tracking"
+kind = "code"
+langs = "html,tsx"
+scope = "line"
+shipped = "SLOP071"
+regex = '''(?=.*[\s\x22']uppercase[\s\x22'])(?=.*tracking-(?:wider|widest|\[0?\.(?:0[5-9]|[1-9])\d*em\]))'''
+relation = "SLOP071"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos. TSX: Lovable 97/500, bolt.new 4/499, Same 12/168, Replit 16/159, pooled 129/1326 (9.7%) from 18 repos; verified human 2/1000 (antd does not use Tailwind, so 2/500 is the honest base). HTML: AI 0/32, Design2Code (unverified) 3/484. The CSS block form is not shipped: AI CSS 9/97 (9.3%) against Design2Code 14.5%."
+
+[[candidate]]
+name = "Arbitrary Tailwind text size below 12px"
+kind = "code"
+langs = "html,tsx"
+scope = "line"
+shipped = "SLOP072"
+regex = '''text-\[(?:(?:[1-9]|1[01])(?:\.\d+)?px|0\.[0-6]\d*rem)\]'''
+relation = "SLOP072"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos. TSX: Lovable 273/500, bolt.new 2/499, Same 16/168, Replit 7/159, pooled 298/1326 (22.5%) from 21 repos, 208 files from one of them (about 8% without it); verified human 1/1000 (1/500 Tailwind). HTML: AI 0/32, Design2Code 0/484. The CSS font-size form is not shipped: AI CSS 23/97 (23.7%) against Design2Code 58.3%."
+
+[[candidate]]
+name = "Tight leading utility or unitless line-height below 1.3"
+kind = "code"
+langs = "html,tsx"
+scope = "line"
+regex = '''leading-(?:none|tight|\[(?:0?\.\d+|1(?:\.[0-2]\d*)?)\])'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. Any class list: TSX AI 98/1326 (7.4%), 49 from one repo, verified human 7/1000; mostly headings and numbers, where tight leading is ordinary. On p elements only, the body-text reading the issue asks for: AI 39/1326, 33 from one repo. CSS block form: AI 20/97 against Design2Code 66.1%."
+
+[[candidate]]
+name = "Tracking crushed below -0.07em"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+regex = '''(?:letter-spacing:\s*-0?\.(?:0[7-9]|[1-9])\d*em|tracking-\[-0?\.(?:0[7-9]|[1-9])\d*em\])'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. TSX AI 0/1326, CSS AI 1/97, Design2Code 15/484 (3.1%). tracking-tighter and -0.04em or less: TSX AI 0/1326."
+
+[[candidate]]
+name = "Slightly tight tracking"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+regex = '''(?:letter-spacing:\s*-0?\.0(?:15|[23])\d*em|[\s\x22':]tracking-tight[\s\x22'])'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. CSS AI 14/97 (14.4%) from 12 repos against Design2Code 5.2%, under the 3x gate. TSX tracking-tight AI 42/1326 (3.2%), 22 from one repo, Tailwind 2022 1.4%."
+
+[[candidate]]
+name = "CSS wide letter-spacing above 0.05em"
+kind = "code"
+langs = "css,html"
+scope = "line"
+regex = '''letter-spacing:\s*0?\.(?:0[6-9]|[1-9])\d*em'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. CSS AI 17/97 (17.5%) against Design2Code 28.3%. From 0.15em: 7.2% against 7.9%."
+
+[[candidate]]
+name = "Uppercase alone"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+regex = '''(?:text-transform:\s*uppercase|[\s\x22':]uppercase[\s\x22'])'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. CSS AI 11/97 against Design2Code 314/484 (64.9%). The TSX utility is covered by the spaced-label rule where it separates."
+
+[[candidate]]
+name = "Justified text without hyphens"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+regex = '''(?:text-align:\s*justify|[\s\x22':]text-justify[\s\x22'])'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. AI CSS 0/97, TSX 0/1326; Design2Code 127/484 (26.2%)."
+
+[[candidate]]
+name = "Italic serif display headline"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+regex = '''(?=.*\bitalic\b)(?=.*font-(?:serif|display))'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. TSX AI 2/1326, CSS h1, h2 or hero rules 0/97."
+
+[[candidate]]
+name = "More than two font families in one file"
+kind = "code"
+langs = "css,html"
+scope = "file"
+min_lines = 1
+regex = '''(?s)(?:font-family:.*?){3}'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. Distinct non-generic families, CSS AI 16/97 (16.5%) from 12 repos, verified CSS 1/275, Design2Code 327/484 (67.6%)."
+
+[[candidate]]
+name = "Ordinary web fonts first in the stack"
+kind = "code"
+langs = "css,html"
+scope = "line"
+regex = '''font-family:\s*[\x22']?(?:Arial|Helvetica|Roboto|Open Sans|Lato|Montserrat|Poppins|Playfair Display)\b'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. AI CSS against Design2Code: Arial 2.1% and 26.9%, Helvetica 0% and 5.2%, Roboto 0% and 9.1%, Open Sans 0% and 12.6%, Lato 1.0% and 6.2%, Montserrat 1.0% and 5.8%, Poppins 0% and 0.6%, Playfair Display 2.1% and 2.5%."
+
+[[candidate]]
+name = "Newer fonts seen in too few repositories"
+kind = "code"
+langs = "css,html"
+scope = "line"
+regex = '''font-family:\s*[\x22']?(?:Geist|Plus Jakarta Sans|Space Grotesk|Instrument Sans|Instrument Serif|Mona Sans|Recoleta|Outfit|DM Sans|IBM Plex Mono)\b'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, per file, on the pinned AI app-builder repos. AI CSS repos: Space Grotesk 2, Outfit 2, IBM Plex Mono 2, Plus Jakarta Sans 1, DM Sans 1, Geist 1, Instrument Serif 1, Instrument Sans, Mona Sans and Recoleta 0. No Design2Code hit beyond one DM Sans, partly age. Remeasure on a wider AI set."
+
 [[miss]]
 rule = "SLOP011"
 what_it_missed = "Refusal, self-identification and closer phrasings one word outside the panel"
