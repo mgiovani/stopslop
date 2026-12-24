@@ -5,6 +5,10 @@ migration notes live here.
 
 ## Unreleased
 
+- SLOP029 flags an English recap opener followed by a comma (`In conclusion,`,
+  `Overall,`) on a closing paragraph of any length, where it used to stop at 20
+  words. Portuguese keeps the cap. Baselined findings are unaffected; expect new
+  ones on long conclusions.
 - SLOP061 flags a first comment that holds only a file name, such as
   `// utils.ts`, in JavaScript, TypeScript and Go. Tier B, on by default.
 - SLOP062 flags `// Import necessary libraries` and close variants in

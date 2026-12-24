@@ -81,7 +81,9 @@ when the config allows it (`.rst` docinfo and Markdown front matter carry no
 such hint yet). SLOP033's overlong-sentence cap rises to 57 words once a run
 is Portuguese-only (`language = "pt-BR"`, measured against English's 50 on
 matched corpora). SLOP041 uses the same thresholds in both languages.
-SLOP043 and SLOP029's caps are
+SLOP029 keeps its recap
+word cap for Portuguese, where student essays close this way, and drops it for
+an English opener followed by a comma. SLOP043 and SLOP029's kicker cap are
 still unmeasured for Portuguese, and `language = "pt-BR"` in
 `stopslop.toml` restricts a run to the Portuguese panels only.
 

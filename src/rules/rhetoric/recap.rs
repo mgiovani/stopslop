@@ -167,12 +167,14 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
 
-    let opener = en
-        .then(|| RECAP_OPENER.find(&block.text))
-        .flatten()
-        .or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(&block.text)).flatten());
+    let text = block.text.trim_start_matches('*');
+    let english = en.then(|| RECAP_OPENER.find(text)).flatten();
+    // the comma separates "Overall," from "Overall costs"
+    let any_length =
+        english.is_some_and(|m| text[m.end()..].trim_start_matches('*').starts_with(','));
+    let opener = english.or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(text)).flatten());
     if let Some(m) = opener {
-        if words <= RECAP_WORD_CAP {
+        if any_length || words <= RECAP_WORD_CAP {
             let (line, col) = doc.line_col(block.first_byte);
             out.push(Diagnostic::at(
                 rule,
@@ -308,8 +310,31 @@ mod tests {
     }
 
     #[test]
+    fn flags_long_recap_opener_with_a_comma() {
+        let long = "Overall, the migration met its latency and reliability goals, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.";
+        assert_eq!(diagnostics_for(&format!("{long}\n")).len(), 1);
+        assert_eq!(diagnostics_for_html(&format!("<p>{long}</p>\n")).len(), 1);
+    }
+
+    #[test]
+    fn flags_an_opener_in_bold() {
+        let rest = "the migration met its goals, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.";
+        for opener in ["**Overall,**", "**In conclusion**,"] {
+            let src = format!("{opener} {rest}\n");
+            assert_eq!(diagnostics_for(&src).len(), 1, "{opener}");
+        }
+    }
+
+    #[test]
+    fn clean_long_opener_without_a_comma_not_flagged() {
+        let src = "Overall costs of the migration stayed under the estimate, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.\n";
+        assert!(diagnostics_for(src).is_empty());
+        assert!(diagnostics_for_html(&format!("<p>{src}</p>\n")).is_empty());
+    }
+
+    #[test]
     fn clean_long_factual_conclusion_not_flagged() {
-        let src = "In conclusion, the migration met its latency and reliability goals, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.\n";
+        let src = "In conclusion the migration met its latency and reliability goals, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
