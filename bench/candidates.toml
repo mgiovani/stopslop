@@ -332,7 +332,7 @@ regex = '''^\s*(?://|/\*)\s*[A-Za-z0-9_.\-/]+\.(?:js|jsx|ts|tsx|mjs|cjs)\s*(?:\*
 relation = "new, artifact group; sibling of the measured 'Bare fence language tag' candidate on the same scope."
 tier = "B"
 shipped = "SLOP061"
-notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 95/1000 (9.50%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/500 vs 13/500 (2.60%, SemEval-2026 only). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
+notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 96/1000 (9.60%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/500 vs 13/500 (2.60%, SemEval-2026 only). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
 
 [[candidate]]
 name = "Definitional \"Function to VERB\" comment over a declaration"
