@@ -7,3 +7,10 @@ export const app = express();
 
 // Load the required data once per process.
 export const users = [];
+
+// Load required components on demand to keep the first page small.
+export const lazy = () => import('./editor');
+
+// Each plugin file stands alone and has to
+// import the required modules on its own.
+export const plugins = [lazy];

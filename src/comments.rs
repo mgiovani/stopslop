@@ -18,11 +18,7 @@ pub(crate) fn blocks<'c, 'a>(
         let mut j = i;
         while j + 1 < comments.len() {
             let next = &comments[j + 1];
-            let continues = keep(next)
-                && next.line == end_line(&comments[j]) + 1
-                && is_leading(ctx, &comments[j])
-                && is_leading(ctx, next);
-            if !continues {
+            if !keep(next) || !continues(ctx, &comments[j], next) {
                 break;
             }
             j += 1;
@@ -31,6 +27,15 @@ pub(crate) fn blocks<'c, 'a>(
         i = j + 1;
     }
     out
+}
+
+fn continues(ctx: &LintContext, prev: &TextNode, next: &TextNode) -> bool {
+    next.line == end_line(prev) + 1 && is_leading(ctx, prev) && is_leading(ctx, next)
+}
+
+// a wrapped line starts mid-sentence
+pub(crate) fn opens_block(ctx: &LintContext, i: usize) -> bool {
+    i == 0 || !continues(ctx, &ctx.comments[i - 1], &ctx.comments[i])
 }
 
 // generated marker may follow a license header
@@ -70,7 +75,7 @@ pub(crate) fn end_line(c: &TextNode) -> usize {
     c.line + c.text.trim_end().matches('\n').count()
 }
 
-fn is_leading(ctx: &LintContext, c: &TextNode) -> bool {
+pub(crate) fn is_leading(ctx: &LintContext, c: &TextNode) -> bool {
     context::is_leading(ctx.source, c.start_byte, c.col - 1)
 }
 
