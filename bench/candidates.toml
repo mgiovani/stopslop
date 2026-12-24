@@ -260,7 +260,8 @@ ignorecase = true
 regex = '''^simulat(e|es|ed|ing)\b'''
 relation = "extends 'Narrated stand-in comment' (its simulate arm is narrower than this)."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 0/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 201/1500 = 13.40%, lift inf (separates)."
+shipped = "SLOP050"
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 201/1500 (13.40%); Python 1/499 vs 81/3000, TypeScript 0/209 vs 59/1000, TSX 0/1000 vs 11/1326, Rust 0/500. A Go comment opening with the name it documents is exempt. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 4/3725 (0.11%) after, against 395/6826 (5.79%) before and 664/6826 (9.73%) after; Go 176/1500 to 322/1500."
 
 [[candidate]]
 name = "Comment that names the function's category instead of its identifier"
@@ -272,7 +273,8 @@ ignorecase = true
 regex = '''^(a |an |the )?(main|helper|utility|wrapper|dummy|mock) function\b'''
 relation = "new; SLOP042 skips Go file-scope comments entirely (restate/mod.rs)."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 1/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 88/1500 = 5.87%, lift 29.3 (separates)."
+shipped = "SLOP068"
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 1/1017 (0.10%), AI 88/1500 (5.87%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 2/1017 (0.20%), plain AI 150/1500 (10.00%)."
 
 [[candidate]]
 name = "Constructor doc comment that says it initializes a new X"
@@ -284,7 +286,8 @@ ignorecase = true
 regex = '''^\w+ initializes a new\b'''
 relation = "new, same instrument as the category-noun row; SLOP042 is out of reach in Go file scope."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 0/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 66/1500 = 4.40%, lift inf (separates)."
+shipped = "SLOP068"
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 1/1017 (0.10%, a Prometheus `New initializes a new web Handler.`), AI 66/1500 (4.40%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 2/1017 (0.20%), plain AI 150/1500 (10.00%)."
 
 [[candidate]]
 name = "Passive invitation to extend the stub later"
@@ -296,7 +299,8 @@ ignorecase = true
 regex = '''(can|could|may|would) be (added|implemented|placed|inserted|extended) here\b'''
 relation = "extends 'Narrated stand-in comment' (active forms only: `would go here`); this is the passive form."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 0/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 16/1500 = 1.07%, lift inf (separates)."
+shipped = "SLOP050"
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 16/1500 (1.07%); TypeScript 1/209 vs 14/1000, Python 0/499 vs 4/3000. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 4/3725 (0.11%) after, against 395/6826 (5.79%) before and 664/6826 (9.73%) after; Go 176/1500 to 322/1500."
 
 [[candidate]]
 name = "Comment that addresses the reader as a tutorial instead of documenting the code"
@@ -308,7 +312,8 @@ ignorecase = true
 regex = '''^here,? (you|we)('d|'ll)?( would| could| should| can| may| might| typically| normally)?\s'''
 relation = "new; SLOP011 is PROSE_LANGS only (residue.rs:15), never reaches a code comment."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 1/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 30/1500 = 2.00%, lift 10.0 (separates)."
+shipped = "SLOP050"
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 2/1017 (0.20%), AI 30/1500 (2.00%), but TypeScript 5/209 (2.39%) human against 7/1000 AI, so the bare `here we` does not ship. Only a modal or habit word after it does (would, could, might, typically, normally): Go 1/1017 vs 15/1500, all languages 2/3225 vs 30/6826. Compiled SLOP050 across all code languages, verified human vs plain AI: 0/3725 before and 4/3725 (0.11%) after, against 395/6826 (5.79%) before and 664/6826 (9.73%) after; Go 176/1500 to 322/1500."
 
 [[candidate]]
 name = "Struct doc padded with represents the structure of"
@@ -320,7 +325,8 @@ ignorecase = true
 regex = '''represents the structure of'''
 relation = "new, third row of the Go-doc instrument; SLOP042 skips Go file scope."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 0/500 (go-std, the sole pinned-2019 Go corpus -- one stdlib-style codebase, so this denominator is thinner evidence than a pooled one), plain AI 21/1500 = 1.40%, lift inf (separates)."
+shipped = "SLOP068"
+notes = "Rescored 2026-12-23 with two more verified human Go sources (go-std, Hugo 0.61.0, Prometheus 2.14.0, 1,017 files) against 1,500 plain AI Go files (CodeMirage, DroidCollection, SemEval-2026). This pattern: human 0/1017, AI 21/1500 (1.40%). Compiled SLOP068 (this row plus the other two template phrasings): verified human 2/1017 (0.20%), plain AI 150/1500 (10.00%)."
 
 [[candidate]]
 name = "Filename comment at the head of the file"
@@ -344,7 +350,7 @@ ignorecase = true
 regex = '''^(?:a |the )?(?:helper |utility |main |async |simple )?function (?:to|that|for|which)\b'''
 relation = "extends SLOP042 (restate/); belongs there, not a new code, to avoid double-flagging the same span."
 tier = "B"
-notes = "Measured on the fixed analyzer: verified human 2/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 112/1500 = 7.47%, lift 26.5 (separates). Not added to SLOP042: it already reports the lines whose words all come from the name (20 of the TypeScript hits). The rest add words the declaration lacks, so catching them means matching the opener without reading the code, a second idea inside that check. Other languages, verified human vs plain AI: Go 4/500 vs 35/500 (7.00%), Python 4/499 vs 51/3000 (1.70%), Rust 1/500 and no AI cell."
+notes = "Measured on the fixed analyzer: verified human 2/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 112/1500 = 7.47%, lift 26.5 (separates). Not added to SLOP042: it already reports the lines whose words all come from the name (20 of the TypeScript hits). The rest add words the declaration lacks, so catching them means matching the opener without reading the code, a second idea inside that check. Other languages, verified human vs plain AI: Go 4/500 vs 35/500 (7.00%), Python 4/499 vs 51/3000 (1.70%), Rust 1/500 and no AI cell. Go rescored 2026-12-23 over go-std, Hugo and Prometheus: verified human 6/1017 (0.59%) vs 87/1500 (5.80%); not built."
 
 [[candidate]]
 name = "Narrated import block comment"

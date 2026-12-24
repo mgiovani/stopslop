@@ -140,7 +140,7 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   the run (exit 1) and blocks CI.
 - **Tier A, off by default (3 rules)**: the `opinionated` group. The checks are
   mechanical, but the policy is a taste, so you opt in by name.
-- **Tier B, on by default (48 rules)**: everything else except SLOP010,
+- **Tier B, on by default (49 rules)**: everything else except SLOP010,
   SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
   heuristics) that warn without ever exiting 1. Expect some noise; silence
