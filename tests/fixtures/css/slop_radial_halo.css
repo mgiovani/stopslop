@@ -1,0 +1,7 @@
+.hero {
+  background: radial-gradient(circle at 15% 20%, rgba(122, 56, 232, 0.14), transparent 45%), #f7f4fe; /* expect: SLOP066 */
+}
+
+.spot {
+  background-image: radial-gradient(1200px 600px at 50% 0%, #c9a24c, rgba(0, 0, 0, 0) 60%); /* expect: SLOP066 */
+}

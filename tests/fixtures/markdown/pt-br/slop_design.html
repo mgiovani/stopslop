@@ -9,11 +9,20 @@
   }
   :root { --card-foreground: 0 0% 100%; --popover-foreground: 0 0% 9%; --primary: 262.1 83.3% 57.8%; } /* expect: SLOP056 */
   .botao { color: #7c3aed; } /* expect: SLOP054 */
+  body { background: #faf7f2; } /* expect: SLOP064 */
+  .selo { box-shadow: 0 0 20px #0891b2; } /* expect: SLOP065 */
+  .topo { background: radial-gradient(at top, #0e7490, transparent 60%); } /* expect: SLOP066 */
+  .faixa { background: repeating-linear-gradient(45deg, #eee, #eee 4px, #fff 8px); } /* expect: SLOP067 */
 </style>
 </head>
 <body>
 <h1 class="titulo">Horário de atendimento</h1>
 <p>A loja abre às nove e fecha às dezoito horas, de segunda a sexta.</p>
 <a class="bg-violet-600 px-4" href="/loja">Ver loja</a> <!-- expect: SLOP055 -->
+<p class="bg-red-500">Fechado</p>
+<p class="bg-green-500">Aberto</p>
+<p class="bg-amber-500">Quase</p>
+<p class="bg-blue-500">Entrega</p> <!-- expect: SLOP063 -->
+<p class="bg-pink-500">Oferta</p>
 </body>
 </html>

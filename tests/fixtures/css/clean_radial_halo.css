@@ -1,0 +1,4 @@
+.orb { background: radial-gradient(circle, #111, #222); }
+.dots { background-image: radial-gradient(circle, #999 1px, transparent 1px); }
+.empty { background: radial-gradient(circle, transparent, transparent 70%); }
+.fade { background: linear-gradient(#0891b2, transparent); }

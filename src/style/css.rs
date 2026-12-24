@@ -84,7 +84,13 @@ pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl
         value_start,
         start: node.start_byte(),
         block: node.parent().map_or(0, |p| p.start_byte()),
+        selector: selector(node).map_or("", |s| &source[s.byte_range()]),
     });
+}
+
+fn selector<'t>(declaration: &Node<'t>) -> Option<Node<'t>> {
+    let rule = declaration.parent()?.parent()?;
+    rule.named_child(0).filter(|n| n.kind() == "selectors")
 }
 
 pub(super) fn html_attribute<'a>(
@@ -115,6 +121,7 @@ pub(super) fn html_attribute<'a>(
                 value_start,
                 start,
                 block: attr_start,
+                selector: "",
             });
         }
     }

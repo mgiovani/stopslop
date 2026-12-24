@@ -50,7 +50,8 @@ class TestApplicableDesign(unittest.TestCase):
 
     def test_applicable_matches_the_documented_languages_of_every_design_rule(self):
         documented = self.documented_design_langs()
-        self.assertEqual(sorted(documented), ["SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056"])
+        self.assertEqual(sorted(documented), ["SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056",
+                                              "SLOP063", "SLOP064", "SLOP065", "SLOP066", "SLOP067"])
         for code, langs in documented.items():
             applicable = {lang for lang in self.DOC_LANGS.values() if code in APPLICABLE[lang]}
             self.assertEqual(applicable, langs, code)

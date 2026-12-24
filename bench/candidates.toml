@@ -538,6 +538,71 @@ relation = "SLOP056"
 tier = "B"
 notes = "Re-scored 2026-10-14 through the Rust rule on the css and html files of the pinned AI app-builder repos (129 files) against 275 verified human css and html files (Bootstrap, CodeMirror and highlight.js stylesheets plus the CSS of 11 pinned 2022 Tailwind React apps, including shadcn taxonomy). A block needs two shadcn marker tokens besides the violet one (`--card` and `--radius` no longer count) and a violet value (HSL hue 248-285, saturation at least 0.35). AI: bolt.new 1/27, Lovable 5/58, Replit Agent 1/29, Same.new 0/15, pooled 7/129 (5.43%). Human 0/275 (0.00%); the Tailwind 2022 CSS alone 0/89. Design2Code 0/484. Denominators are small because most builder output keeps its theme in one index.css, so the rate is a floor on uncertainty, not a tight estimate. The marker requirement and the narrower band cost 3 of the 10 earlier hits (a lone `--color-primary: rgb(79, 70, 229)` indigo and similar)."
 
+[[candidate]]
+name = "Palette sprawl: more than four Tailwind hue names in one file"
+kind = "code"
+langs = "html,tsx"
+scope = "line"
+shipped = "SLOP063"
+regex = '''(?:text|bg|border|ring|from|via|to)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+'''
+relation = "SLOP063"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. TSX: bolt.new 33/499, Lovable 9/500, Replit Agent 10/159, Same.new 13/168, pooled AI 65/1326 (4.9%) from 11 repos; verified human 0/1000 (only the 500 Tailwind files can hit, Ant Design uses no utilities); Design2Code (unverified html) 0/484. The regex column is a line proxy that sees one hue at a time. A script run also showed a cap of three separating (human 0/1000), so four is the conservative choice. Counting literal colors instead does not separate: more than eight distinct non-neutral values hits 19.6% of verified human CSS (syntax themes) against 32% AI, and 54% of Design2Code."
+
+[[candidate]]
+name = "Cream or warm off-white page background"
+kind = "code"
+langs = "css,html"
+scope = "line"
+shipped = "SLOP064"
+regex = '''(?:^|\s)(?:body|html|--(?:color-)?background)\b[^;]*(?:#f[a-f][ef][0-9a-e][de][0-9a-d]|oklch\(0\.9[5-9]\d* 0\.0[12]\d* [6-9]\d)'''
+relation = "SLOP064"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: Lovable 7/45 from 7 repos, bolt.new 0/17, Replit Agent 0/23, Same.new 0/12, pooled AI 7/97 (7.2%); verified human 0/275; Design2Code (unverified) 6/484 (1.2%). Only page backgrounds count: any cream literal anywhere hits 6.2% of verified human CSS. Tailwind bg-amber-50 and friends fired on 5.1% of AI TSX but all were component tints, none a page, so TSX is not read. The AI html cells hold 32 files and hit nothing."
+
+[[candidate]]
+name = "Chromatic glow: colored box-shadow or text-shadow"
+kind = "code"
+langs = "css,html"
+scope = "line"
+shipped = "SLOP065"
+regex = '''(?:box|text)-shadow\s*:[^;]*\b0(?:px)?\s+(?:\d+px\s+)?(?:[5-9]|\d\d+)px[^;]*(?:#[0-9a-f]{6}|rgba?\(|hsla?\()'''
+relation = "SLOP065"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: bolt.new 2/17, Lovable 8/45, Replit Agent 1/23, Same.new 0/12, pooled AI 11/97 (11.3%) from 8 repos; verified human 0/275, a thin baseline since highlighting themes carry almost no shadows; Design2Code (unverified) 14/484 (2.9%). Colors whose brightest channel is under 128 are elevation shadows, not glows: counting them reads 16/97 and 19/484. Selectors holding :focus are skipped: with them Design2Code rises to 14.7%, nearly all Bootstrap focus rings. TSX style objects and arbitrary shadow utilities hit 0.6% of AI TSX, under the 1% floor, so TSX is not read."
+
+[[candidate]]
+name = "Radial gradient fading to transparent (halo or spotlight)"
+kind = "code"
+langs = "css,html"
+scope = "line"
+shipped = "SLOP066"
+regex = '''radial-gradient\(.*(?:transparent|,\s*0(?:\.0)?\))'''
+relation = "SLOP066"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: Lovable 10/45, bolt.new 1/17, pooled AI 11/97 (11.3%) from 8 repos; verified human 0/275; Design2Code (unverified) 3/484 (0.6%). The issue's first-stop alpha of 0.7 or more matched 2/97, because generated halos are faint tints, so any colored first stop counts. Requiring a dark background cut AI hits to 4/97 without changing the human side. TSX arbitrary values hit 2/1326, so TSX is not read."
+
+[[candidate]]
+name = "Repeating-gradient stripes or crossed hairline grid lines"
+kind = "code"
+langs = "css,html"
+scope = "line"
+shipped = "SLOP067"
+regex = '''repeating-(?:linear|radial|conic)-gradient\(|1px, transparent 1px\).*1px, transparent 1px\)'''
+relation = "SLOP067"
+tier = "B"
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: Lovable 5/45, bolt.new 1/17, Replit Agent 1/23, pooled AI 7/97 (7.2%) from 7 repos; verified human 0/275; Design2Code (unverified) 4/484 (0.8%). Repeating gradients alone are 5 of the 7 and hairline grids 2. TSX: 0/1326 repeating and 1 grid, so TSX is not read."
+
+[[candidate]]
+name = "Gray text on a chromatic background in one class list"
+kind = "code"
+langs = "tsx"
+scope = "line"
+regex = '''(?=.*text-(?:gray|slate|zinc|neutral|stone)-\d)(?=.*[\s\x22']bg-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d)'''
+relation = "new"
+tier = "B"
+notes = "Not shipped. Script run 2026-12-23, same variant, no bold weight. Any shade: pooled AI 15/1326 (1.1%) from 8 repos against verified human 3/1000 (0.3%). Read by eye, the hits are mostly two branches of a conditional class merged into one list, or a pale 50 or 100 tint where gray text reads fine. Restricted to shade 400 and up, the actual tell: AI 6/1326 (0.5%), human 2/1000 (0.2%). A plain CSS block version hit codemirror 11/73 and no AI file. Do not ship without branch-aware class lists."
+
 [[miss]]
 rule = "SLOP011"
 what_it_missed = "Refusal, self-identification and closer phrasings one word outside the panel"

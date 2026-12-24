@@ -19,6 +19,7 @@ pub struct Decl<'a> {
     pub value_start: usize,
     pub start: usize,
     pub block: usize,
+    pub selector: &'a str,
 }
 
 #[derive(Debug, Clone, Copy)]

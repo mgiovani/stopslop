@@ -40,7 +40,10 @@ pub static GROUPS: &[(&str, &[&str])] = &[
     ("provenance", &["SLOP046", "SLOP047", "SLOP048", "SLOP049"]),
     (
         "design",
-        &["SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056"],
+        &[
+            "SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056", "SLOP063", "SLOP064", "SLOP065",
+            "SLOP066", "SLOP067",
+        ],
     ),
     // house policy: ALL never selects it
     (OPINIONATED, &["OPN001", "OPN002", "OPN003"]),

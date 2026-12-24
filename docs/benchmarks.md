@@ -64,6 +64,17 @@ Datasets in the registry, none committed to this repo:
 | Rust 1.40.0 std | Rust | pinned-2019 | n/a | MIT or Apache-2.0 |
 | TypeScript 3.7.2 src | TypeScript | pinned-2019 | n/a | Apache-2.0 |
 | Ant Design 3.26.0 | TSX | pinned-2019 | n/a | MIT |
+| Bootstrap 4.4.1 | CSS: distribution files and example pages | pinned-2019 | n/a | MIT |
+| CodeMirror 5.50.0 | CSS: editor, theme and addon stylesheets | pinned-2019 | n/a | MIT |
+| highlight.js 9.17.1 | CSS: syntax themes (tagged January 2020) | pinned-2019 | n/a | BSD-3-Clause |
+| 11 Tailwind React apps | TSX and CSS, each pinned to its last commit before 2023 | verified-authors | n/a | mixed, per repo |
+| Design2Code | HTML: 484 real web pages from the C4 validation split | unverified | n/a | CC-BY-4.0 |
+| WebSight v0.1 | HTML with inline CSS, AI only | none | code LLM, 2024 | CC-BY-4.0 |
+| WebSight v0.2 | HTML with Tailwind classes, AI only | none | code LLM, 2024 | CC-BY-4.0 |
+| Lovable apps | TSX, CSS and HTML from 28 pinned public repos, AI only | none | Lovable, commits dated 2026-06-30 to 2026-10-14 | mixed, per repo |
+| bolt.new apps | TSX, CSS and HTML from 12 pinned public repos, AI only | none | bolt.new, commits dated 2024-10-08 to 2026-03-26 | mixed, per repo |
+| Same apps | TSX, CSS and HTML from 12 pinned public repos, AI only | none | Same.new, commits dated 2025-05-19 to 2026-09-17 | mixed, per repo |
+| Replit Agent apps | TSX, CSS and HTML from 12 pinned public repos, AI only | none | Replit Agent, commits dated 2025-06-21 to 2026-10-14 | mixed, per repo |
 | naples-code | Python, human and AI functions paired in one corpus, docstring in a separate column | pinned-2019 | gpt-3.5-turbo, DeepSeek-Coder-Instruct-33B, Qwen2.5-Coder-Instruct-32B, 2023-24 | CC-BY-4.0 |
 | The Rust Programming Language book | English Markdown | pinned-2019 | n/a | MIT or Apache-2.0 |
 | React docs | English Markdown | pinned-2019 | n/a | CC-BY-4.0 |
@@ -90,10 +101,12 @@ Datasets in the registry, none committed to this repo:
 | WETBench | Portuguese Wikipedia paragraphs | unverified | GPT-4o mini, Gemini 2.0, Qwen2.5, Mistral, 2024 | CC-BY-NC-SA-4.0 |
 | Essay-BR | Brazilian Portuguese student essays | unverified | n/a | MIT |
 
-No dataset anywhere pairs human and AI-written TSX or real TypeScript: the
+No registered dataset pairs human and AI-written TSX or real TypeScript: the
 `typescript` cells drawn from DroidCollection, SemEval-2026 Task 13, and
-CodeMirage are JavaScript the source dataset stored with a `.ts` extension,
-and no registered dataset carries TSX at all, so TSX AI stays synthesized.
+CodeMirage are JavaScript the source dataset stored with a `.ts` extension, and
+the TSX AI files come from unpaired app-builder repositories. A builder marker
+shows that the tool created the project, not that it wrote every line.
+
 Across Google, DeepMind, Meta, OpenAI, Microsoft, GitHub, AI2, BigCode,
 Salesforce, Amazon, IBM, NVIDIA, DeepSeek, Alibaba, and Mistral, the only
 labelled human-vs-AI corpus any of them publishes is OpenAI's 2019 GPT-2
@@ -102,8 +115,7 @@ output dataset.
 `just corpus-generate` (`uv run`, needs an Anthropic API key, costs money)
 calls Claude to synthesize the AI split for a cell that has no public one. Its
 output is raw model text, every synthesized file is marked as such on disk
-under `synth-*`, and those five cells are the only source of plain AI Rust and
-the only source of a TSX AI split.
+under `synth-*`, and those cells are the only source of plain AI Rust.
 
 A hit rate here is evidence that a tell appears in a corpus, on a human split
 or an AI split, and it is never a claim that any single file was AI-written.
