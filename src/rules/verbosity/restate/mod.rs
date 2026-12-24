@@ -318,6 +318,13 @@ mod tests {
     }
 
     #[test]
+    fn go_template_phrasing_left_to_its_own_rule() {
+        let body = |c| format!("package p\nfunc f() {{\n\t// {c}\n\thelperFunction()\n}}\n");
+        assert!(run(Lang::Go, &body("helper function")).is_empty());
+        assert_eq!(run(Lang::Go, &body("call helperFunction")).len(), 1);
+    }
+
+    #[test]
     fn import_narration_left_to_its_own_rule() {
         let src = "// Import required libraries\nimport { library } from 'required-libraries';\n";
         assert!(run(Lang::Ts, src).is_empty());
