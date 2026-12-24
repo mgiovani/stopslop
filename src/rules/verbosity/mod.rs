@@ -8,6 +8,7 @@ pub mod restate;
 pub mod sentence_length;
 pub mod sentence_simplicity;
 pub mod synonym_rotation;
+pub mod template_doc;
 pub mod uniformity;
 pub mod vocabulary;
 pub mod weak_verb;

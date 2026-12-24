@@ -8,6 +8,8 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang, CODE_LANGS};
 use crate::registry::RuleDef;
+use crate::rules::artifact::stand_in;
+use crate::rules::verbosity::template_doc;
 use anchor::{find_anchor, is_attribute_assignment, names_other_identifier};
 use exempt::{is_comment_kind, is_leading, should_skip};
 use lexicon::{
@@ -120,6 +122,10 @@ struct Scope<'a> {
     python_class_body: bool,
 }
 
+fn has_owner(lang: Lang, comment: &str, opens_block: bool) -> bool {
+    stand_in::owns(comment, opens_block) || template_doc::owns(lang, comment, opens_block)
+}
+
 fn evaluate_block(
     ctx: &LintContext,
     kids: &[Node],
@@ -133,6 +139,10 @@ fn evaluate_block(
         .map(|k| normalize_body(ctx.node_text(k)))
         .collect();
     if super::import_narration::owns(ctx.lang, ctx.node_text(&kids[i]))
+        || kids[i..=j]
+            .iter()
+            .enumerate()
+            .any(|(n, k)| has_owner(ctx.lang, ctx.node_text(k), n == 0))
         || lines.iter().any(String::is_empty)
     {
         return None;
@@ -305,6 +315,16 @@ mod tests {
             .len(),
             1
         );
+    }
+
+    #[test]
+    fn go_template_phrasing_left_to_its_own_rule() {
+        let report = |comment: &str, call: &str| {
+            let src = format!("package p\nfunc f() {{\n\t// {comment}\n\t{call}()\n}}\n");
+            run(Lang::Go, &src).len()
+        };
+        assert_eq!(report("helper function", "helperFunction"), 0);
+        assert_eq!(report("reverse list", "reverseList"), 1);
     }
 
     #[test]

@@ -27,13 +27,16 @@ static DATA_ANNOUNCEMENT: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+pub(crate) fn owns(body: &str) -> bool {
+    USAGE.is_match(body) || DATA_ANNOUNCEMENT.is_match(body)
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for c in ctx.comments {
         if c.is_doc {
             continue;
         }
-        let body = comment_body(c.text);
-        if USAGE.is_match(body) || DATA_ANNOUNCEMENT.is_match(body) {
+        if owns(comment_body(c.text)) {
             out.push(Diagnostic::at(
                 rule,
                 ctx,

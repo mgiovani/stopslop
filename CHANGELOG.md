@@ -5,6 +5,12 @@ migration notes live here.
 
 ## Unreleased
 
+- SLOP068 flags template phrasing in Go comments: `X initializes a new ...`,
+  `Helper function ...` and `represents the structure of`. Tier B, on by default.
+- SLOP050 also flags a comment opening with `Simulate` or `Simulating`, "can be
+  added here" and "here you would ...", in every code language. SLOP042 no longer
+  reports a comment SLOP050 reads. Baselined findings are unaffected; expect new
+  ones.
 - Three typography rules in the `design` group, all Tier B and on by default:
   default generated font (SLOP070, CSS, SCSS and HTML), spaced uppercase label
   (SLOP071) and tiny arbitrary text (SLOP072), the last two for HTML and JSX.

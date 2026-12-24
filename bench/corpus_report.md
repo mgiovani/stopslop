@@ -22,12 +22,14 @@
 - gpt2-output revision: n/a
 - hairosetta revision: 2bd3dc134a28
 - hc3 revision: 4d0ff18143b5
+- hugo-go revision: v0.61.0
 - k8s-docs revision: snapshot-initial-v1.17
 - lener-br revision: 4999cb7f6319
 - lovable-ui revision: pinned-set:6292e0475347c90b
 - mage revision: 342663f0a2b7
 - naples-code revision: n/a
 - pan25 revision: n/a
+- prometheus-go revision: v2.14.0
 - react-docs revision: f90d199a61c1
 - replit-ui revision: pinned-set:9fb8ed55c2fa4e52
 - rosetta revision: 11d8b38cbd90
@@ -39,7 +41,7 @@
 - tailwind-tsx-2022 revision: pinned-set:1924a21b0c347bab
 - typescript-src revision: v3.7.2
 - wetbench-pt revision: n/a
-- **Not fetched** (retries exhausted under `--skip-failures`; absent from every table below, rerun to fill them from cache): codemirage/ai/go, codemirage/ai/typescript, codemirage/human/go, codemirage/human/python, codemirage/human/typescript, codet_m4/human/python, droid/ai-adversarial/python, droid/ai-adversarial/rust, droid/ai-refined/python, droid/ai/go, droid/human/python, droid/human/rust, hairosetta/ai-translated/go, hairosetta/ai-translated/rust, hairosetta/human/go, hairosetta/human/python, rosetta/human/go
+- **Not fetched** (retries exhausted under `--skip-failures`; absent from every table below, rerun to fill them from cache): codemirage/ai/typescript, codemirage/human/python, codemirage/human/typescript, codet_m4/human/python, droid/ai-adversarial/python, droid/ai-adversarial/rust, droid/ai-refined/python, droid/human/python, droid/human/rust, hairosetta/ai-translated/go, hairosetta/ai-translated/rust, hairosetta/human/go, hairosetta/human/python, rosetta/human/go
 
 ### How to read this
 
@@ -79,12 +81,14 @@ A split is read as human only when its text is dated 2019 or earlier (`pinned-20
 | gpt2-output | pinned-2019 | WebText: Reddit-outbound links with karma >= 3, scraped through December 2017 | GPT-2 1542M (2019) |
 | hairosetta | unverified | Rosetta Code wiki solutions, retrieved 2022-07-01, after Copilot shipped | StarCoder2 (2024) |
 | hc3 | pinned-2019 | ELI5 (2019), FiQA (2018) and WikiQA (2015) answers; the wiki_csai (2022) and medicine (2020) human rows are dropped, their ChatGPT rows kept | ChatGPT (December 2022) |
+| hugo-go | pinned-2019 | Hugo 0.61.0 static site generator, tagged December 2019 | n/a |
 | k8s-docs | pinned-2019 | kubernetes/website English docs, tagged December 2019 | n/a |
 | lener-br | pinned-2019 | Brazilian federal statutes and court rulings dated 2008-2018 by their own text; the repo's own commit history only starts 2020-05-15, so the cutoff rests on the documents' stated dates, not the clone | n/a |
 | lovable-ui | ai only | n/a | Lovable, commits dated 2026-06-30 to 2026-10-14 |
 | mage | pinned-2019 | nine pre-2020 corpora (CMV, Yelp, XSum, TLDR, ELI5, WritingPrompts, ROC, HellaSwag, SQuAD); the SciGen human rows (arXiv through 2021) are dropped | 27 LLMs from GPT-J to GPT-3.5 and LLaMA (2019-2022) |
 | naples-code | pinned-2019 | HMCorp: 16,928 non-forked GitHub repos sorted by stars, filtered from CodeSearchNet (2019) | gpt-3.5-turbo (2023), DeepSeek-Coder-Instruct-33B and Qwen2.5-Coder-Instruct-32B (2024) |
 | pan25 | unverified | fiction, essay and news human text; the fiction/essay sources could not be confirmed, the news text is dated 2021 | 23 models spanning 2023-2025, including gpt-4o, o3-mini, gemini-2.0-flash, deepseek-r1-distill-qwen-32b, llama-3.3-70b-instruct and gpt-4.5-preview (model column) |
+| prometheus-go | pinned-2019 | Prometheus 2.14.0 monitoring server, tagged November 2019 | n/a |
 | react-docs | pinned-2019 | react.dev docs at their last default-branch commit before 2020-01-01 | n/a |
 | replit-ui | ai only | n/a | Replit Agent, commits dated 2025-06-21 to 2026-10-14 |
 | rosetta | unverified | Rosetta Code wiki solutions in a 2022-23 snapshot; individual edits are undated | n/a |
@@ -115,36 +119,37 @@ A split is read as human only when its text is dated 2019 or earlier (`pinned-20
 | SLOP040 | 0.80% |  | 0.00% | 0.00% |
 | SLOP042 | 8.02% |  | n/a | n/a |
 | SLOP043 | 30.26% |  | n/a | n/a |
-| SLOP050 | 0.00% |  | 0.00% | 5.20% |
+| SLOP050 | 0.20% |  | 0.00% | 5.80% |
 | SLOP051 | 0.00% |  | 0.00% | 0.80% |
 | SLOP060 | 0.00% |  | 0.00% | 0.00% |
 | SLOP045 | 0.00% |  | n/a | n/a |
 | SLOP057 | 0.00% |  | 0.00% | 0.00% |
 | **any Tier A rule** | 12.42% |  | 0.60% | 5.60% |
-| **any rule** | 38.68% |  | 5.80% | 18.40% |
+| **any rule** | 38.68% |  | 5.80% | 19.00% |
 
 #### go
 
-| rule | go-std H% | go-std A% |
-|---|---|---|
-| SLOP001 | 0.20% |  |
-| SLOP002 | 0.20% |  |
-| SLOP003 | 0.00% |  |
-| SLOP004 | 0.00% |  |
-| SLOP005 | 0.00% |  |
-| SLOP008 | 4.40% |  |
-| SLOP009 | 0.20% |  |
-| SLOP037 | 4.00% |  |
-| SLOP039 | 2.40% |  |
-| SLOP042 | 4.60% |  |
-| SLOP043 | 21.00% |  |
-| SLOP050 | 0.00% |  |
-| SLOP051 | 0.20% |  |
-| SLOP060 | 0.00% |  |
-| SLOP057 | 0.00% |  |
-| SLOP061 | 0.00% |  |
-| **any Tier A rule** | 5.00% |  |
-| **any rule** | 29.60% |  |
+| rule | go-std H% | go-std A% | hugo-go H% | hugo-go A% | prometheus-go H% | prometheus-go A% |
+|---|---|---|---|---|---|---|
+| SLOP001 | 0.20% |  | 0.00% |  | 0.00% |  |
+| SLOP002 | 0.20% |  | 0.00% |  | 0.00% |  |
+| SLOP003 | 0.00% |  | 0.00% |  | 0.00% |  |
+| SLOP004 | 0.00% |  | 0.00% |  | 0.00% |  |
+| SLOP005 | 0.00% |  | 0.00% |  | 0.00% |  |
+| SLOP008 | 4.40% |  | 0.87% |  | 2.92% |  |
+| SLOP009 | 0.20% |  | 1.16% |  | 0.00% |  |
+| SLOP037 | 4.00% |  | 4.05% |  | 12.87% |  |
+| SLOP039 | 2.40% |  | 0.87% |  | 1.17% |  |
+| SLOP042 | 4.60% |  | 2.31% |  | 4.68% |  |
+| SLOP043 | 21.00% |  | 4.05% |  | 13.45% |  |
+| SLOP050 | 0.20% |  | 0.00% |  | 0.00% |  |
+| SLOP051 | 0.20% |  | 0.00% |  | 0.00% |  |
+| SLOP060 | 0.00% |  | 0.00% |  | 0.00% |  |
+| SLOP057 | 0.00% |  | 0.00% |  | 0.58% |  |
+| SLOP061 | 0.00% |  | 0.00% |  | 0.00% |  |
+| SLOP068 | 0.00% |  | 0.00% |  | 0.58% |  |
+| **any Tier A rule** | 5.00% |  | 2.02% |  | 2.92% |  |
+| **any rule** | 29.60% |  | 12.43% |  | 30.41% |  |
 
 #### rust
 
@@ -189,7 +194,7 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP040 | 2.87% |  |
 | SLOP042 | 16.75% |  |
 | SLOP043 | 34.93% |  |
-| SLOP050 | 0.00% |  |
+| SLOP050 | 0.48% |  |
 | SLOP051 | 0.48% |  |
 | SLOP060 | 0.00% |  |
 | SLOP045 | 0.00% |  |
@@ -272,7 +277,7 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP026 | 0.00% | 0.00% | 0.00% |  | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 0.00% |
 | SLOP027 | 0.20% | 0.20% | 6.65% |  | 0.00% | 0.51% | 0.00% | 1.40% | 1.00% | 1.00% | 0.00% | 1.00% | 4.00% |  | 4.29% |  | 0.00% | 0.80% | 5.56% |  | 2.86% |  | 3.00% | 5.20% |
 | SLOP028 | 0.00% | 1.00% | 2.08% |  | 0.00% | 0.00% | 0.00% | 2.20% | 0.00% | 0.00% | 0.00% | 0.40% | 1.00% |  | 0.00% |  | 0.00% | 0.20% | 0.00% |  | 1.90% |  | 1.00% | 0.80% |
-| SLOP029 | 0.80% | 4.80% | 0.00% |  | 0.00% | 1.28% | 0.00% | 12.00% | 0.20% | 0.00% | 0.20% | 3.40% | 0.00% |  | 0.00% |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 12.60% |
+| SLOP029 | 0.80% | 5.00% | 0.00% |  | 0.00% | 1.28% | 0.00% | 12.00% | 0.20% | 0.00% | 0.20% | 3.40% | 0.00% |  | 0.00% |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 12.60% |
 | SLOP030 | 10.20% | 5.20% | 11.64% |  | 29.55% | 1.28% | 58.20% | 31.60% | 13.60% | 13.00% | 7.00% | 8.20% | 2.40% |  | 55.71% |  | 13.00% | 27.20% | 4.44% |  | 11.43% |  | 24.80% | 22.40% |
 | SLOP031 | 0.20% | 0.60% | 0.00% |  | 0.00% | 0.26% | 0.00% | 0.40% | 0.00% | 0.40% | 0.00% | 0.00% | 0.20% |  | 0.00% |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 0.80% |
 | SLOP032 | 0.00% | 0.20% | 1.04% |  | 0.00% | 0.00% | 0.00% | 2.20% | 0.60% | 0.00% | 0.20% | 0.40% | 0.20% |  | 0.00% |  | 0.00% | 0.00% | 1.11% |  | 0.00% |  | 0.20% | 0.20% |
@@ -307,38 +312,39 @@ The splits below were collected after coding assistants and chat models came int
 | SLOP037 | 5.40% | 4.20% |  | 2.60% |  | 7.00% |  | 4.00% |  |  | 1.20% |  | 3.40% | 3.40% |
 | SLOP039 | 1.00% | 0.40% |  | 1.60% |  | 0.20% |  | 0.00% |  |  | 0.00% |  | 0.40% | 0.00% |
 | SLOP040 | 0.00% | 0.00% |  | 0.00% |  | 0.00% |  | 0.40% |  |  | 0.00% |  | 0.00% | 0.00% |
-| SLOP042 | 0.20% | 0.40% |  | 13.60% | n/a | n/a |  | 13.20% |  |  | 1.20% |  | 0.80% | 13.80% |
+| SLOP042 | 0.20% | 0.40% |  | 13.60% | n/a | n/a |  | 13.20% |  |  | 1.20% |  | 0.80% | 13.60% |
 | SLOP043 | 0.00% | 0.00% |  | 0.20% | n/a | n/a |  | 1.20% |  |  | 0.20% |  | 0.00% | 0.40% |
-| SLOP050 | 0.20% | 0.40% |  | 6.20% |  | 3.40% |  | 5.20% |  |  | 0.00% |  | 0.00% | 6.20% |
+| SLOP050 | 0.20% | 0.40% |  | 12.60% |  | 3.80% |  | 9.00% |  |  | 0.00% |  | 0.00% | 8.40% |
 | SLOP051 | 0.00% | 0.00% |  | 17.80% |  | 1.00% |  | 12.40% |  |  | 0.20% |  | 0.00% | 10.40% |
 | SLOP060 | 0.00% | 0.80% |  | 2.00% |  | 0.80% |  | 0.00% |  |  | 0.40% |  | 0.00% | 0.00% |
 | SLOP045 | 0.00% | 0.00% |  | 0.00% | n/a | n/a |  | 0.00% |  |  | 0.00% |  | 0.00% | 0.00% |
 | SLOP057 | 0.00% | 0.00% |  | 0.00% |  | 0.00% |  | 0.00% |  |  | 0.20% |  | 0.00% | 0.00% |
 | **any Tier A rule** | 0.20% | 0.40% |  | 18.80% |  | 2.60% |  | 11.60% |  |  | 2.80% |  | 2.20% | 12.40% |
-| **any rule** | 7.00% | 6.20% |  | 45.00% |  | 18.80% |  | 35.60% |  |  | 6.20% |  | 6.40% | 35.80% |
+| **any rule** | 7.00% | 6.20% |  | 47.40% |  | 19.00% |  | 37.40% |  |  | 6.20% |  | 6.40% | 36.80% |
 
 #### go
 
 | rule | codemirage H% | codemirage A% | droid H% | droid A% | semeval13 H% | semeval13 A% |
 |---|---|---|---|---|---|---|
-| SLOP001 |  |  | 0.00% |  | 0.00% | 0.00% |
-| SLOP002 |  |  | 0.00% |  | 0.00% | 0.40% |
-| SLOP003 |  |  | 0.00% |  | 0.00% | 0.20% |
-| SLOP004 |  |  | 0.00% |  | 0.00% | 0.00% |
-| SLOP005 |  |  | 0.20% |  | 0.00% | 0.00% |
-| SLOP008 |  |  | 0.20% |  | 0.20% | 0.00% |
-| SLOP009 |  |  | 0.40% |  | 0.60% | 6.00% |
-| SLOP037 |  |  | 2.00% |  | 3.00% | 5.80% |
-| SLOP039 |  |  | 0.00% |  | 0.20% | 0.00% |
-| SLOP042 |  |  | 0.60% |  | 1.60% | 11.60% |
-| SLOP043 |  |  | 0.00% |  | 0.40% | 0.60% |
-| SLOP050 |  |  | 0.00% |  | 0.00% | 11.80% |
-| SLOP051 |  |  | 0.00% |  | 0.00% | 5.00% |
-| SLOP060 |  |  | 0.00% |  | 0.00% | 0.20% |
-| SLOP057 |  |  | 0.00% |  | 0.00% | 0.00% |
-| SLOP061 |  |  | 0.00% |  | 0.00% | 2.60% |
-| **any Tier A rule** |  |  | 0.80% |  | 0.80% | 6.60% |
-| **any rule** |  |  | 3.40% |  | 6.00% | 35.00% |
+| SLOP001 | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| SLOP002 | 0.00% | 0.20% | 0.00% | 0.00% | 0.00% | 0.40% |
+| SLOP003 | 0.00% | 7.20% | 0.00% | 0.40% | 0.00% | 0.20% |
+| SLOP004 | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| SLOP005 | 0.20% | 0.20% | 0.20% | 0.40% | 0.00% | 0.00% |
+| SLOP008 | 1.20% | 2.20% | 0.20% | 0.40% | 0.20% | 0.00% |
+| SLOP009 | 1.20% | 7.80% | 0.40% | 6.40% | 0.60% | 6.00% |
+| SLOP037 | 9.80% | 7.60% | 2.00% | 7.00% | 3.00% | 5.80% |
+| SLOP039 | 0.40% | 1.80% | 0.00% | 0.00% | 0.20% | 0.00% |
+| SLOP042 | 6.00% | 11.60% | 0.60% | 13.20% | 1.60% | 11.60% |
+| SLOP043 | 2.40% | 0.20% | 0.00% | 0.00% | 0.40% | 0.60% |
+| SLOP050 | 0.00% | 16.20% | 0.00% | 27.80% | 0.00% | 20.60% |
+| SLOP051 | 0.20% | 13.40% | 0.00% | 4.40% | 0.00% | 5.00% |
+| SLOP060 | 0.00% | 0.20% | 0.00% | 0.00% | 0.00% | 0.20% |
+| SLOP057 | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| SLOP061 | 0.00% | 0.00% | 0.00% | 2.40% | 0.00% | 2.60% |
+| SLOP068 | 0.00% | 3.80% | 0.20% | 12.80% | 0.00% | 10.60% |
+| **any Tier A rule** | 2.40% | 17.20% | 0.80% | 7.40% | 0.80% | 6.60% |
+| **any rule** | 18.80% | 46.80% | 3.40% | 51.40% | 6.00% | 45.40% |
 
 #### rust
 
@@ -381,17 +387,17 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP038 |  |  | 1.20% | 1.80% | 0.00% |  | 0.00% |  | 1.20% | 1.00% |
 | SLOP039 |  |  | 0.00% | 0.00% | 0.20% |  | 0.00% |  | 0.00% | 0.20% |
 | SLOP040 |  |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 0.00% |
-| SLOP042 |  |  | 4.20% | 20.80% | 10.62% |  | 5.13% |  | 2.80% | 15.80% |
+| SLOP042 |  |  | 4.20% | 20.60% | 10.62% |  | 5.13% |  | 2.60% | 15.80% |
 | SLOP043 |  |  | 1.20% | 0.80% | 1.60% |  | 0.00% |  | 1.00% | 1.00% |
-| SLOP050 |  |  | 0.00% | 9.00% | 0.00% |  | 0.00% |  | 0.00% | 7.00% |
+| SLOP050 |  |  | 0.00% | 14.00% | 0.20% |  | 0.00% |  | 0.20% | 11.00% |
 | SLOP051 |  |  | 0.20% | 8.60% | 0.00% |  | 0.00% |  | 0.00% | 6.20% |
 | SLOP060 |  |  | 0.00% | 0.00% | 0.20% |  | 0.00% |  | 0.00% | 0.00% |
 | SLOP045 |  |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 0.00% |
 | SLOP057 |  |  | 0.00% | 0.00% | 0.00% |  | 0.00% |  | 0.00% | 0.00% |
-| SLOP061 |  |  | 0.20% | 12.40% | 0.00% |  | 0.00% |  | 0.00% | 6.60% |
+| SLOP061 |  |  | 0.20% | 12.40% | 0.00% |  | 0.00% |  | 0.00% | 6.80% |
 | SLOP062 |  |  | 0.00% | 3.80% | 0.00% |  | 0.00% |  | 0.00% | 3.60% |
 | **any Tier A rule** |  |  | 1.80% | 13.80% | 0.40% |  | 0.00% |  | 1.60% | 9.40% |
-| **any rule** |  |  | 9.20% | 44.20% | 13.03% |  | 5.13% |  | 6.00% | 34.80% |
+| **any rule** |  |  | 9.20% | 45.00% | 13.23% |  | 5.13% |  | 6.00% | 36.00% |
 
 #### tsx
 
@@ -411,7 +417,7 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP040 |  | 0.00% |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP042 |  | 10.82% |  | 6.20% |  | 5.03% |  | 2.98% |
 | SLOP043 |  | 0.00% |  | 6.80% |  | 0.00% |  | 2.38% |
-| SLOP050 |  | 0.80% |  | 0.00% |  | 0.63% |  | 0.60% |
+| SLOP050 |  | 2.20% |  | 0.00% |  | 1.26% |  | 2.38% |
 | SLOP051 |  | 1.00% |  | 0.00% |  | 0.00% |  | 1.79% |
 | SLOP060 |  | 0.00% |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP045 |  | 0.00% |  | 0.00% |  | 0.00% |  | 0.00% |
@@ -426,7 +432,7 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP071 |  | 0.80% |  | 19.40% |  | 10.06% |  | 7.14% |
 | SLOP072 |  | 0.40% |  | 54.60% |  | 4.40% |  | 9.52% |
 | **any Tier A rule** |  | 15.43% |  | 33.00% |  | 3.14% |  | 7.14% |
-| **any rule** |  | 37.47% |  | 71.20% |  | 40.25% |  | 37.50% |
+| **any rule** |  | 37.88% |  | 71.20% |  | 40.25% |  | 37.50% |
 
 #### html
 
@@ -472,14 +478,14 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP059 |  | 0.00% | 0.21% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP063 |  | 0.00% | 0.00% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP064 |  | 0.00% | 1.24% |  |  | 0.00% |  | 0.00% |  | 0.00% |
-| SLOP065 |  | 0.00% | 3.93% |  |  | 0.00% |  | 0.00% |  | 0.00% |
+| SLOP065 |  | 0.00% | 2.89% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP066 |  | 0.00% | 0.62% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP067 |  | 0.00% | 0.83% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP070 |  | 0.00% | 0.00% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP071 |  | 0.00% | 0.62% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | SLOP072 |  | 0.00% | 0.00% |  |  | 0.00% |  | 0.00% |  | 0.00% |
 | **any Tier A rule** |  | 0.00% | 4.75% |  |  | 23.08% |  | 0.00% |  | 0.00% |
-| **any rule** |  | 10.00% | 52.48% |  |  | 69.23% |  | 16.67% |  | 0.00% |
+| **any rule** |  | 10.00% | 52.07% |  |  | 69.23% |  | 16.67% |  | 0.00% |
 
 #### css
 
@@ -490,12 +496,12 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP054 |  | 5.88% |  | 2.22% |  | 0.00% |  | 0.00% |
 | SLOP056 |  | 5.88% |  | 11.11% |  | 4.35% |  | 0.00% |
 | SLOP064 |  | 0.00% |  | 15.56% |  | 0.00% |  | 0.00% |
-| SLOP065 |  | 11.76% |  | 17.78% |  | 26.09% |  | 0.00% |
+| SLOP065 |  | 11.76% |  | 17.78% |  | 4.35% |  | 0.00% |
 | SLOP066 |  | 5.88% |  | 22.22% |  | 0.00% |  | 0.00% |
 | SLOP067 |  | 5.88% |  | 11.11% |  | 4.35% |  | 0.00% |
 | SLOP070 |  | 0.00% |  | 26.67% |  | 8.70% |  | 0.00% |
 | **any Tier A rule** |  | 0.00% |  | 0.00% |  | 0.00% |  | 0.00% |
-| **any rule** |  | 11.76% |  | 51.11% |  | 39.13% |  | 0.00% |
+| **any rule** |  | 11.76% |  | 51.11% |  | 21.74% |  | 0.00% |
 
 #### prose
 
@@ -612,7 +618,7 @@ Plain ai Rust in this table, when present, comes only from the synthesized `synt
 | SLOP041 | 7 (1.40%) | 37 (7.40%) | 0.84 | 0.84 | 5.29 | 0.11 | 0.39 |
 | SLOP017 | 9 (1.80%) | 31 (6.20%) | 0.78 | 0.78 | 3.44 | 0.14 | 0.33 |
 | SLOP030 | 51 (10.20%) | 26 (5.20%) | 0.34 | 0.34 | 0.51 | 1.02 | 0.35 |
-| SLOP029 | 4 (0.80%) | 24 (4.80%) | 0.86 | 0.86 | 6.00 | 0.06 | 0.25 |
+| SLOP029 | 4 (0.80%) | 25 (5.00%) | 0.86 | 0.86 | 6.25 | 0.06 | 0.26 |
 | SLOP019 | 0 (0.00%) | 19 (3.80%) | 1.00* | 1.00* | inf | 0.00 | 0.22 |
 | SLOP014 | 3 (0.60%) | 14 (2.80%) | 0.82* | 0.82* | 4.67 | 0.05 | 0.17 |
 | SLOP013 | 3 (0.60%) | 10 (2.00%) | 0.77* | 0.77* | 3.33 | 0.08 | 0.12 |
@@ -647,7 +653,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SLOP011 | 49.2% | 30.0% | 31.7% | 14.3% | 5.1% | 40.4% | 50.0% | 0.0% | 4.3% | 2.6% |
 | SLOP017 | 7.7% | 12.5% | 9.5% | 9.5% | 5.1% | 4.3% | 1.7% | 4.7% | 0.0% | 7.8% |
-| SLOP029 | 7.7% | 7.5% | 6.3% | 4.8% | 2.6% | 2.1% | 0.0% | 4.7% | 2.1% | 7.8% |
+| SLOP029 | 7.7% | 7.5% | 6.3% | 4.8% | 2.6% | 2.1% | 1.7% | 4.7% | 2.1% | 7.8% |
 | SLOP030 | 3.1% | 15.0% | 7.9% | 0.0% | 2.6% | 8.5% | 1.7% | 4.7% | 0.0% | 6.5% |
 | SLOP041 | 12.3% | 30.0% | 6.3% | 4.8% | 12.8% | 0.0% | 0.0% | 4.7% | 4.3% | 3.9% |
 
@@ -726,12 +732,12 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP040 | 4 (0.80%) |
 | SLOP009 | 3 (0.60%) |
 | SLOP002 | 2 (0.40%) |
+| SLOP050 | 1 (0.20%) |
 | SLOP001 | 0 (0.00%) |
 | SLOP003 | 0 (0.00%) |
 | SLOP004 | 0 (0.00%) |
 | SLOP039 | 0 (0.00%) |
 | SLOP045 | 0 (0.00%) |
-| SLOP050 | 0 (0.00%) |
 | SLOP051 | 0 (0.00%) |
 | SLOP057 | 0 (0.00%) |
 | SLOP060 | 0 (0.00%) |
@@ -887,14 +893,15 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP001 | 1 (0.20%) |
 | SLOP002 | 1 (0.20%) |
 | SLOP009 | 1 (0.20%) |
+| SLOP050 | 1 (0.20%) |
 | SLOP051 | 1 (0.20%) |
 | SLOP003 | 0 (0.00%) |
 | SLOP004 | 0 (0.00%) |
 | SLOP005 | 0 (0.00%) |
-| SLOP050 | 0 (0.00%) |
 | SLOP057 | 0 (0.00%) |
 | SLOP060 | 0 (0.00%) |
 | SLOP061 | 0 (0.00%) |
+| SLOP068 | 0 (0.00%) |
 | **any Tier A rule** | 25 (5.00%) |
 | **any rule** | 148 (29.60%) |
 
@@ -1021,6 +1028,42 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP030 | 8.2% |
 | SLOP033 | 21.4% |
 | SLOP041 | 17.0% |
+
+
+### hugo-go
+
+- Source: https://github.com/gohugoio/hugo
+- License: Apache-2.0
+- Natural language: n/a (code)
+- Human split: pinned-2019 (Hugo 0.61.0 static site generator, tagged December 2019)
+- Revision: v0.61.0
+- Files fetched: 346
+  - go:
+    - human: 346 (0 blank dropped).
+
+#### hugo-go / go
+
+| rule | human hits |
+|---|---|
+| SLOP037 | 14 (4.05%) |
+| SLOP043 | 14 (4.05%) |
+| SLOP042 | 8 (2.31%) |
+| SLOP009 | 4 (1.16%) |
+| SLOP008 | 3 (0.87%) |
+| SLOP039 | 3 (0.87%) |
+| SLOP001 | 0 (0.00%) |
+| SLOP002 | 0 (0.00%) |
+| SLOP003 | 0 (0.00%) |
+| SLOP004 | 0 (0.00%) |
+| SLOP005 | 0 (0.00%) |
+| SLOP050 | 0 (0.00%) |
+| SLOP051 | 0 (0.00%) |
+| SLOP057 | 0 (0.00%) |
+| SLOP060 | 0 (0.00%) |
+| SLOP061 | 0 (0.00%) |
+| SLOP068 | 0 (0.00%) |
+| **any Tier A rule** | 7 (2.02%) |
+| **any rule** | 43 (12.43%) |
 
 
 ### k8s-docs
@@ -1210,7 +1253,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 | rule | human hits | ai hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
 |---|---|---|---|---|---|---|---|
-| SLOP050 | 0 (0.00%) | 26 (5.20%) | 1.00 | 1.00 | inf | 0.00 | 4.17 |
+| SLOP050 | 0 (0.00%) | 29 (5.80%) | 1.00 | 1.00 | inf | 0.00 | 4.65 |
 | SLOP008 | 0 (0.00%) | 18 (3.60%) | 1.00* | 1.00* | inf | 0.00 | 2.89 |
 | SLOP037 | 6 (1.20%) | 7 (1.40%) | 0.54* | 0.54* | 1.17 | 0.74 | 1.44 |
 | SLOP006 | 3 (0.60%) | 6 (1.20%) | 0.67* | 0.67* | 2.00 | 0.62 | 0.96 |
@@ -1228,13 +1271,49 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP057 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | SLOP060 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | **any Tier A rule** | 3 (0.60%) | 28 (5.60%) | 0.90 | 0.90 | 9.33 |  |  |
-| **any rule** | 29 (5.80%) | 92 (18.40%) | 0.76 | 0.76 | 3.17 |  |  |
+| **any rule** | 29 (5.80%) | 95 (19.00%) | 0.77 | 0.77 | 3.28 |  |  |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 | rule | chatgpt | dsc | qwen |
 | --- | --- | --- | --- |
-| SLOP050 | 2.5% | 11.0% | 1.2% |
+| SLOP050 | 3.2% | 12.2% | 1.2% |
+
+
+### prometheus-go
+
+- Source: https://github.com/prometheus/prometheus
+- License: Apache-2.0
+- Natural language: n/a (code)
+- Human split: pinned-2019 (Prometheus 2.14.0 monitoring server, tagged November 2019)
+- Revision: v2.14.0
+- Files fetched: 171
+  - go:
+    - human: 171 (0 blank dropped).
+
+#### prometheus-go / go
+
+| rule | human hits |
+|---|---|
+| SLOP043 | 23 (13.45%) |
+| SLOP037 | 22 (12.87%) |
+| SLOP042 | 8 (4.68%) |
+| SLOP008 | 5 (2.92%) |
+| SLOP039 | 2 (1.17%) |
+| SLOP057 | 1 (0.58%) |
+| SLOP068 | 1 (0.58%) |
+| SLOP001 | 0 (0.00%) |
+| SLOP002 | 0 (0.00%) |
+| SLOP003 | 0 (0.00%) |
+| SLOP004 | 0 (0.00%) |
+| SLOP005 | 0 (0.00%) |
+| SLOP009 | 0 (0.00%) |
+| SLOP050 | 0 (0.00%) |
+| SLOP051 | 0 (0.00%) |
+| SLOP060 | 0 (0.00%) |
+| SLOP061 | 0 (0.00%) |
+| **any Tier A rule** | 5 (2.92%) |
+| **any rule** | 52 (30.41%) |
 
 
 ### react-docs
@@ -1530,6 +1609,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP005 | 4 (1.91%) |
 | SLOP037 | 3 (1.44%) |
 | SLOP008 | 1 (0.48%) |
+| SLOP050 | 1 (0.48%) |
 | SLOP051 | 1 (0.48%) |
 | SLOP001 | 0 (0.00%) |
 | SLOP002 | 0 (0.00%) |
@@ -1538,7 +1618,6 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP009 | 0 (0.00%) |
 | SLOP038 | 0 (0.00%) |
 | SLOP045 | 0 (0.00%) |
-| SLOP050 | 0 (0.00%) |
 | SLOP057 | 0 (0.00%) |
 | SLOP060 | 0 (0.00%) |
 | SLOP061 | 0 (0.00%) |
@@ -1816,10 +1895,10 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP053 | 30 (6.01%) |
 | SLOP009 | 16 (3.21%) |
 | SLOP052 | 12 (2.40%) |
+| SLOP050 | 11 (2.20%) |
 | SLOP037 | 9 (1.80%) |
 | SLOP051 | 5 (1.00%) |
 | SLOP061 | 5 (1.00%) |
-| SLOP050 | 4 (0.80%) |
 | SLOP071 | 4 (0.80%) |
 | SLOP072 | 2 (0.40%) |
 | SLOP057 | 1 (0.20%) |
@@ -1837,7 +1916,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP060 | 0 (0.00%) |
 | SLOP062 | 0 (0.00%) |
 | **any Tier A rule** | 77 (15.43%) |
-| **any rule** | 187 (37.47%) |
+| **any rule** | 189 (37.88%) |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -1860,9 +1939,12 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 - Generators: ten LLMs, 2025 (source column)
 - Human split: unverified (CodeParrot github-code-clean, a GitHub snapshot from May 2022)
 - Revision: 174c25ffa9e9
-- Files fetched: 1999
+- Files fetched: 2999
   - go:
+    - ai: 500 (0 blank dropped).
     - ai-paraphrased: 500 (0 blank dropped).
+    - human: 500 (0 blank dropped).
+    - ai generators: claude-3.5-haiku 50, deepseek-r1 50, deepseek-v3 50, gemini-2.0-flash 50, gemini-2.0-flash-thinking-exp 50, gemini-2.0-pro-exp 50, gpt-4o-mini 50, llama3.3-70b 50.
     - ai-paraphrased generators: claude-3.5-haiku 50, deepseek-r1 50, deepseek-v3 50, gemini-2.0-flash 50, gemini-2.0-flash-thinking-exp 50, gemini-2.0-pro-exp 50, gpt-4o-mini 50, llama3.3-70b 50.
   - python:
     - ai: 500 (0 blank dropped).
@@ -1878,26 +1960,38 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 #### codemirage / go
 
-| rule | ai-paraphrased hits |
-|---|---|
-| SLOP001 | 0 (0.00%) |
-| SLOP002 | 0 (0.00%) |
-| SLOP003 | 1 (0.20%) |
-| SLOP004 | 0 (0.00%) |
-| SLOP005 | 0 (0.00%) |
-| SLOP008 | 10 (2.00%) |
-| SLOP009 | 36 (7.20%) |
-| SLOP037 | 29 (5.80%) |
-| SLOP039 | 12 (2.40%) |
-| SLOP042 | 78 (15.60%) |
-| SLOP043 | 1 (0.20%) |
-| SLOP050 | 26 (5.20%) |
-| SLOP051 | 29 (5.80%) |
-| SLOP057 | 0 (0.00%) |
-| SLOP060 | 0 (0.00%) |
-| SLOP061 | 0 (0.00%) |
-| **any Tier A rule** | 47 (9.40%) |
-| **any rule** | 171 (34.20%) |
+| rule | human hits | ai hits | ai-paraphrased hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
+|---|---|---|---|---|---|---|---|---|
+| SLOP050 | 0 (0.00%) | 81 (16.20%) | 50 (10.00%) | 1.00 | 1.00 | inf | 0.00 | 2.81 |
+| SLOP051 | 1 (0.20%) | 67 (13.40%) | 29 (5.80%) | 0.99 | 0.99 | 67.00 | 0.02 | 1.10 |
+| SLOP042 | 30 (6.00%) | 58 (11.60%) | 78 (15.60%) | 0.66 | 0.66 | 1.93 | 1.14 | 1.47 |
+| SLOP009 | 6 (1.20%) | 39 (7.80%) | 36 (7.20%) | 0.87 | 0.87 | 6.50 | 0.24 | 1.22 |
+| SLOP037 | 49 (9.80%) | 38 (7.60%) | 29 (5.80%) | 0.44 | 0.44 | 0.78 | 1.22 | 1.04 |
+| SLOP003 | 0 (0.00%) | 36 (7.20%) | 1 (0.20%) | 1.00 | 1.00 | inf | 0.00 | 0.53 |
+| SLOP068 | 0 (0.00%) | 19 (3.80%) | 34 (6.80%) | 1.00* | 1.00* | inf | 0.00 | 0.29 |
+| SLOP008 | 6 (1.20%) | 11 (2.20%) | 10 (2.00%) | 0.65* | 0.65* | 1.83 | 0.13 | 0.21 |
+| SLOP039 | 2 (0.40%) | 9 (1.80%) | 12 (2.40%) | 0.82* | 0.82* | 4.50 | 0.03 | 0.15 |
+| SLOP002 | 0 (0.00%) | 1 (0.20%) | 0 (0.00%) | 1.00* | 1.00* | inf | 0.00 | 0.01 |
+| SLOP005 | 1 (0.20%) | 1 (0.20%) | 0 (0.00%) | 0.50* | 0.50* | 1.00 | 0.02 | 0.04 |
+| SLOP043 | 12 (2.40%) | 1 (0.20%) | 1 (0.20%) | 0.08* | 0.08* | 0.08 | 0.22 | 0.01 |
+| SLOP060 | 0 (0.00%) | 1 (0.20%) | 0 (0.00%) | 1.00* | 1.00* | inf | 0.00 | 0.01 |
+| SLOP001 | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP004 | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP057 | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP061 | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| **any Tier A rule** | 12 (2.40%) | 86 (17.20%) | 47 (9.40%) | 0.88 | 0.88 | 7.17 |  |  |
+| **any rule** | 94 (18.80%) | 234 (46.80%) | 207 (41.40%) | 0.71 | 0.71 | 2.49 |  |  |
+
+Per-generator (ai, >= 20 files, rule >= 20 hits):
+
+| rule | claude-3.5-haiku | deepseek-r1 | deepseek-v3 | gemini-2.0-flash | gemini-2.0-flash-thinking-exp | gemini-2.0-pro-exp | gpt-4o-mini | llama3.3-70b | o3-mini | qwen2.5-coder |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SLOP003 | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 70.0% | 0.0% | 0.0% | 0.0% | 2.0% |
+| SLOP009 | 4.0% | 2.0% | 2.0% | 4.0% | 10.0% | 0.0% | 12.0% | 16.0% | 16.0% | 12.0% |
+| SLOP037 | 8.0% | 2.0% | 10.0% | 6.0% | 8.0% | 6.0% | 14.0% | 4.0% | 12.0% | 6.0% |
+| SLOP042 | 4.0% | 0.0% | 4.0% | 8.0% | 10.0% | 2.0% | 14.0% | 14.0% | 54.0% | 6.0% |
+| SLOP050 | 4.0% | 0.0% | 6.0% | 14.0% | 26.0% | 8.0% | 28.0% | 2.0% | 68.0% | 6.0% |
+| SLOP051 | 4.0% | 0.0% | 12.0% | 12.0% | 24.0% | 2.0% | 24.0% | 20.0% | 28.0% | 8.0% |
 
 #### codemirage / python
 
@@ -1905,8 +1999,8 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 |---|---|---|
 | SLOP051 | 89 (17.80%) | 46 (9.22%) |
 | SLOP042 | 68 (13.60%) | 83 (16.63%) |
+| SLOP050 | 63 (12.60%) | 38 (7.62%) |
 | SLOP006 | 35 (7.00%) | 35 (7.01%) |
-| SLOP050 | 31 (6.20%) | 21 (4.21%) |
 | SLOP003 | 25 (5.00%) | 3 (0.60%) |
 | SLOP009 | 25 (5.00%) | 26 (5.21%) |
 | SLOP008 | 19 (3.80%) | 20 (4.01%) |
@@ -1921,7 +2015,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP045 | 0 (0.00%) | 0 (0.00%) |
 | SLOP057 | 0 (0.00%) | 0 (0.00%) |
 | **any Tier A rule** | 94 (18.80%) | 76 (15.23%) |
-| **any rule** | 225 (45.00%) | 202 (40.48%) |
+| **any rule** | 237 (47.40%) | 212 (42.48%) |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -1931,7 +2025,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP006 | 8.0% | 8.0% | 4.0% | 12.0% | 2.0% | 4.0% | 10.0% | 0.0% | 14.0% | 8.0% |
 | SLOP009 | 4.0% | 8.0% | 2.0% | 4.0% | 4.0% | 0.0% | 8.0% | 10.0% | 2.0% | 8.0% |
 | SLOP042 | 12.0% | 2.0% | 12.0% | 2.0% | 2.0% | 2.0% | 20.0% | 32.0% | 42.0% | 10.0% |
-| SLOP050 | 0.0% | 0.0% | 6.0% | 6.0% | 12.0% | 2.0% | 4.0% | 6.0% | 18.0% | 8.0% |
+| SLOP050 | 8.0% | 2.0% | 6.0% | 8.0% | 16.0% | 4.0% | 20.0% | 6.0% | 46.0% | 10.0% |
 | SLOP051 | 12.0% | 0.0% | 28.0% | 10.0% | 10.0% | 2.0% | 28.0% | 24.0% | 38.0% | 26.0% |
 
 #### codemirage / typescript
@@ -1953,14 +2047,14 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP042 | 66 (13.20%) |
 | SLOP043 | 3 (0.60%) |
 | SLOP045 | 0 (0.00%) |
-| SLOP050 | 11 (2.20%) |
+| SLOP050 | 32 (6.40%) |
 | SLOP051 | 19 (3.80%) |
 | SLOP057 | 0 (0.00%) |
 | SLOP060 | 0 (0.00%) |
 | SLOP061 | 0 (0.00%) |
 | SLOP062 | 7 (1.40%) |
 | **any Tier A rule** | 61 (12.20%) |
-| **any rule** | 159 (31.80%) |
+| **any rule** | 171 (34.20%) |
 
 
 ### codet_m4
@@ -1984,7 +2078,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | rule | ai hits |
 |---|---|
 | SLOP037 | 35 (7.00%) |
-| SLOP050 | 17 (3.40%) |
+| SLOP050 | 19 (3.80%) |
 | SLOP008 | 6 (1.20%) |
 | SLOP009 | 6 (1.20%) |
 | SLOP051 | 5 (1.00%) |
@@ -2001,7 +2095,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP045 | n/a |
 | SLOP057 | 0 (0.00%) |
 | **any Tier A rule** | 13 (2.60%) |
-| **any rule** | 94 (18.80%) |
+| **any rule** | 95 (19.00%) |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -2034,8 +2128,8 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP033 | 25 (5.17%) |
 | SLOP030 | 21 (4.34%) |
 | SLOP018 | 20 (4.13%) |
-| SLOP065 | 19 (3.93%) |
 | SLOP009 | 16 (3.31%) |
+| SLOP065 | 14 (2.89%) |
 | SLOP022 | 10 (2.07%) |
 | SLOP013 | 6 (1.24%) |
 | SLOP057 | 6 (1.24%) |
@@ -2075,7 +2169,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP070 | 0 (0.00%) |
 | SLOP072 | 0 (0.00%) |
 | **any Tier A rule** | 23 (4.75%) |
-| **any rule** | 254 (52.48%) |
+| **any rule** | 252 (52.07%) |
 
 
 ### droid
@@ -2087,9 +2181,11 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 - Generators: open and API code models, 2024-25 (Generator column)
 - Human split: unverified (GitHub, LeetCode and Codeforces code collected 2024-25; the paper says the human class may contain assistant-written code)
 - Revision: 9a42843be994
-- Files fetched: 2000
+- Files fetched: 2500
   - go:
+    - ai: 500 (0 blank dropped).
     - human: 500 (0 blank dropped).
+    - ai generators: GPT-4o-mini 339, GPT-4o 30, Qwen/Qwen2.5-Coder-7B-Instruct 20, deepseek-ai/deepseek-coder-6.7b-instruct 13, meta-llama/Llama-3.3-70B-Instruct 11, meta-llama/Llama-3.1-8B-Instruct 9, Qwen/Qwen2.5-Codder-14B-Instruct 8, 01-ai/Yi-Coder-9B-Chat 8.
   - python:
     - ai: 500 (0 blank dropped).
     - ai generators: GPT-4o-mini 144, Qwen/Qwen2.5-Coder-7B-Instruct 21, GPT-4o 20, Qwen/Qwen2.5-Coder-7B 20, meta-llama/Llama-3.3-70B-Instruct 20, microsoft/Phi-3-medium-4k-instruct 20, codellama/CodeLlama-34b-Instruct-hf 18, 01-ai/Yi-Coder-1.5B-Chat 17.
@@ -2103,26 +2199,38 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 #### droid / go
 
-| rule | human hits |
-|---|---|
-| SLOP037 | 10 (2.00%) |
-| SLOP042 | 3 (0.60%) |
-| SLOP009 | 2 (0.40%) |
-| SLOP005 | 1 (0.20%) |
-| SLOP008 | 1 (0.20%) |
-| SLOP001 | 0 (0.00%) |
-| SLOP002 | 0 (0.00%) |
-| SLOP003 | 0 (0.00%) |
-| SLOP004 | 0 (0.00%) |
-| SLOP039 | 0 (0.00%) |
-| SLOP043 | 0 (0.00%) |
-| SLOP050 | 0 (0.00%) |
-| SLOP051 | 0 (0.00%) |
-| SLOP057 | 0 (0.00%) |
-| SLOP060 | 0 (0.00%) |
-| SLOP061 | 0 (0.00%) |
-| **any Tier A rule** | 4 (0.80%) |
-| **any rule** | 17 (3.40%) |
+| rule | human hits | ai hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
+|---|---|---|---|---|---|---|---|
+| SLOP050 | 0 (0.00%) | 139 (27.80%) | 1.00 | 1.00 | inf | 0.00 | 5.75 |
+| SLOP042 | 3 (0.60%) | 66 (13.20%) | 0.96 | 0.96 | 22.00 | 0.21 | 2.94 |
+| SLOP068 | 1 (0.20%) | 64 (12.80%) | 0.98 | 0.98 | 64.00 | 0.07 | 2.12 |
+| SLOP037 | 10 (2.00%) | 35 (7.00%) | 0.78 | 0.78 | 3.50 | 0.82 | 1.32 |
+| SLOP009 | 2 (0.40%) | 32 (6.40%) | 0.94 | 0.94 | 16.00 | 0.14 | 1.26 |
+| SLOP051 | 0 (0.00%) | 22 (4.40%) | 1.00 | 1.00 | inf | 0.00 | 0.71 |
+| SLOP061 | 0 (0.00%) | 12 (2.40%) | 1.00* | 1.00* | inf | 0.00 | 0.33 |
+| SLOP003 | 0 (0.00%) | 2 (0.40%) | 1.00* | 1.00* | inf | 0.00 | 0.05 |
+| SLOP005 | 1 (0.20%) | 2 (0.40%) | 0.67* | 0.67* | 2.00 | 0.07 | 0.14 |
+| SLOP008 | 1 (0.20%) | 2 (0.40%) | 0.67* | 0.67* | 2.00 | 0.07 | 0.11 |
+| SLOP001 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP002 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP004 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP039 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP043 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP057 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| SLOP060 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
+| **any Tier A rule** | 4 (0.80%) | 37 (7.40%) | 0.90 | 0.90 | 9.25 |  |  |
+| **any rule** | 17 (3.40%) | 257 (51.40%) | 0.94 | 0.94 | 15.12 |  |  |
+
+Per-generator (ai, >= 20 files, rule >= 20 hits):
+
+| rule | GPT-4o | GPT-4o-mini | Qwen/Qwen2.5-Coder-7B-Instruct |
+| --- | --- | --- | --- |
+| SLOP009 | 10.0% | 6.5% | 10.0% |
+| SLOP037 | 3.3% | 9.4% | 0.0% |
+| SLOP042 | 13.3% | 13.3% | 5.0% |
+| SLOP050 | 16.7% | 36.0% | 10.0% |
+| SLOP051 | 10.0% | 2.9% | 5.0% |
+| SLOP068 | 0.0% | 18.6% | 0.0% |
 
 #### droid / python
 
@@ -2130,9 +2238,9 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 |---|---|
 | SLOP042 | 66 (13.20%) |
 | SLOP051 | 62 (12.40%) |
+| SLOP050 | 45 (9.00%) |
 | SLOP009 | 28 (5.60%) |
 | SLOP006 | 26 (5.20%) |
-| SLOP050 | 26 (5.20%) |
 | SLOP037 | 20 (4.00%) |
 | SLOP008 | 8 (1.60%) |
 | SLOP043 | 6 (1.20%) |
@@ -2146,7 +2254,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP057 | 0 (0.00%) |
 | SLOP060 | 0 (0.00%) |
 | **any Tier A rule** | 58 (11.60%) |
-| **any rule** | 178 (35.60%) |
+| **any rule** | 187 (37.40%) |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -2156,17 +2264,17 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP009 | 0.0% | 18.1% | 0.0% | 0.0% | 0.0% | 0.0% |
 | SLOP037 | 0.0% | 2.1% | 10.0% | 4.8% | 0.0% | 0.0% |
 | SLOP042 | 20.0% | 27.8% | 5.0% | 4.8% | 20.0% | 10.0% |
-| SLOP050 | 0.0% | 13.9% | 0.0% | 0.0% | 0.0% | 0.0% |
+| SLOP050 | 0.0% | 26.4% | 0.0% | 4.8% | 0.0% | 0.0% |
 | SLOP051 | 10.0% | 22.2% | 0.0% | 19.0% | 10.0% | 20.0% |
 
 #### droid / typescript
 
 | rule | human hits | ai hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
 |---|---|---|---|---|---|---|---|
-| SLOP042 | 21 (4.20%) | 104 (20.80%) | 0.83 | 0.83 | 4.95 | 1.74 | 8.66 |
+| SLOP042 | 21 (4.20%) | 103 (20.60%) | 0.83 | 0.83 | 4.90 | 1.74 | 8.62 |
+| SLOP050 | 0 (0.00%) | 70 (14.00%) | 1.00 | 1.00 | inf | 0.00 | 5.01 |
 | SLOP061 | 1 (0.20%) | 62 (12.40%) | 0.98 | 0.98 | 62.00 | 0.04 | 2.63 |
 | SLOP009 | 3 (0.60%) | 49 (9.80%) | 0.94 | 0.94 | 16.33 | 0.22 | 3.91 |
-| SLOP050 | 0 (0.00%) | 45 (9.00%) | 1.00 | 1.00 | inf | 0.00 | 2.55 |
 | SLOP051 | 1 (0.20%) | 43 (8.60%) | 0.98 | 0.98 | 43.00 | 0.04 | 1.95 |
 | SLOP005 | 6 (1.20%) | 25 (5.00%) | 0.81 | 0.81 | 4.17 | 0.35 | 1.32 |
 | SLOP062 | 0 (0.00%) | 19 (3.80%) | 1.00* | 1.00* | inf | 0.00 | 0.81 |
@@ -2185,7 +2293,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP057 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | SLOP060 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | **any Tier A rule** | 9 (1.80%) | 69 (13.80%) | 0.88 | 0.88 | 7.67 |  |  |
-| **any rule** | 46 (9.20%) | 221 (44.20%) | 0.83 | 0.83 | 4.80 |  |  |
+| **any rule** | 46 (9.20%) | 225 (45.00%) | 0.83 | 0.83 | 4.89 |  |  |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -2193,8 +2301,8 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | --- | --- | --- | --- | --- |
 | SLOP005 | 2.4% | 10.0% | 6.1% | 0.0% |
 | SLOP009 | 7.1% | 16.4% | 9.1% | 5.0% |
-| SLOP042 | 2.4% | 53.6% | 9.1% | 10.0% |
-| SLOP050 | 0.0% | 25.0% | 6.1% | 0.0% |
+| SLOP042 | 2.4% | 52.9% | 9.1% | 10.0% |
+| SLOP050 | 2.4% | 40.0% | 6.1% | 0.0% |
 | SLOP051 | 1.2% | 22.9% | 3.0% | 0.0% |
 | SLOP061 | 2.4% | 37.1% | 6.1% | 5.0% |
 
@@ -2395,6 +2503,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP008 | 1 (0.20%) |
 | SLOP009 | 1 (0.20%) |
 | SLOP039 | 1 (0.20%) |
+| SLOP050 | 1 (0.20%) |
 | SLOP060 | 1 (0.20%) |
 | SLOP001 | 0 (0.00%) |
 | SLOP002 | 0 (0.00%) |
@@ -2405,13 +2514,12 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP038 | 0 (0.00%) |
 | SLOP040 | 0 (0.00%) |
 | SLOP045 | 0 (0.00%) |
-| SLOP050 | 0 (0.00%) |
 | SLOP051 | 0 (0.00%) |
 | SLOP057 | 0 (0.00%) |
 | SLOP061 | 0 (0.00%) |
 | SLOP062 | 0 (0.00%) |
 | **any Tier A rule** | 2 (0.40%) |
-| **any rule** | 65 (13.03%) |
+| **any rule** | 66 (13.23%) |
 
 
 ### lovable-ui
@@ -2642,17 +2750,17 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 | rule | ai hits |
 |---|---|
-| SLOP065 | 6 (26.09%) |
 | SLOP070 | 2 (8.70%) |
 | SLOP052 | 1 (4.35%) |
 | SLOP053 | 1 (4.35%) |
 | SLOP056 | 1 (4.35%) |
+| SLOP065 | 1 (4.35%) |
 | SLOP067 | 1 (4.35%) |
 | SLOP054 | 0 (0.00%) |
 | SLOP064 | 0 (0.00%) |
 | SLOP066 | 0 (0.00%) |
 | **any Tier A rule** | 0 (0.00%) |
-| **any rule** | 9 (39.13%) |
+| **any rule** | 5 (21.74%) |
 
 #### replit-ui / html
 
@@ -2720,9 +2828,9 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP072 | 7 (4.40%) |
 | SLOP007 | 4 (2.52%) |
 | SLOP039 | 3 (1.89%) |
+| SLOP050 | 2 (1.26%) |
 | SLOP052 | 2 (1.26%) |
 | SLOP005 | 1 (0.63%) |
-| SLOP050 | 1 (0.63%) |
 | SLOP001 | 0 (0.00%) |
 | SLOP002 | 0 (0.00%) |
 | SLOP003 | 0 (0.00%) |
@@ -2937,9 +3045,9 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP037 | 5 (2.98%) |
 | SLOP042 | 5 (2.98%) |
 | SLOP043 | 4 (2.38%) |
+| SLOP050 | 4 (2.38%) |
 | SLOP052 | 4 (2.38%) |
 | SLOP051 | 3 (1.79%) |
-| SLOP050 | 1 (0.60%) |
 | SLOP057 | 1 (0.60%) |
 | SLOP001 | 0 (0.00%) |
 | SLOP002 | 0 (0.00%) |
@@ -2998,8 +3106,9 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 | rule | human hits | ai hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
 |---|---|---|---|---|---|---|---|
-| SLOP050 | 0 (0.00%) | 59 (11.80%) | 1.00 | 1.00 | inf | 0.00 | 2.23 |
+| SLOP050 | 0 (0.00%) | 103 (20.60%) | 1.00 | 1.00 | inf | 0.00 | 4.68 |
 | SLOP042 | 8 (1.60%) | 58 (11.60%) | 0.88 | 0.88 | 7.25 | 0.89 | 2.17 |
+| SLOP068 | 0 (0.00%) | 53 (10.60%) | 1.00 | 1.00 | inf | 0.00 | 1.80 |
 | SLOP009 | 3 (0.60%) | 30 (6.00%) | 0.91 | 0.91 | 10.00 | 0.25 | 1.17 |
 | SLOP037 | 15 (3.00%) | 29 (5.80%) | 0.66 | 0.66 | 1.93 | 1.08 | 1.23 |
 | SLOP051 | 0 (0.00%) | 25 (5.00%) | 1.00 | 1.00 | inf | 0.00 | 0.74 |
@@ -3015,7 +3124,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP039 | 1 (0.20%) | 0 (0.00%) | 0.00* | 0.00* | 0.00 | 0.06 | 0.00 |
 | SLOP057 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | **any Tier A rule** | 4 (0.80%) | 33 (6.60%) | 0.89 | 0.89 | 8.25 |  |  |
-| **any rule** | 30 (6.00%) | 175 (35.00%) | 0.85 | 0.85 | 5.83 |  |  |
+| **any rule** | 30 (6.00%) | 227 (45.40%) | 0.88 | 0.88 | 7.57 |  |  |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -3024,17 +3133,18 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP009 | 0.0% | 6.7% |
 | SLOP037 | 0.0% | 8.6% |
 | SLOP042 | 4.8% | 13.1% |
-| SLOP050 | 14.3% | 13.8% |
+| SLOP050 | 14.3% | 29.1% |
 | SLOP051 | 9.5% | 2.6% |
+| SLOP068 | 4.8% | 17.9% |
 
 #### semeval13 / python
 
 | rule | human hits | ai hits | ai-adversarial hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
 |---|---|---|---|---|---|---|---|---|
-| SLOP042 | 4 (0.80%) | 69 (13.80%) | 51 (10.20%) | 0.95 | 0.95 | 17.25 | 0.33 | 5.91 |
+| SLOP042 | 4 (0.80%) | 68 (13.60%) | 51 (10.20%) | 0.94 | 0.94 | 17.00 | 0.33 | 5.86 |
 | SLOP051 | 0 (0.00%) | 52 (10.40%) | 30 (6.00%) | 1.00 | 1.00 | inf | 0.00 | 2.67 |
+| SLOP050 | 0 (0.00%) | 42 (8.40%) | 21 (4.20%) | 1.00 | 1.00 | inf | 0.00 | 3.08 |
 | SLOP009 | 1 (0.20%) | 36 (7.20%) | 6 (1.20%) | 0.97 | 0.97 | 36.00 | 0.07 | 3.29 |
-| SLOP050 | 0 (0.00%) | 31 (6.20%) | 19 (3.80%) | 1.00 | 1.00 | inf | 0.00 | 1.90 |
 | SLOP037 | 17 (3.40%) | 17 (3.40%) | 21 (4.20%) | 0.50 | 0.50 | 1.00 | 1.20 | 1.03 |
 | SLOP006 | 6 (1.20%) | 16 (3.20%) | 4 (0.80%) | 0.73 | 0.73 | 2.67 | 0.87 | 1.23 |
 | SLOP008 | 5 (1.00%) | 14 (2.80%) | 19 (3.80%) | 0.74* | 0.74* | 2.80 | 0.47 | 1.70 |
@@ -3049,24 +3159,24 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP057 | 0 (0.00%) | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | SLOP060 | 0 (0.00%) | 0 (0.00%) | 77 (15.40%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | **any Tier A rule** | 11 (2.20%) | 62 (12.40%) | 62 (12.40%) | 0.85 | 0.85 | 5.64 |  |  |
-| **any rule** | 32 (6.40%) | 179 (35.80%) | 182 (36.40%) | 0.85 | 0.85 | 5.59 |  |  |
+| **any rule** | 32 (6.40%) | 184 (36.80%) | 182 (36.40%) | 0.85 | 0.85 | 5.75 |  |  |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
 | rule | GPT-4o-mini |
 | --- | --- |
 | SLOP009 | 22.9% |
-| SLOP042 | 26.3% |
-| SLOP050 | 11.9% |
+| SLOP042 | 25.4% |
+| SLOP050 | 21.2% |
 | SLOP051 | 19.5% |
 
 #### semeval13 / typescript
 
 | rule | human hits | ai hits | precision @1:1 | precision @prior | lift | human /KLoC | ai /KLoC |
 |---|---|---|---|---|---|---|---|
-| SLOP042 | 14 (2.80%) | 79 (15.80%) | 0.85 | 0.85 | 5.64 | 0.89 | 6.46 |
-| SLOP050 | 0 (0.00%) | 35 (7.00%) | 1.00 | 1.00 | inf | 0.00 | 2.76 |
-| SLOP061 | 0 (0.00%) | 33 (6.60%) | 1.00 | 1.00 | inf | 0.00 | 1.40 |
+| SLOP042 | 13 (2.60%) | 79 (15.80%) | 0.86 | 0.86 | 6.08 | 0.85 | 6.46 |
+| SLOP050 | 1 (0.20%) | 55 (11.00%) | 0.98 | 0.98 | 55.00 | 0.04 | 4.59 |
+| SLOP061 | 0 (0.00%) | 34 (6.80%) | 1.00 | 1.00 | inf | 0.00 | 1.44 |
 | SLOP051 | 0 (0.00%) | 31 (6.20%) | 1.00 | 1.00 | inf | 0.00 | 1.66 |
 | SLOP009 | 3 (0.60%) | 29 (5.80%) | 0.91 | 0.91 | 9.67 | 0.13 | 1.70 |
 | SLOP005 | 3 (0.60%) | 19 (3.80%) | 0.86 | 0.86 | 6.33 | 0.13 | 1.23 |
@@ -3086,7 +3196,7 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | SLOP057 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | SLOP060 | 0 (0.00%) | 0 (0.00%) | n/a | n/a | n/a | 0.00 | 0.00 |
 | **any Tier A rule** | 8 (1.60%) | 47 (9.40%) | 0.85 | 0.85 | 5.88 |  |  |
-| **any rule** | 30 (6.00%) | 174 (34.80%) | 0.85 | 0.85 | 5.80 |  |  |
+| **any rule** | 30 (6.00%) | 180 (36.00%) | 0.86 | 0.86 | 6.00 |  |  |
 
 Per-generator (ai, >= 20 files, rule >= 20 hits):
 
@@ -3094,9 +3204,9 @@ Per-generator (ai, >= 20 files, rule >= 20 hits):
 | --- | --- | --- | --- |
 | SLOP009 | 7.1% | 19.1% | 9.1% |
 | SLOP042 | 3.6% | 51.7% | 4.5% |
-| SLOP050 | 1.8% | 23.6% | 0.0% |
+| SLOP050 | 3.6% | 37.1% | 9.1% |
 | SLOP051 | 0.0% | 11.2% | 0.0% |
-| SLOP061 | 3.6% | 23.6% | 9.1% |
+| SLOP061 | 3.6% | 24.7% | 9.1% |
 
 
 ### wetbench-pt

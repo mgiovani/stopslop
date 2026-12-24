@@ -88,6 +88,7 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::design::chromatic_glow::RULE, // SLOP065
     &crate::rules::design::radial_halo::RULE,    // SLOP066
     &crate::rules::design::line_pattern::RULE,   // SLOP067
+    &crate::rules::verbosity::template_doc::RULE, // SLOP068
     &crate::rules::design::default_font::RULE,   // SLOP070
     &crate::rules::design::spaced_caps::RULE,    // SLOP071
     &crate::rules::design::tiny_text::RULE,      // SLOP072

@@ -1,7 +1,10 @@
-use crate::context::LintContext;
+use super::demo_block;
+use crate::comments::blocks;
+use crate::context::{LintContext, TextNode};
 use crate::diagnostic::{Diagnostic, Tier};
-use crate::lang::{NatLang, CODE_LANGS};
+use crate::lang::{Lang, NatLang, CODE_LANGS};
 use crate::registry::RuleDef;
+use crate::suppress::comment_body;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -23,16 +26,64 @@ static RE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+static INVITATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:can|could|may|would) be (?:added|implemented|placed|inserted|extended) here(?-u:\b)",
+    )
+    .unwrap()
+});
+
+static OPENER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:simulat(?:e|es|ed|ing)|here,? (?:you|we)(?:'d|'ll)? (?:would|could|might|typically|normally))(?-u:\b)",
+    )
+    .unwrap()
+});
+
+fn has_phrase(comment: &str) -> bool {
+    RE.is_match(comment)
+        || (INVITATION.is_match(comment) && !demo_block::owns(comment_body(comment)))
+}
+
+// the restatement rule defers on these
+pub(crate) fn owns(comment: &str, opens_block: bool) -> bool {
+    has_phrase(comment) || (opens_block && OPENER.is_match(comment_body(comment)))
+}
+
+// godoc opens with the declared name
+fn is_go_doc_of_name(ctx: &LintContext, block: &[TextNode]) -> bool {
+    let after = &ctx.source[block[block.len() - 1].end_byte..];
+    let (Some(name), Some(line)) = (
+        comment_body(block[0].text).split_whitespace().next(),
+        after.lines().nth(1),
+    ) else {
+        return false;
+    };
+    let mut decl = line.trim_start();
+    if let Some(rest) = decl.strip_prefix("func (") {
+        decl = rest.split_once(") ").map_or("", |(_, method)| method);
+    } else {
+        for keyword in ["func ", "type ", "var ", "const "] {
+            decl = decl.strip_prefix(keyword).unwrap_or(decl);
+        }
+    }
+    decl.strip_prefix(name)
+        .is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    for c in ctx.comments {
-        if !c.is_doc && RE.is_match(c.text) {
-            out.push(Diagnostic::at(
-                rule,
-                ctx,
-                c.line,
-                c.col,
-                "comment says the code beneath it is a placeholder, simulation or demo",
-            ));
+    for block in blocks(ctx, ctx.comments, |c| !c.is_doc) {
+        for (i, c) in block.iter().enumerate() {
+            let godoc = || ctx.lang == Lang::Go && is_go_doc_of_name(ctx, block);
+            if owns(c.text, i == 0) && (has_phrase(c.text) || !godoc()) {
+                out.push(Diagnostic::at(
+                    rule,
+                    ctx,
+                    c.line,
+                    c.col,
+                    "comment says the code beneath it is a placeholder, simulation or demo",
+                ));
+            }
         }
     }
 }
@@ -80,6 +131,25 @@ mod tests {
         ] {
             assert_eq!(diagnostics_for(s).len(), 1, "{s}");
         }
+    }
+
+    #[test]
+    fn flags_openers_and_invitations() {
+        for s in [
+            "// Simulating a slow disk\n",
+            "/* Simulated latency */\n",
+            "// More fields can be added here\n",
+            "// Here you would call the API\n",
+            "// Here, we typically save it\n",
+        ] {
+            assert_eq!(diagnostics_for(s).len(), 1, "{s}");
+        }
+    }
+
+    #[test]
+    fn ignores_openers_elsewhere() {
+        let src = "// the simulator simulates a disk\n// Simulator state\n// Here we check the bounds\n// from here you could see it\n// Example usage can be added here\n// drains the queue and\n// simulates one tick per event\n";
+        assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
