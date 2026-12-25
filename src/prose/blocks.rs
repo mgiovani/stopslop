@@ -13,11 +13,15 @@ pub(crate) fn is_blank(line: &str) -> bool {
 }
 
 pub(crate) fn is_horizontal_rule(line: &str) -> bool {
-    let stripped: String = line.chars().filter(|c| !c.is_whitespace()).collect();
-    stripped.len() >= 3
-        && (stripped.bytes().all(|b| b == b'-')
-            || stripped.bytes().all(|b| b == b'*')
-            || stripped.bytes().all(|b| b == b'_'))
+    let mut marks = line.chars().filter(|c| !c.is_whitespace());
+    let Some(first) = marks.next().filter(|c| matches!(c, '-' | '*' | '_')) else {
+        return false;
+    };
+    let mut rest = 0;
+    marks.all(|c| {
+        rest += 1;
+        c == first
+    }) && rest >= 2
 }
 
 pub(crate) static REF_DEF_LINE: LazyLock<Regex> =
@@ -38,6 +42,18 @@ static DOCTEST_PROMPT_LINE: LazyLock<Regex> =
 fn is_table_line(line: &str) -> bool {
     let t = line.trim();
     t.starts_with('|') || t.matches('|').count() >= 2
+}
+
+// the first character rules out most line regexes
+fn opens_non_prose(line: &str, all_quoted: bool) -> bool {
+    match line.trim_start().chars().next() {
+        Some('[') => REF_DEF_LINE.is_match(line),
+        Some('<') => COMMENT_LINE.is_match(line),
+        Some('.') => RST_EXPLICIT_MARKUP_LINE.is_match(line),
+        Some('>') => !all_quoted && DOCTEST_PROMPT_LINE.is_match(line),
+        Some(c) if "-*+".contains(c) || c.is_numeric() => LIST_ITEM_LINE.is_match(line),
+        _ => false,
+    }
 }
 
 pub(crate) struct Block {
@@ -71,13 +87,9 @@ fn build_blocks(doc: &ProseDoc) -> Vec<Block> {
         let all_quoted = lines.iter().all(|l| l.trim_start().starts_with('>'));
         let disqualified = lines.iter().enumerate().any(|(k, l)| {
             doc.in_heading(spans[start + k].0)
-                || LIST_ITEM_LINE.is_match(l)
+                || opens_non_prose(l, all_quoted)
                 || is_table_line(l)
                 || is_horizontal_rule(l)
-                || REF_DEF_LINE.is_match(l)
-                || COMMENT_LINE.is_match(l)
-                || RST_EXPLICIT_MARKUP_LINE.is_match(l)
-                || (!all_quoted && DOCTEST_PROMPT_LINE.is_match(l))
                 || doc.in_frontmatter(spans[start + k].0)
         });
         if disqualified {
@@ -143,10 +155,9 @@ const CODE_PLACEHOLDER: &str = "code";
 fn with_code_placeholders(masked: &str, ls: usize, le: usize, code_spans: &[CodeSpan]) -> String {
     let mut out = String::new();
     let mut cursor = ls;
-    for span in code_spans {
-        if span.end <= ls || span.start >= le {
-            continue;
-        }
+    debug_assert!(code_spans.is_sorted_by_key(|s| s.start));
+    let first = code_spans.partition_point(|s| s.end <= ls);
+    for span in code_spans[first..].iter().take_while(|s| s.start < le) {
         let (cs, ce) = (span.start.max(ls), span.end.min(le));
         out.push_str(&masked[cursor..cs]);
         for i in 0..span.words {
@@ -164,6 +175,58 @@ fn with_code_placeholders(masked: &str, ls: usize, le: usize, code_spans: &[Code
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_openers_agree_with_every_line_regex() {
+        let leads = ["", " ", "   ", "    ", "\t", "\u{A0}"];
+        let openers = [
+            "- a",
+            "* a",
+            "+ a",
+            "-a",
+            "1. a",
+            "12) a",
+            "\u{663}. a",
+            "\u{BD} a",
+            "[a]: b",
+            "[a] b",
+            "<!-- a -->",
+            "<b>",
+            "..",
+            ".. a",
+            "...",
+            ">>>",
+            ">>> a",
+            ">> a",
+            "a",
+            "",
+            "\u{E9}",
+        ];
+        for (lead, opener) in leads
+            .iter()
+            .flat_map(|l| openers.iter().map(move |o| (l, o)))
+        {
+            let line = format!("{lead}{opener}");
+            for all_quoted in [false, true] {
+                let plain = LIST_ITEM_LINE.is_match(&line)
+                    || REF_DEF_LINE.is_match(&line)
+                    || COMMENT_LINE.is_match(&line)
+                    || RST_EXPLICIT_MARKUP_LINE.is_match(&line)
+                    || (!all_quoted && DOCTEST_PROMPT_LINE.is_match(&line));
+                assert_eq!(opens_non_prose(&line, all_quoted), plain, "{line:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn horizontal_rules_need_three_equal_marks() {
+        for rule in ["---", " * * *", "___ ", "-\u{A0}--"] {
+            assert!(is_horizontal_rule(rule), "{rule:?}");
+        }
+        for text in ["", "--", "-*-", "--- a", "\u{2014}\u{2014}\u{2014}", "==="] {
+            assert!(!is_horizontal_rule(text), "{text:?}");
+        }
+    }
 
     #[test]
     fn block_with_a_directive_line_is_dropped() {
