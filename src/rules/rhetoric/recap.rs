@@ -97,11 +97,16 @@ fn final_prose_block(doc: &ProseDoc) -> Option<Block> {
                 first_byte: b.first_byte,
             });
     }
+    last_line_block(doc)
+}
+
+fn last_line_block(doc: &ProseDoc) -> Option<Block> {
     let masked = &doc.masked;
     let spans = &doc.line_spans;
+    let blank_at = |i: usize| is_blank(&masked[spans[i].0..spans[i].1]);
     let mut idx = spans.len();
     loop {
-        while idx > 0 && is_blank(&masked[spans[idx - 1].0..spans[idx - 1].1]) {
+        while idx > 0 && blank_at(idx - 1) {
             idx -= 1;
         }
         if idx == 0 {
@@ -109,49 +114,49 @@ fn final_prose_block(doc: &ProseDoc) -> Option<Block> {
         }
         let end = idx;
         let mut start = idx;
-        while start > 0 && !is_blank(&masked[spans[start - 1].0..spans[start - 1].1]) {
+        while start > 0 && !blank_at(start - 1) {
             start -= 1;
         }
-        let lines: Vec<&str> = (start..end)
-            .map(|i| &masked[spans[i].0..spans[i].1])
-            .collect();
-        let all_hr = lines.len() == 1 && is_horizontal_rule(lines[0]);
-        let all_heading = lines.len() == 1 && HEADING_LINE.is_match(lines[0]);
-        let all_ref_def = lines.iter().all(|l| REF_DEF_LINE.is_match(l));
-        let all_comment = lines.iter().any(|l| !is_blank(l))
-            && lines
-                .iter()
-                .all(|l| is_blank(l) || COMMENT_LINE.is_match(l));
-        let all_frontmatter = lines
-            .iter()
-            .enumerate()
-            .all(|(i, _)| doc.in_frontmatter(spans[start + i].0));
-        if all_hr || all_heading || all_ref_def || all_comment || all_frontmatter {
-            idx = start;
-            continue;
+        if !is_non_prose(doc, &spans[start..end]) {
+            if let Some(block) = join_prose(masked, &spans[start..end]) {
+                return Some(block);
+            }
         }
-
-        let mut text = String::new();
-        let mut first_byte = None;
-        for (i, line) in lines.iter().enumerate() {
-            if is_blank(line) || COMMENT_LINE.is_match(line) {
-                continue;
-            }
-            if first_byte.is_none() {
-                let offset = line.len() - line.trim_start().len();
-                first_byte = Some(spans[start + i].0 + offset);
-            }
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            text.push_str(line.trim());
-        }
-        let Some(first_byte) = first_byte else {
-            idx = start;
-            continue;
-        };
-        return Some(Block { text, first_byte });
+        idx = start;
     }
+}
+
+fn is_non_prose(doc: &ProseDoc, spans: &[(usize, usize)]) -> bool {
+    let lines: Vec<&str> = spans.iter().map(|&(s, e)| &doc.masked[s..e]).collect();
+    let all_hr = lines.len() == 1 && is_horizontal_rule(lines[0]);
+    let all_heading = lines.len() == 1 && HEADING_LINE.is_match(lines[0]);
+    let all_ref_def = lines.iter().all(|l| REF_DEF_LINE.is_match(l));
+    let all_comment = lines.iter().any(|l| !is_blank(l))
+        && lines
+            .iter()
+            .all(|l| is_blank(l) || COMMENT_LINE.is_match(l));
+    let all_frontmatter = spans.iter().all(|&(s, _)| doc.in_frontmatter(s));
+    all_hr || all_heading || all_ref_def || all_comment || all_frontmatter
+}
+
+fn join_prose(masked: &str, spans: &[(usize, usize)]) -> Option<Block> {
+    let mut text = String::new();
+    let mut first_byte = None;
+    for &(start, end) in spans {
+        let line = &masked[start..end];
+        if is_blank(line) || COMMENT_LINE.is_match(line) {
+            continue;
+        }
+        if first_byte.is_none() {
+            let offset = line.len() - line.trim_start().len();
+            first_byte = Some(start + offset);
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(line.trim());
+    }
+    first_byte.map(|first_byte| Block { text, first_byte })
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -163,11 +168,44 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         return;
     }
 
-    let words = block.text.split_whitespace().count();
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
+    let Some((message, fix)) = verdict(&block.text, en, pt) else {
+        return;
+    };
+    let (line, col) = doc.line_col(block.first_byte);
+    out.push(match fix {
+        Some(fix) => Diagnostic::at_fix(rule, ctx, line, col, message, fix),
+        None => Diagnostic::at(rule, ctx, line, col, message),
+    });
+}
 
-    let text = block.text.trim_start_matches(['*', '_']);
+// first hit wins: opener, kicker, positive note
+fn verdict(block: &str, en: bool, pt: bool) -> Option<(String, Option<&'static str>)> {
+    let words = block.split_whitespace().count();
+    if let Some(opener) = recap_opener(block, words, en, pt) {
+        let message = format!(
+            "summary-recap ending (\"{opener}\"); let the content stand without restating it"
+        );
+        return Some((message, None));
+    }
+    if words > KICKER_WORD_CAP {
+        return None;
+    }
+    if is_kicker(block.trim(), en, pt) {
+        let message = "fake-profound kicker ending; cut the mic-drop line";
+        return Some((message.to_string(), None));
+    }
+    let positive = (en && POSITIVE_CONCLUSION_PHRASE.is_match(block))
+        || (pt && POSITIVE_CONCLUSION_PHRASE_PT_BR.is_match(block));
+    positive.then(|| {
+        let message = "vague, generic positive-note ending; say the concrete outcome instead";
+        (message.to_string(), Some("end on the last concrete fact"))
+    })
+}
+
+fn recap_opener(block: &str, words: usize, en: bool, pt: bool) -> Option<&str> {
+    let text = block.trim_start_matches(['*', '_']);
     let english = en.then(|| RECAP_OPENER.find(text)).flatten();
     // the comma separates "Overall," from "Overall costs"
     let any_length = english.is_some_and(|m| {
@@ -175,60 +213,20 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             .trim_start_matches(['*', '_'])
             .starts_with(',')
     });
-    let opener = english.or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(text)).flatten());
-    if let Some(m) = opener {
-        if any_length || words <= RECAP_WORD_CAP {
-            let (line, col) = doc.line_col(block.first_byte);
-            out.push(Diagnostic::at(
-                rule,
-                ctx,
-                line,
-                col,
-                format!(
-                    "summary-recap ending (\"{}\"); let the content stand without restating it",
-                    m.as_str()
-                ),
-            ));
-            return;
-        }
-    }
+    english
+        .or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(text)).flatten())
+        .filter(|_| any_length || words <= RECAP_WORD_CAP)
+        .map(|m| m.as_str())
+}
 
-    let trimmed = block.text.trim();
-    let kicker_hit = words <= KICKER_WORD_CAP
-        && ((en
-            && (KICKER_OPENER.is_match(trimmed)
-                || KICKER_PHRASE.is_match(trimmed)
-                || BINARY_CONTRAST.is_match(trimmed)))
-            || (pt
-                && (KICKER_OPENER_PT_BR.is_match(trimmed)
-                    || KICKER_PHRASE_PT_BR.is_match(trimmed)
-                    || BINARY_CONTRAST_PT_BR.is_match(trimmed))));
-    if kicker_hit {
-        let (line, col) = doc.line_col(block.first_byte);
-        out.push(Diagnostic::at(
-            rule,
-            ctx,
-            line,
-            col,
-            "fake-profound kicker ending; cut the mic-drop line",
-        ));
-        return;
-    }
-
-    let positive_hit = words <= KICKER_WORD_CAP
-        && ((en && POSITIVE_CONCLUSION_PHRASE.is_match(&block.text))
-            || (pt && POSITIVE_CONCLUSION_PHRASE_PT_BR.is_match(&block.text)));
-    if positive_hit {
-        let (line, col) = doc.line_col(block.first_byte);
-        out.push(Diagnostic::at_fix(
-            rule,
-            ctx,
-            line,
-            col,
-            "vague, generic positive-note ending; say the concrete outcome instead",
-            "end on the last concrete fact",
-        ));
-    }
+fn is_kicker(trimmed: &str, en: bool, pt: bool) -> bool {
+    (en && (KICKER_OPENER.is_match(trimmed)
+        || KICKER_PHRASE.is_match(trimmed)
+        || BINARY_CONTRAST.is_match(trimmed)))
+        || (pt
+            && (KICKER_OPENER_PT_BR.is_match(trimmed)
+                || KICKER_PHRASE_PT_BR.is_match(trimmed)
+                || BINARY_CONTRAST_PT_BR.is_match(trimmed)))
 }
 
 #[cfg(test)]
