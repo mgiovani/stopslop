@@ -39,7 +39,7 @@ pub(super) fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<
             "use `crypto.randomUUID()`",
         ),
         (
-            query_splits(source, &masked),
+            query_splits(source),
             "hand-parsed query string",
             "use `new URLSearchParams(search)`",
         ),
@@ -78,13 +78,11 @@ pub(super) fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<
     }
 }
 
-fn query_splits(source: &str, masked: &impl Fn(usize) -> bool) -> Vec<usize> {
+fn query_splits(source: &str) -> Vec<usize> {
     SPLIT_AMP_RE
         .find_iter(source)
-        // masked matches must never reach the slice
-        .filter(|m| !masked(m.start()))
         .filter(|m| {
-            let window_end = (m.end() + 400).min(source.len());
+            let window_end = source.floor_char_boundary(m.end() + 400);
             SPLIT_EQ_RE.is_match(&source[m.end()..window_end])
         })
         .map(|m| m.start())

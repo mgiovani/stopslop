@@ -76,6 +76,14 @@ mod tests {
     }
 
     #[test]
+    fn query_window_may_end_inside_a_character() {
+        for pad in 390..400 {
+            let src = format!("x.split(\"&\");{}{}", "a".repeat(pad), "é".repeat(10));
+            assert!(lint(Lang::Ts, &src).is_empty(), "{pad}");
+        }
+    }
+
+    #[test]
     fn in_span_matches_the_linear_scan_for_every_byte() {
         let src =
             "// lead\nconst a = `outer ${ 'inner' } tail`;\nconst b = \"plain\"; /* trail */\n";

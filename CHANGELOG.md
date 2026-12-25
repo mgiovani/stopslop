@@ -8,6 +8,9 @@ migration notes live here.
 - The gradient and violet rules (SLOP052, SLOP053, SLOP054 and SLOP056) read
   uppercase CSS and ignore commented-out values. Expect new findings in
   uppercase CSS; others are unaffected.
+- SLOP037 no longer crashes on a TypeScript file whose query-string split sits
+  just under 400 bytes before a multi-byte character. The file was skipped and
+  the run exited 2.
 - SLOP068 flags template phrasing in Go comments: `X initializes a new ...`,
   `Helper function ...` and `represents the structure of`. Tier B, on by default.
 - SLOP050 also flags a comment opening with `Simulate(s)`, `Simulated` or `Simulating`, "can be
