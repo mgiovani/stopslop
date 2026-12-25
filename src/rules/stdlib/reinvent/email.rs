@@ -26,34 +26,25 @@ pub(super) fn check_email_regex(
     ctx: &LintContext,
     out: &mut Vec<Diagnostic>,
 ) {
-    for s in ctx.strings {
-        if s.is_doc {
-            continue;
-        }
-        if looks_like_email_regex(s.text) {
-            out.push(Diagnostic::at_fix(
-                rule,
-                ctx,
-                s.line,
-                s.col,
-                "bespoke email-validation regex",
-                "check for a single `@`, then confirm by sending mail",
-            ));
-        }
-    }
-    if matches!(ctx.lang, Lang::Ts | Lang::Tsx) {
-        for node in ctx.nodes(&["regex"]) {
-            if looks_like_email_regex(ctx.node_text(&node)) {
-                let (line, col) = ctx.pos(&node);
-                out.push(Diagnostic::at_fix(
-                    rule,
-                    ctx,
-                    line,
-                    col,
-                    "bespoke email-validation regex",
-                    "check for a single `@`, then confirm by sending mail",
-                ));
-            }
-        }
+    let strings = ctx
+        .strings
+        .iter()
+        .filter(|s| !s.is_doc && looks_like_email_regex(s.text))
+        .map(|s| (s.line, s.col));
+    let literals = matches!(ctx.lang, Lang::Ts | Lang::Tsx)
+        .then(|| ctx.nodes(&["regex"]))
+        .into_iter()
+        .flatten()
+        .filter(|node| looks_like_email_regex(ctx.node_text(node)))
+        .map(|node| ctx.pos(&node));
+    for (line, col) in strings.chain(literals) {
+        out.push(Diagnostic::at_fix(
+            rule,
+            ctx,
+            line,
+            col,
+            "bespoke email-validation regex",
+            "check for a single `@`, then confirm by sending mail",
+        ));
     }
 }
