@@ -1,7 +1,7 @@
 use crate::{diagnostic::Diagnostic, engine, engine::Settings, lang::Lang};
 use ignore::{overrides::Override, overrides::OverrideBuilder, WalkBuilder, WalkState};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 #[derive(Debug, Default, Clone, Copy, serde::Serialize)]
@@ -27,8 +27,9 @@ impl Stats {
     }
 }
 
-#[derive(Default)]
-struct Accumulator {
+struct Accumulator<'a> {
+    on_first_prose: &'a (dyn Fn() + Sync),
+    prose_seen: AtomicBool,
     diags: Mutex<Vec<Diagnostic>>,
     // atomics are cheaper than the diagnostics lock
     files: AtomicU64,
@@ -49,7 +50,19 @@ fn isolated<T>(lint: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(lint)).ok()
 }
 
-impl Accumulator {
+impl<'a> Accumulator<'a> {
+    fn new(on_first_prose: &'a (dyn Fn() + Sync)) -> Self {
+        Accumulator {
+            on_first_prose,
+            prose_seen: AtomicBool::new(false),
+            diags: Mutex::default(),
+            files: AtomicU64::new(0),
+            skipped: AtomicU64::new(0),
+            panicked: AtomicU64::new(0),
+            lines: AtomicU64::new(0),
+        }
+    }
+
     fn lint(
         &self,
         path: &Path,
@@ -64,6 +77,9 @@ impl Accumulator {
                 return;
             }
         };
+        if lang.is_prose() && !self.prose_seen.swap(true, Ordering::Relaxed) {
+            (self.on_first_prose)();
+        }
         let bytes = match read(path) {
             Ok(b) => b,
             Err(e) => {
@@ -176,7 +192,14 @@ pub fn lint_paths(
     settings: &Settings,
     threads: usize,
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
-    lint_paths_from(roots, exclude, settings, threads, &std::env::current_dir()?)
+    lint_paths_from(
+        roots,
+        exclude,
+        settings,
+        threads,
+        &std::env::current_dir()?,
+        &|| {},
+    )
 }
 
 pub(crate) fn lint_paths_from(
@@ -185,6 +208,7 @@ pub(crate) fn lint_paths_from(
     settings: &Settings,
     threads: usize,
     base: &Path,
+    on_first_prose: &(dyn Fn() + Sync),
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
     let cwd = std::env::current_dir()?;
     for root in roots {
@@ -222,7 +246,7 @@ pub(crate) fn lint_paths_from(
         });
     }
 
-    let acc = Accumulator::default();
+    let acc = Accumulator::new(on_first_prose);
     builder.build_parallel().run(|| {
         Box::new(|entry| {
             let entry = match entry {
@@ -246,7 +270,14 @@ pub fn lint_files(
     settings: &Settings,
     read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
-    lint_files_from(files, exclude, settings, read, &std::env::current_dir()?)
+    lint_files_from(
+        files,
+        exclude,
+        settings,
+        read,
+        &std::env::current_dir()?,
+        &|| {},
+    )
 }
 
 pub(crate) fn lint_files_from(
@@ -255,10 +286,11 @@ pub(crate) fn lint_files_from(
     settings: &Settings,
     read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
     base: &Path,
+    on_first_prose: &(dyn Fn() + Sync),
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
     let cwd = std::env::current_dir()?;
     let ov = exclude_override(Path::new("."), exclude)?;
-    let acc = Accumulator::default();
+    let acc = Accumulator::new(on_first_prose);
     for path in files {
         if ov
             .as_ref()
@@ -440,8 +472,15 @@ mod tests {
         let settings = go_settings();
         let globs = ["./go/**".to_owned()];
         for root in [&dir, &files[0]] {
-            let (_, stats) =
-                lint_paths_from(std::slice::from_ref(root), &globs, &settings, 1, &base).unwrap();
+            let (_, stats) = lint_paths_from(
+                std::slice::from_ref(root),
+                &globs,
+                &settings,
+                1,
+                &base,
+                &|| {},
+            )
+            .unwrap();
             assert_eq!(stats.files, 0);
         }
         let (_, stats) = lint_files_from(
@@ -450,9 +489,26 @@ mod tests {
             &settings,
             |_| panic!("excluded file was read"),
             &base,
+            &|| {},
         )
         .unwrap();
         assert_eq!(stats.files, 0);
+    }
+
+    #[test]
+    fn the_warm_up_runs_once_and_only_when_a_prose_file_turns_up() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let warm_ups = |dir: &str| {
+            let count = AtomicU64::new(0);
+            let on_first_prose = || {
+                count.fetch_add(1, Ordering::Relaxed);
+            };
+            let roots = [fixtures.join(dir)];
+            lint_paths_from(&roots, &[], &go_settings(), 2, &fixtures, &on_first_prose).unwrap();
+            count.into_inner()
+        };
+        assert_eq!(warm_ups("go"), 0);
+        assert_eq!(warm_ups("markdown"), 1);
     }
 
     #[test]
