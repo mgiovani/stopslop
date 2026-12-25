@@ -214,4 +214,10 @@ mod tests {
         assert!(diagnostics_for(Lang::Css, ".a { color: #7c3aed; accent: #7c3aed; }").is_empty());
         assert!(diagnostics_for(Lang::Css, "").is_empty());
     }
+
+    #[test]
+    fn skips_commented_out_colors() {
+        let old = "--primary: /* #7c3aed */ #111111;";
+        assert!(diagnostics_for(Lang::Css, &theme(old)).is_empty());
+    }
 }

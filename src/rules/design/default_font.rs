@@ -27,13 +27,14 @@ const FIX: &str = "pick a typeface that belongs to the brand";
 fn leads_with_panel_font(d: &Decl) -> bool {
     let first = d.normalized.split([',', '!']).next().unwrap_or_default();
     let quote = ['"', '\''];
-    let name = first.trim().trim_end_matches(quote);
+    let quoted = first.split_once(quote).map(|(_, family)| family);
+    let name = quoted.unwrap_or(first).trim().trim_end_matches(quote);
     let name = name.strip_suffix(" variable").unwrap_or(name);
+    // the font shorthand puts sizes before the family
+    let sized = d.property == "font" && quoted.is_none();
     PANEL.iter().any(|font| {
         name.strip_suffix(font).is_some_and(|before| {
-            // the font shorthand puts sizes before the family
-            let sized = d.property == "font" && before.ends_with([' ', '"', '\'']);
-            before.trim_matches(quote).is_empty() || sized
+            before.is_empty() || (sized && before.ends_with(char::is_whitespace))
         })
     })
 }
@@ -78,6 +79,7 @@ mod tests {
             "@theme { --font-display: 'Cormorant Garamond'; }",
             "p { font-family: \"Fraunces Variable\" !important; }",
             "p { font: 400 16px/1.5 \"JetBrains Mono\", monospace; }",
+            "p { font: bold 16px\n\tManrope, serif; }",
             "p { font-family: /* brand */ Manrope; }",
             "p { font-family: /* a, b */ Manrope /* brand */; }",
         ] {
@@ -93,6 +95,7 @@ mod tests {
             "body { font-family: OurManrope; }",
             "body { font-family: \"Not Fraunces\"; }",
             "body { font: 400 16px/1.5 Georgia, Manrope; }",
+            "body { font: 16px \"Not Fraunces\"; }",
             "@font-face { font-family: Fraunces; src: url(a.woff2); }",
             "body { font-family: var(--font-sans); }",
             "body { --brand: Manrope; content: 'Manrope'; }",

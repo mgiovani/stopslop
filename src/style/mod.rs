@@ -418,6 +418,8 @@ mod tests {
     fn normalized_blanks_comments_and_keeps_offsets() {
         assert_eq!(css::normalize("#FFF /* \u{e9} */ 1PX"), "#fff          1px");
         assert_eq!(css::normalize("a /* open"), "a        ");
+        assert_eq!(css::normalize("'A/*' /*\"*/ \"/*\""), "'a/*'       \"/*\"");
+        assert_eq!(css::normalize("it's /* A */"), "it's        ");
         assert!(matches!(css::normalize("red"), Cow::Borrowed(_)));
     }
 }

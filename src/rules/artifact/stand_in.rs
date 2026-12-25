@@ -52,8 +52,7 @@ pub(crate) fn owns(comment: &str, opens_block: bool) -> bool {
 
 fn opens_as_stand_in(body: &str) -> bool {
     // the name of an algorithm
-    let annealing = body.to_ascii_lowercase().starts_with("simulated annealing");
-    OPENER.is_match(body) && !annealing
+    OPENER.is_match(body) && !body.to_ascii_lowercase().starts_with("simulated annealing")
 }
 
 // godoc opens with the declared name
@@ -63,7 +62,8 @@ fn is_go_doc_of_name(ctx: &LintContext, block: &[TextNode]) -> bool {
     let (Some(name), Some(line)) = (body.split_whitespace().next(), after.lines().nth(1)) else {
         return false;
     };
-    let mut decl = line.trim_start();
+    let line = line.trim_start();
+    let mut decl = line;
     if let Some(rest) = decl.strip_prefix("func (") {
         decl = rest.split_once(") ").map_or("", |(_, method)| method);
     } else {
@@ -73,7 +73,8 @@ fn is_go_doc_of_name(ctx: &LintContext, block: &[TextNode]) -> bool {
     }
     decl.strip_prefix(name)
         .is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
-        && !in_function_body(ctx, block[0].start_byte)
+        // without a keyword it may be a call
+        && (decl.len() < line.len() || !in_function_body(ctx, block[0].start_byte))
 }
 
 fn in_function_body(ctx: &LintContext, byte: usize) -> bool {

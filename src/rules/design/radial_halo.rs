@@ -42,18 +42,19 @@ fn is_color_stop(stop: &str) -> bool {
     stop.starts_with("var(") || !colors_in(stop).is_empty()
 }
 
-fn position(stop: &str) -> Option<f32> {
+fn position(stop: &str) -> Option<(f32, &str)> {
     let last = split_top(stop, char::is_whitespace).last()?;
-    last.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%')
-        .parse()
-        .ok()
+    let unit =
+        last.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'));
+    let number = last[..last.len() - unit.len()].parse().ok()?;
+    Some((number, unit))
 }
 
 // equal positions cut an edge, nothing fades
 fn is_hard_edge(before: &str, last: &str) -> bool {
     position(before)
         .zip(position(last))
-        .is_some_and(|(b, l)| l - b <= MAX_EDGE_WIDTH)
+        .is_some_and(|((b, from), (l, to))| (from == to || l == 0.0) && l - b <= MAX_EDGE_WIDTH)
 }
 
 fn is_tinted(stop: &str) -> bool {
@@ -114,6 +115,7 @@ mod tests {
             "radial-gradient(circle, var(--glow), transparent 70%)",
             "radial-gradient(circle, rgb(1 2 3), rgb(1 2 3 / 0.05))",
             "Radial-Gradient(#7C3AED 10%, Transparent 20%)",
+            "radial-gradient(circle, #7c3aed 80vw, transparent 70%)",
         ] {
             assert_eq!(css(hit), 1, "{hit}");
         }

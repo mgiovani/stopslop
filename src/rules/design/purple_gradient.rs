@@ -305,4 +305,16 @@ mod tests {
         )
         .is_empty());
     }
+
+    #[test]
+    fn reads_uppercase_and_skips_commented_colors() {
+        let css = |value: &str| {
+            diagnostics_for(Lang::Css, &format!(".a {{ background: {value}; }}")).len()
+        };
+        assert_eq!(css("LINEAR-GRADIENT(#667EEA, #764BA2)"), 1);
+        assert_eq!(
+            css("linear-gradient(/* #667eea, #764ba2 */ var(--a), var(--b))"),
+            0
+        );
+    }
 }

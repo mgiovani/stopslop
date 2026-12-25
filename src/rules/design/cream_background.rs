@@ -1,10 +1,12 @@
-use super::{is_gradient, report, token_color};
+use super::{is_gradient, report, split_top, token_color};
 use crate::color::Rgba;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
 use crate::style::Decl;
+use regex::Regex;
+use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP064",
@@ -20,35 +22,27 @@ pub static RULE: RuleDef = RuleDef {
 const MIN_CHANNEL: u8 = 209;
 const MIN_WARMTH: u8 = 6;
 const PAGE: [&str; 3] = ["body", "html", ":root"];
-const THEME: [&str; 8] = [
-    "body",
-    "html",
-    ":root",
-    ":host",
-    ".light",
-    ".theme",
-    "[data-theme",
-    "[data-mode",
-];
 const FIX: &str = "use white or a brand-specific background";
 
 // .light.x is the theme, .lightbox is not
+static THEME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:(?:body|html|:root|:host|\.light|\.theme)(?:[.\[:(]|$)|\[data-(?:theme|mode)[\]=~|^$*\s])",
+    )
+    .unwrap()
+});
+
 fn is_theme(selector: &str) -> bool {
-    let whole = !selector.contains(|c: char| c.is_whitespace() || matches!(c, '>' | '+' | '~'));
-    whole
-        && THEME.iter().any(|theme| {
-            selector.strip_prefix(theme).is_some_and(|rest| {
-                theme.starts_with('[') || rest.is_empty() || rest.starts_with(['.', '[', ':', '('])
-            })
-        })
+    let combinator = |c: char| c.is_whitespace() || matches!(c, '>' | '+' | '~');
+    split_top(selector, combinator).all(|compound| THEME.is_match(compound))
 }
 
 fn is_page_background(d: &Decl) -> bool {
     let selector = d.selector.to_ascii_lowercase();
-    let mut selectors = selector.split(',').map(str::trim);
+    let mut selectors = split_top(&selector, |c| c == ',');
     match &*d.property {
         // components have a --background of their own
-        "--background" | "--color-background" => selectors.any(|s| s.is_empty() || is_theme(s)),
+        "--background" | "--color-background" => selector.is_empty() || selectors.any(is_theme),
         "background" | "background-color" => selectors.any(|s| PAGE.contains(&s)),
         _ => false,
     }
@@ -92,6 +86,12 @@ mod tests {
             ".light { --background: #faf7f2; }",
             ".theme { --background: #faf7f2; }",
             ":host { --background: #faf7f2; }",
+            ":host(.a) { --background: #faf7f2; }",
+            ".light.x { --background: #faf7f2; }",
+            "[data-mode=light] { --background: #faf7f2; }",
+            ":root[data-theme='soft light'] { --background: #faf7f2; }",
+            ":root:not(.dark *, .dim) { --background: #faf7f2; }",
+            "html[data-theme=light] > body { --background: #faf7f2; }",
             "body { @media print { background: #faf7f2; } }",
             "BODY { background: #FAF7F2; }",
             ":root { --background: 36 33% 96% !important; }",
@@ -116,6 +116,9 @@ mod tests {
             ".theme-card { --background: #faf7f2; }",
             "body .card { --background: #faf7f2; }",
             "[data-theme=light] .chip { --background: #faf7f2; }",
+            "[data-theme=light]>.chip { --background: #faf7f2; }",
+            "[data-theme-preview] { --background: #faf7f2; }",
+            "[data-model] { --background: #faf7f2; }",
             "[data-slot=button] { --background: #faf7f2; }",
             ".card { @media (min-width: 1px) { --background: #faf7f2; } }",
         ] {

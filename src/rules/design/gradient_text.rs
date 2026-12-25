@@ -178,4 +178,11 @@ mod tests {
             assert!(diagnostics_for(Lang::Css, &src).is_empty(), "{clip}");
         }
     }
+
+    #[test]
+    fn reads_uppercase_and_skips_comments() {
+        let src =
+            ".t { background: LINEAR-GRADIENT(red, blue); background-clip: TEXT /* was x */; }";
+        assert_eq!(diagnostics_for(Lang::Css, src).len(), 1);
+    }
 }

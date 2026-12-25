@@ -69,8 +69,8 @@ pub(crate) fn split_top(value: &str, is_separator: fn(char) -> bool) -> impl Ite
     value
         .split(move |c: char| {
             match c {
-                '(' => depth += 1,
-                ')' => depth = depth.saturating_sub(1),
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth = depth.saturating_sub(1),
                 _ => {}
             }
             depth == 0 && is_separator(c)

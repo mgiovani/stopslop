@@ -28,12 +28,22 @@ static RE: LazyLock<Regex> = LazyLock::new(|| {
 static REASON: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)[;?]|(?-u:\b)(?:to|because|so|or)(?-u:\b)").unwrap());
 
+static BLANKS_AND_COMMENTS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:\s|//[^\n]*|(?s:/\*.*?\*/))*").unwrap());
+
+static IMPORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:(?:const|let|var)\s*\{[^}]*\}\s*=)?[^\n]*(?-u:\b)(?:import|require)(?-u:\b)")
+        .unwrap()
+});
+
+// shortcut: longer license blocks hide the import
+const LOOK_AHEAD: usize = 2000;
+
 fn sits_on_import(ctx: &LintContext, comment_end: usize) -> bool {
-    ctx.source[comment_end..]
-        .lines()
-        .skip(1)
-        .find(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//"))
-        .is_some_and(|l| l.contains("import") || l.contains("require"))
+    let end = ctx.source.floor_char_boundary(comment_end + LOOK_AHEAD);
+    let after = &ctx.source[comment_end..end];
+    let code = BLANKS_AND_COMMENTS.find(after).map_or(0, |m| m.end());
+    IMPORT.is_match(&after[code..])
 }
 
 // the restatement rule defers on these
@@ -106,8 +116,21 @@ mod tests {
             let src = format!("{s}\nimport x from 'x';\n");
             assert_eq!(diagnostics_for(&src).len(), 1, "{s}");
         }
-        let src = "// Load required modules\n\nconst x = require('x');\n";
-        assert_eq!(diagnostics_for(src).len(), 1);
+    }
+
+    #[test]
+    fn finds_the_import_past_blanks_comments_and_destructuring() {
+        for after in [
+            "\n\nconst x = require('x');",
+            "\n// eslint-disable-next-line\nimport x from 'x';",
+            "\n/*\n * Copyright\n */\nimport x from 'x';",
+            "\nconst {\n  a,\n  b,\n} = require('x');",
+        ] {
+            let src = format!("// Load required modules{after}\n");
+            assert_eq!(diagnostics_for(&src).len(), 1, "{after}");
+        }
+        let same_line = "/* Load required modules */ import x from 'x';\n";
+        assert_eq!(diagnostics_for(same_line).len(), 1);
     }
 
     #[test]
@@ -137,8 +160,14 @@ mod tests {
 
     #[test]
     fn ignores_comments_above_other_code() {
-        let src = "// Load necessary components\nfunction loadComponents() {}\n";
-        assert!(diagnostics_for(src).is_empty());
+        for code in [
+            "function loadComponents() {}",
+            "const important = required();",
+            "// import order\nrun();\nimport x from 'x';",
+        ] {
+            let src = format!("// Load necessary components\n{code}\n");
+            assert!(diagnostics_for(&src).is_empty(), "{code}");
+        }
     }
 
     #[test]
