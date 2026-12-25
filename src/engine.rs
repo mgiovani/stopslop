@@ -100,24 +100,6 @@ fn unmatched_patterns<'a>(pats: &'a [String], custom_codes: &[&'static str]) -> 
         .collect()
 }
 
-// one thread per rule; pooling was no faster
-pub fn prewarm<'scope>(scope: &'scope std::thread::Scope<'scope, '_>, settings: &Settings) {
-    for &rule in RULES {
-        if settings.enabled.contains(rule.code) && rule.langs.contains(&Lang::Md) {
-            let natlangs = settings.natlangs.clone();
-            scope.spawn(move || {
-                let one = Settings {
-                    enabled: HashSet::from([rule.code]),
-                    deps: None,
-                    custom_rules: Vec::new(),
-                    natlangs,
-                };
-                lint_file(String::new(), "Warm-up line.\n", Lang::Md, &one);
-            });
-        }
-    }
-}
-
 // a rule reading ctx.style must join design
 fn wants_style(settings: &Settings, lang: Lang) -> bool {
     lang::STYLE_LANGS.contains(&lang)
@@ -284,17 +266,6 @@ pub fn lint_image(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn prewarm_runs_every_rule_on_the_warm_up_document() {
-        let settings = Settings {
-            enabled: RULES.iter().map(|r| r.code).collect(),
-            deps: None,
-            custom_rules: Vec::new(),
-            natlangs: lang::ALL_NATLANGS.to_vec(),
-        };
-        std::thread::scope(|scope| prewarm(scope, &settings));
-    }
 
     fn settings_with(codes: &[&'static str]) -> Settings {
         Settings {

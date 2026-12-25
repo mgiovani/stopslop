@@ -224,11 +224,6 @@ impl Scan {
     }
 }
 
-// builds the literal scan without compiling panels
-pub fn prewarm_scan() {
-    LazyLock::force(&SCAN);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

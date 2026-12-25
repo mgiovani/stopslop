@@ -23,8 +23,8 @@ pub(crate) use lines::{
     compute_line_col, compute_line_starts, count_words, span_contains, ColumnMemo,
 };
 use lines::{compute_line_spans, line_index};
+pub use panel::Panel;
 use panel::PanelHits;
-pub use panel::{prewarm_scan, Panel};
 use structure::{scan_headings, scan_list_blocks};
 use tags::{blank_template_syntax, detect_html_lang, scan_visible_comments};
 pub(crate) use urls::merge_overlapping;

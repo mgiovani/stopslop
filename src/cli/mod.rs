@@ -143,23 +143,20 @@ fn lint(
         cli.since.clone().map(git::Scope::Since)
     };
     let threads = capped_threads(cli.threads);
-    std::thread::scope(|warm| {
-        let warm_up = || engine::prewarm(warm, settings);
-        let Some(scope) = scope else {
-            return walk::lint_paths_from(paths, exclude, settings, threads, base, Some(&warm_up));
-        };
-        let files = git::changed_files(Path::new("."), &scope, paths)?;
-        let staged = matches!(scope, git::Scope::Staged);
-        let index = git::StagedFiles::new(Path::new("."));
-        let read = |p: &Path| {
-            if staged {
-                index.read(p)
-            } else {
-                std::fs::read(p)
-            }
-        };
-        walk::lint_files_from(&files, exclude, settings, read, base, Some(&warm_up))
-    })
+    let Some(scope) = scope else {
+        return walk::lint_paths_from(paths, exclude, settings, threads, base);
+    };
+    let files = git::changed_files(Path::new("."), &scope, paths)?;
+    let staged = matches!(scope, git::Scope::Staged);
+    let index = git::StagedFiles::new(Path::new("."));
+    let read = |p: &Path| {
+        if staged {
+            index.read(p)
+        } else {
+            std::fs::read(p)
+        }
+    };
+    walk::lint_files_from(&files, exclude, settings, read, base)
 }
 
 fn report(
