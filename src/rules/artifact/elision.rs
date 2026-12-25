@@ -70,8 +70,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             continue;
         }
         // SLOP013 owns TODO placeholders; avoid double firing
-        if (en && RE_HTML_COMMENT.is_match(c.text))
-            || (pt && RE_HTML_COMMENT_PT_BR.is_match(c.text))
+        if c.text.contains("<!--")
+            && ((en && RE_HTML_COMMENT.is_match(c.text))
+                || (pt && RE_HTML_COMMENT_PT_BR.is_match(c.text)))
         {
             continue;
         }

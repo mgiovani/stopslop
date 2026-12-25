@@ -1,9 +1,7 @@
-use super::{CodeSpan, ProseDoc};
-use regex::Regex;
+use super::{CodeSpan, Panel, ProseDoc};
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::ops::Range;
-use std::sync::LazyLock;
 
 impl<'a> ProseDoc<'a> {
     pub(crate) fn paragraph_blocks(&self) -> &[Block] {
@@ -27,34 +25,68 @@ pub(crate) fn is_horizontal_rule(line: &str) -> bool {
     }) && rest >= 2
 }
 
-pub(crate) static REF_DEF_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s{0,3}\[[^\]]+\]:\s*\S").unwrap());
-pub(crate) static COMMENT_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*<!--.*-->\s*$").unwrap());
-pub(crate) static HEADING_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s{0,3}#{1,6}\s+\S").unwrap());
-static LIST_ITEM_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s{0,3}(?:[-*+]|\d{1,9}[.)])\s+\S").unwrap());
-// directive lines would glue into run-on sentences
-static RST_EXPLICIT_MARKUP_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*\.\.(?:\s|$)").unwrap());
-// also matches triple blockquotes; build_blocks double-checks
-static DOCTEST_PROMPT_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*>>>(?:\s|$)").unwrap());
+static NUMBERED_ITEM_LINE: Panel = Panel::new(&[r"^\s{0,3}\d{1,9}[.)]\s+\S"]);
+
+// past an indent of at most three
+fn unindented(line: &str) -> Option<&str> {
+    let text = line.trim_start();
+    let indent = &line[..line.len() - text.len()];
+    (indent.chars().count() <= 3).then_some(text)
+}
+
+fn gap_then_text(rest: &str) -> bool {
+    rest.starts_with(char::is_whitespace) && !is_blank(rest)
+}
+
+fn ends_or_gap(rest: &str) -> bool {
+    rest.chars().next().is_none_or(char::is_whitespace)
+}
+
+pub(crate) fn is_ref_def_line(line: &str) -> bool {
+    let label = unindented(line).and_then(|text| text.strip_prefix('['));
+    label
+        .and_then(|l| l.split_once(']'))
+        .is_some_and(|(name, rest)| {
+            !name.is_empty()
+                && rest
+                    .strip_prefix(':')
+                    .is_some_and(|target| !is_blank(target))
+        })
+}
+
+pub(crate) fn is_comment_line(line: &str) -> bool {
+    let body = line.trim().strip_prefix("<!--");
+    body.is_some_and(|body| body.ends_with("-->") && !body.contains('\n'))
+}
+
+pub(crate) fn is_heading_line(line: &str) -> bool {
+    let text = unindented(line).unwrap_or_default();
+    let rest = text.trim_start_matches('#');
+    (1..=6).contains(&(text.len() - rest.len())) && gap_then_text(rest)
+}
+
+fn is_bullet_line(line: &str) -> bool {
+    let rest = unindented(line).and_then(|text| text.strip_prefix(['-', '*', '+']));
+    rest.is_some_and(gap_then_text)
+}
 
 fn is_table_line(line: &str) -> bool {
     let t = line.trim();
     t.starts_with('|') || t.matches('|').count() >= 2
 }
 
-// the first character rules out most line regexes
+// the first character rules out most checks
 fn opens_non_prose(line: &str, all_quoted: bool) -> bool {
-    match line.trim_start().chars().next() {
-        Some('[') => REF_DEF_LINE.is_match(line),
-        Some('<') => COMMENT_LINE.is_match(line),
-        Some('.') => RST_EXPLICIT_MARKUP_LINE.is_match(line),
-        Some('>') => !all_quoted && DOCTEST_PROMPT_LINE.is_match(line),
-        Some(c) if "-*+".contains(c) || c.is_numeric() => LIST_ITEM_LINE.is_match(line),
+    let text = line.trim_start();
+    match text.chars().next() {
+        Some('[') => is_ref_def_line(line),
+        Some('<') => is_comment_line(line),
+        // directive lines would glue into run-on sentences
+        Some('.') => text.strip_prefix("..").is_some_and(ends_or_gap),
+        // also matches triple blockquotes; build_blocks double-checks
+        Some('>') => !all_quoted && text.strip_prefix(">>>").is_some_and(ends_or_gap),
+        Some('-' | '*' | '+') => is_bullet_line(line),
+        Some(c) if c.is_numeric() => NUMBERED_ITEM_LINE.is_match(line),
         _ => false,
     }
 }
@@ -190,6 +222,7 @@ fn with_code_placeholders<'m>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use regex::Regex;
 
     #[test]
     fn line_openers_agree_with_every_line_regex() {
@@ -216,18 +249,42 @@ mod tests {
             "a",
             "",
             "\u{E9}",
+            "[]: b",
+            "[a]:",
+            "[a]b]: c",
+            "<!-->",
+            "<!---->",
+            "<!-- a --> b",
+            "-\u{A0}a",
+            "- ",
+            "1000000000. a",
+            "1. ",
+            ">>>a",
+            "# a",
+            "###### a",
+            "####### a",
+            "#a",
+            "# ",
         ];
+        let line_regex = |pattern: &str| Regex::new(pattern).unwrap();
+        let list_item = line_regex(r"^\s{0,3}(?:[-*+]|\d{1,9}[.)])\s+\S");
+        let ref_def = line_regex(r"^\s{0,3}\[[^\]]+\]:\s*\S");
+        let comment = line_regex(r"^\s*<!--.*-->\s*$");
+        let markup = line_regex(r"^\s*\.\.(?:\s|$)");
+        let prompt = line_regex(r"^\s*>>>(?:\s|$)");
+        let heading = line_regex(r"^\s{0,3}#{1,6}\s+\S");
         for (lead, opener) in leads
             .iter()
             .flat_map(|l| openers.iter().map(move |o| (l, o)))
         {
             let line = format!("{lead}{opener}");
+            assert_eq!(is_heading_line(&line), heading.is_match(&line), "{line:?}");
             for all_quoted in [false, true] {
-                let plain = LIST_ITEM_LINE.is_match(&line)
-                    || REF_DEF_LINE.is_match(&line)
-                    || COMMENT_LINE.is_match(&line)
-                    || RST_EXPLICIT_MARKUP_LINE.is_match(&line)
-                    || (!all_quoted && DOCTEST_PROMPT_LINE.is_match(&line));
+                let plain = list_item.is_match(&line)
+                    || ref_def.is_match(&line)
+                    || comment.is_match(&line)
+                    || markup.is_match(&line)
+                    || (!all_quoted && prompt.is_match(&line));
                 assert_eq!(opens_non_prose(&line, all_quoted), plain, "{line:?}");
             }
         }

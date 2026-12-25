@@ -2,11 +2,10 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::{
-    is_blank, is_horizontal_rule, ProseDoc, COMMENT_LINE, HEADING_LINE, REF_DEF_LINE,
+    is_blank, is_comment_line, is_heading_line, is_horizontal_rule, is_ref_def_line, Panel,
+    ProseDoc,
 };
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP029",
@@ -21,64 +20,41 @@ pub static RULE: RuleDef = RuleDef {
 
 const RECAP_WORD_CAP: usize = 20;
 const KICKER_WORD_CAP: usize = 12;
+// in bytes, with room to spare
+const LONGEST_OPENER: usize = 64;
 
-static RECAP_OPENER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(in conclusion|ultimately|overall|in summary|to sum up|to summarize|all in all|the bottom line is|at the end of the day|in closing)(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static RECAP_OPENER: Panel = Panel::new(&[
+    r"(?i)^(in conclusion|ultimately|overall|in summary|to sum up|to summarize|all in all|the bottom line is|at the end of the day|in closing)(?-u:\b)",
+]);
 
 // comma keeps no fim do dia unmatched
-static RECAP_OPENER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:em (?:conclus[ãa]o|suma|resumo|s[íi]ntese)(?-u:\b)|resumindo(?-u:\b)|concluindo(?-u:\b)|para (?:concluir|resumir|finalizar)(?-u:\b)|no (?:fim|final) das contas(?-u:\b)|por fim(?-u:\b)|enfim(?-u:\b)|afinal de contas(?-u:\b)|de modo geral(?-u:\b)|em [úu]ltima an[áa]lise(?-u:\b)|no fim,)",
-    )
-    .unwrap()
-});
+pub(crate) static RECAP_OPENER_PT_BR: Panel = Panel::new(&[
+    r"(?i)^(?:em (?:conclus[ãa]o|suma|resumo|s[íi]ntese)(?-u:\b)|resumindo(?-u:\b)|concluindo(?-u:\b)|para (?:concluir|resumir|finalizar)(?-u:\b)|no (?:fim|final) das contas(?-u:\b)|por fim(?-u:\b)|enfim(?-u:\b)|afinal de contas(?-u:\b)|de modo geral(?-u:\b)|em [úu]ltima an[áa]lise(?-u:\b)|no fim,)",
+]);
 
-static KICKER_OPENER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(and|because|that'?s)(?-u:\b)").unwrap());
-static KICKER_OPENER_PT_BR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(e|porque|[ée] isso|[ée] por isso)(?-u:\b)").unwrap());
-static KICKER_PHRASE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)changes everything|the real question|that'?s the whole game|welcome to the future",
-    )
-    .unwrap()
-});
-static KICKER_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)muda tudo|a verdadeira (?:quest[ãa]o|pergunta)|bem-vindo ao futuro|esse [ée] o jogo|[ée] s[óo] isso|simples assim",
-    )
-    .unwrap()
-});
-static BINARY_CONTRAST: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?-u:\b)(?:isn'?t|is not|doesn'?t|does not|won'?t|will not|wasn'?t|weren'?t|can'?t|cannot|never)(?-u:\b)[^.!?\n]*[.!?]\s+(?:it'?s|it is|this is|that'?s|that is|they'?re|they are)(?-u:\b)[^.!?\n]*[.!?]$",
-    )
-    .unwrap()
-});
+pub(crate) static KICKER_OPENER: Panel = Panel::new(&[r"(?i)^(and|because|that'?s)(?-u:\b)"]);
+pub(crate) static KICKER_OPENER_PT_BR: Panel =
+    Panel::new(&[r"(?i)^(e|porque|[ée] isso|[ée] por isso)(?-u:\b)"]);
+pub(crate) static KICKER_PHRASE: Panel = Panel::new(&[
+    r"(?i)changes everything|the real question|that'?s the whole game|welcome to the future",
+]);
+pub(crate) static KICKER_PHRASE_PT_BR: Panel = Panel::new(&[
+    r"(?i)muda tudo|a verdadeira (?:quest[ãa]o|pergunta)|bem-vindo ao futuro|esse [ée] o jogo|[ée] s[óo] isso|simples assim",
+]);
+pub(crate) static BINARY_CONTRAST: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:isn'?t|is not|doesn'?t|does not|won'?t|will not|wasn'?t|weren'?t|can'?t|cannot|never)(?-u:\b)[^.!?\n]*[.!?]\s+(?:it'?s|it is|this is|that'?s|that is|they'?re|they are)(?-u:\b)[^.!?\n]*[.!?]$",
+]);
 // literal e-acute: a class matches conjunction E
-static BINARY_CONTRAST_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?-u:\b)(?:n[ãa]o|nunca|jamais|nem)(?-u:\b)[^.!?\n]*[.!?]\s+(?:é|ele|ela|eles|elas|isso|isto|esse|essa|este|esta|agora|j[áa]) [^.!?\n]*[.!?]$",
-    )
-    .unwrap()
-});
+pub(crate) static BINARY_CONTRAST_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:n[ãa]o|nunca|jamais|nem)(?-u:\b)[^.!?\n]*[.!?]\s+(?:é|ele|ela|eles|elas|isso|isto|esse|essa|este|esta|agora|j[áa]) [^.!?\n]*[.!?]$",
+]);
 
-static POSITIVE_CONCLUSION_PHRASE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)the future looks bright|exciting times (?:lie ahead|are ahead)|a step in the right direction|the possibilities are endless|only time will tell|one thing is clear|the sky'?s the limit|watch this space",
-    )
-    .unwrap()
-});
-static POSITIVE_CONCLUSION_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)o futuro [ée] promissor|o c[ée]u [ée] o limite|s[óo] o tempo dir[áa]|uma coisa [ée] certa|as possibilidades s[ãa]o infinitas|um passo na dire[çc][ãa]o certa|fique (?:ligado|de olho|atento)|vem coisa boa por a[íi]|o melhor ainda est[áa] por vir",
-    )
-    .unwrap()
-});
+pub(crate) static POSITIVE_CONCLUSION_PHRASE: Panel = Panel::new(&[
+    r"(?i)the future looks bright|exciting times (?:lie ahead|are ahead)|a step in the right direction|the possibilities are endless|only time will tell|one thing is clear|the sky'?s the limit|watch this space",
+]);
+pub(crate) static POSITIVE_CONCLUSION_PHRASE_PT_BR: Panel = Panel::new(&[
+    r"(?i)o futuro [ée] promissor|o c[ée]u [ée] o limite|s[óo] o tempo dir[áa]|uma coisa [ée] certa|as possibilidades s[ãa]o infinitas|um passo na dire[çc][ãa]o certa|fique (?:ligado|de olho|atento)|vem coisa boa por a[íi]|o melhor ainda est[áa] por vir",
+]);
 
 struct Block {
     text: String,
@@ -129,12 +105,10 @@ fn last_line_block(doc: &ProseDoc) -> Option<Block> {
 fn is_non_prose(doc: &ProseDoc, spans: &[(usize, usize)]) -> bool {
     let lines: Vec<&str> = spans.iter().map(|&(s, e)| &doc.masked[s..e]).collect();
     let all_hr = lines.len() == 1 && is_horizontal_rule(lines[0]);
-    let all_heading = lines.len() == 1 && HEADING_LINE.is_match(lines[0]);
-    let all_ref_def = lines.iter().all(|l| REF_DEF_LINE.is_match(l));
+    let all_heading = lines.len() == 1 && is_heading_line(lines[0]);
+    let all_ref_def = lines.iter().all(|l| is_ref_def_line(l));
     let all_comment = lines.iter().any(|l| !is_blank(l))
-        && lines
-            .iter()
-            .all(|l| is_blank(l) || COMMENT_LINE.is_match(l));
+        && lines.iter().all(|l| is_blank(l) || is_comment_line(l));
     let all_frontmatter = spans.iter().all(|&(s, _)| doc.in_frontmatter(s));
     all_hr || all_heading || all_ref_def || all_comment || all_frontmatter
 }
@@ -144,7 +118,7 @@ fn join_prose(masked: &str, spans: &[(usize, usize)]) -> Option<Block> {
     let mut first_byte = None;
     for &(start, end) in spans {
         let line = &masked[start..end];
-        if is_blank(line) || COMMENT_LINE.is_match(line) {
+        if is_blank(line) || is_comment_line(line) {
             continue;
         }
         if first_byte.is_none() {
@@ -206,7 +180,8 @@ fn verdict(block: &str, en: bool, pt: bool) -> Option<(String, Option<&'static s
 
 fn recap_opener(block: &str, words: usize, en: bool, pt: bool) -> Option<&str> {
     let text = block.trim_start_matches(['*', '_']);
-    let english = en.then(|| RECAP_OPENER.find(text)).flatten();
+    let head = &text[..text.floor_char_boundary(LONGEST_OPENER)];
+    let english = en.then(|| RECAP_OPENER.find(head)).flatten();
     // the comma separates "Overall," from "Overall costs"
     let any_length = english.is_some_and(|m| {
         text[m.end()..]
@@ -214,17 +189,20 @@ fn recap_opener(block: &str, words: usize, en: bool, pt: bool) -> Option<&str> {
             .starts_with(',')
     });
     english
-        .or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(text)).flatten())
+        .or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(head)).flatten())
         .filter(|_| any_length || words <= RECAP_WORD_CAP)
         .map(|m| m.as_str())
 }
 
 fn is_kicker(trimmed: &str, en: bool, pt: bool) -> bool {
-    (en && (KICKER_OPENER.is_match(trimmed)
+    // these openers name no telling word
+    let opens =
+        |letters: &[char], panel: &Panel| trimmed.starts_with(letters) && panel.is_match(trimmed);
+    (en && (opens(&['a', 'A', 'b', 'B', 't', 'T'], &KICKER_OPENER)
         || KICKER_PHRASE.is_match(trimmed)
         || BINARY_CONTRAST.is_match(trimmed)))
         || (pt
-            && (KICKER_OPENER_PT_BR.is_match(trimmed)
+            && (opens(&['e', 'E', 'p', 'P', 'é', 'É'], &KICKER_OPENER_PT_BR)
                 || KICKER_PHRASE_PT_BR.is_match(trimmed)
                 || BINARY_CONTRAST_PT_BR.is_match(trimmed)))
 }

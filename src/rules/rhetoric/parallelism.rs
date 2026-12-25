@@ -5,8 +5,7 @@ use crate::prose::hits::is_prose;
 use crate::prose::{Panel, ProseDoc};
 use crate::prose_words::{CLAUSE_MARKER, NEGATIVE_PARALLELISM, RULE_OF_THREE, TRAILING_PARTICIPLE};
 use crate::registry::RuleDef;
-use regex::{Match, Regex};
-use std::sync::LazyLock;
+use regex::Match;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP017",
@@ -30,14 +29,13 @@ pub(crate) static TRIAD_PT_BR: Panel = Panel::new(&[
 ]);
 
 // a leading preposition marks an aside
-static APPOSITIVE_LEAD_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^\s*(em|na|no|nas|nos|de|da|do|das|dos|para|com|à|ao|às|aos)\s").unwrap()
-});
+pub(crate) static APPOSITIVE_LEAD_PT_BR: Panel =
+    Panel::new(&[r"(?i)^\s*(em|na|no|nas|nos|de|da|do|das|dos|para|com|à|ao|às|aos)\s"]);
 
 // accented edges defeat ASCII boundaries; use whitespace
-static CLAUSE_MARKER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:^|\s)(?:é|são|foi|foram|será|está|estão|tem|têm|tinha|pode|podem|deve|devem|vai|vão|ele|ela|eles|elas|nós|você|vocês|eu)(?:\s|$)").unwrap()
-});
+pub(crate) static CLAUSE_MARKER_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?:^|\s)(?:é|são|foi|foram|será|está|estão|tem|têm|tinha|pode|podem|deve|devem|vai|vão|ele|ela|eles|elas|nós|você|vocês|eu)(?:\s|$)",
+]);
 
 // bare mas is ordinary clarification; require sim
 pub(crate) static NEGATIVE_PARALLELISM_PT_BR: Panel = Panel::new(&[
@@ -178,7 +176,7 @@ fn count_scoped_filtered(
 fn is_rhetorical_tricolon(
     masked: &str,
     range: std::ops::Range<usize>,
-    clause_marker: &Regex,
+    clause_marker: &Panel,
 ) -> bool {
     // matches can start mid-token after - or /
     let before = masked[..range.start]

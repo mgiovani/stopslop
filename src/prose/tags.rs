@@ -1,7 +1,7 @@
 use super::lines::compute_line_col;
 use crate::context::TextNode;
 use crate::lang::NatLang;
-use regex::Regex;
+use std::ops::Range;
 use std::sync::LazyLock;
 use tree_sitter::Node;
 
@@ -104,8 +104,15 @@ pub(super) fn attribute_parts<'s>(attr: Node, src: &'s str) -> Option<(&'s str, 
     value.map(|r| (name, (r.start, r.end)))
 }
 
-static HTML_COMMENT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"<!--([\s\S]*?)-->").unwrap());
+pub(crate) fn html_comments(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let start = at + text[at..].find("<!--")?;
+        let body = start + "<!--".len();
+        at = body + text[body..].find("-->")? + "-->".len();
+        Some(start..at)
+    })
+}
 
 // bytes changed by masking mean a code example
 pub(super) fn scan_visible_comments<'a>(
@@ -114,14 +121,13 @@ pub(super) fn scan_visible_comments<'a>(
     line_starts: &[usize],
 ) -> Vec<TextNode<'a>> {
     let mut out = Vec::new();
-    for caps in HTML_COMMENT_RE.captures_iter(source) {
-        let whole = caps.get(0).unwrap();
-        if masked[whole.range()] == source[whole.range()] {
-            let (line, col) = compute_line_col(line_starts, source, whole.start());
+    for whole in html_comments(source) {
+        if masked[whole.clone()] == source[whole.clone()] {
+            let (line, col) = compute_line_col(line_starts, source, whole.start);
             out.push(TextNode {
-                text: whole.as_str(),
-                start_byte: whole.start(),
-                end_byte: whole.end(),
+                text: &source[whole.clone()],
+                start_byte: whole.start,
+                end_byte: whole.end,
                 line,
                 col,
                 is_doc: false,

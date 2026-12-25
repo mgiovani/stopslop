@@ -1,6 +1,4 @@
 use crate::prose::Panel;
-use regex::Regex;
-use std::sync::LazyLock;
 
 // SLOP014 — cliché phrases (case-insensitive). Consumer: rules::cliche.
 pub static CLICHE_PHRASES: Panel = Panel::new(&[
@@ -24,9 +22,9 @@ pub static RULE_OF_THREE: Panel = Panel::new(&[
     r"(?-u:\b)(?:\w+\s+){0,3}\w+,\s+(?:\w+\s+){0,3}\w+,\s+(?:and|or)\s+(?:\w+\s+){0,3}\w+(?-u:\b)",
 ]);
 // verbs and pronouns mark clauses, not list items
-pub static CLAUSE_MARKER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(is|are|was|were|be|been|being|has|have|had|does|do|did|will|would|shall|should|can|could|may|might|must|it|they|we|you|i)(?-u:\b)").unwrap()
-});
+pub(crate) static CLAUSE_MARKER: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(is|are|was|were|be|been|being|has|have|had|does|do|did|will|would|shall|should|can|could|may|might|must|it|they|we|you|i)(?-u:\b)",
+]);
 
 pub static NEGATIVE_PARALLELISM: Panel = Panel::new(&[
     r"(?i)((?-u:\b)not only(?-u:\b)[^.?!\n]{0,80}?(?-u:\b)but(\s+also)?(?-u:\b)|(?-u:\b)not just(?-u:\b)[^.?!\n]{0,60}?(?-u:\b)(but|it'?s)(?-u:\b)|(?-u:\b)it'?s not (just|only)(?-u:\b)[^.?!\n]{0,60}?(?-u:\b)it'?s(?-u:\b)|(?-u:\b)not an? \w+[^,.?!\n]{0,40},\s*but(?-u:\b))",
@@ -203,7 +201,7 @@ mod tests {
 
     #[test]
     fn reasoning_chain_fragment_compiles_and_matches_both_apostrophes() {
-        let re = Regex::new(&format!("(?i){REASONING_CHAIN_FRAGMENT}")).unwrap();
+        let re = regex::Regex::new(&format!("(?i){REASONING_CHAIN_FRAGMENT}")).unwrap();
         assert!(re.is_match("let's think about this differently"));
         assert!(re.is_match("let\u{2019}s think about this differently"));
         assert!(re.is_match("breaking this down further"));

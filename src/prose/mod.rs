@@ -1,4 +1,3 @@
-mod ascii;
 mod blocks;
 mod code;
 mod grams;
@@ -8,12 +7,14 @@ mod lines;
 mod literals;
 mod panel;
 mod reach;
+mod scan;
 mod structure;
 mod tags;
+mod trim;
 mod urls;
 
 pub(crate) use blocks::{
-    is_blank, is_horizontal_rule, Block, COMMENT_LINE, HEADING_LINE, REF_DEF_LINE,
+    is_blank, is_comment_line, is_heading_line, is_horizontal_rule, is_ref_def_line, Block,
 };
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
 pub(crate) use html::decode_entity;
@@ -24,8 +25,9 @@ pub(crate) use lines::{
 };
 use lines::{compute_line_spans, line_index};
 pub use panel::Panel;
-use panel::PanelHits;
+use scan::PanelHits;
 use structure::{scan_headings, scan_list_blocks};
+pub(crate) use tags::html_comments;
 use tags::{blank_template_syntax, detect_html_lang, scan_visible_comments};
 pub(crate) use urls::merge_overlapping;
 use urls::scan_url_spans;

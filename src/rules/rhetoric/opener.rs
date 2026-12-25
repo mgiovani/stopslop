@@ -35,8 +35,7 @@ pub(crate) static QUESTION_ANSWER: Panel = Panel::new(&[
     r#"(?im)"#,
     PREFIX,
     r#"((?:[^\W\d_][\w']*[ \t]+){0,9}[^\W\d_][\w']*\?)[ \t]+((?:[^\W\d_][\w']*[ \t]+){0,7}[^\W\d_][\w']*[.!])"#,
-])
-.ascii_first();
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };

@@ -1,20 +1,21 @@
-use super::ascii::ascii_twin;
-use super::grams::Grams;
-use super::literals::{required_literals, span, Span};
+use super::literals::{span, Literal, Span};
 use super::reach::Reach;
+use super::scan::{distinct, SCAN};
+use super::trim::trimmed;
 use super::{merge_overlapping, ProseDoc};
-use crate::rules::panels::PANELS;
 use regex::{Captures, Match, Regex};
-use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::{LazyLock, OnceLock};
 
 // pieces are concatenated: a const cannot be formatted
 pub struct Panel {
     pieces: &'static [&'static str],
+    // Unicode word classes make ASCII copies worthwhile
+    has_words: bool,
     re: OnceLock<Regex>,
-    ascii_first: bool,
     ascii: OnceLock<Regex>,
+    // trimmed to the first document, ASCII last
+    first: [OnceLock<(Vec<usize>, Regex)>; 2],
     slot: OnceLock<usize>,
     span: OnceLock<Span>,
 }
@@ -23,43 +24,47 @@ impl Panel {
     pub(crate) const fn new(pieces: &'static [&'static str]) -> Panel {
         Panel {
             pieces,
+            has_words: any_has_words(pieces),
             re: OnceLock::new(),
-            ascii_first: false,
             ascii: OnceLock::new(),
+            first: [const { OnceLock::new() }; 2],
             slot: OnceLock::new(),
             span: OnceLock::new(),
         }
     }
 
-    // counted groups repeat Unicode classes, slow to compile
-    pub(crate) const fn ascii_first(mut self) -> Panel {
-        self.ascii_first = true;
-        self
+    pub(super) fn pieces(&self) -> &'static [&'static str] {
+        self.pieces
+    }
+
+    pub(super) fn pattern(&self) -> String {
+        self.pieces.concat()
+    }
+
+    pub(super) fn listed_as(&self, slot: usize) {
+        self.slot.get_or_init(|| slot);
     }
 
     pub(crate) fn find_in<'h>(&self, doc: &'h ProseDoc) -> Vec<Match<'h>> {
-        self.search(doc, self.regions(doc), |re, hay, at| {
-            re.find_at(hay, at).map(|m| (m, m.end()))
-        })
+        let (regions, present) = self.regions(doc);
+        self.search(doc, regions, present.as_deref(), next_match)
     }
 
     pub(crate) fn captures_in<'h>(&self, doc: &'h ProseDoc) -> Vec<Captures<'h>> {
-        self.search(doc, self.regions(doc), |re, hay, at| {
-            let caps = re.captures_at(hay, at)?;
-            let end = caps.get_match().end();
-            Some((caps, end))
-        })
+        let (regions, present) = self.regions(doc);
+        self.search(doc, regions, present.as_deref(), next_captures)
     }
 
     fn search<'h, T>(
         &self,
         doc: &'h ProseDoc,
         regions: Vec<Region>,
+        present: Option<&[usize]>,
         next: impl Fn(&Regex, &'h str, usize) -> Option<(T, usize)>,
     ) -> Vec<T> {
         let mut found = Vec::new();
         for (mut at, end) in regions {
-            let re = self.regex_for(&doc.masked[at..end]);
+            let re = self.regex_for(present, doc.masked[at..end].is_ascii());
             while let Some((hit, hit_end)) = next(re, &doc.masked[..end], at) {
                 found.push(hit);
                 at = hit_end;
@@ -68,46 +73,123 @@ impl Panel {
         found
     }
 
-    fn regex_for(&self, region: &str) -> &Regex {
-        if !self.ascii_first || self.re.get().is_some() || !region.is_ascii() {
+    // present: the panel's literals this text holds
+    fn regex_for(&self, present: Option<&[usize]>, ascii: bool) -> &Regex {
+        let ascii = ascii && self.has_words;
+        let whole = if ascii { &self.ascii } else { &self.re };
+        if let (None, Some(present)) = (whole.get(), present) {
+            let first = &self.first[usize::from(ascii)];
+            let (kept, re) =
+                first.get_or_init(|| (present.to_vec(), self.trimmed_to(present, ascii)));
+            if present.iter().all(|literal| kept.contains(literal)) {
+                return re;
+            }
+        }
+        if !ascii {
             return self;
         }
-        self.ascii
-            .get_or_init(|| Regex::new(&ascii_twin(&self.pieces.concat())).unwrap())
+        let compile = || trimmed(&self.pattern(), &[], true);
+        self.ascii.get_or_init(compile)
+    }
+
+    fn trimmed_to(&self, present: &[usize], ascii: bool) -> Regex {
+        let own = self.slot.get().map_or(0..0, |&slot| SCAN.own[slot].clone());
+        let text = |literal: usize| &*SCAN.literals[literal].text;
+        let absent: Vec<&str> = own
+            .map(text)
+            .filter(|absent| !present.iter().any(|&l| text(l) == *absent))
+            .collect();
+        trimmed(&self.pattern(), &absent, ascii)
+    }
+
+    // for text other than the document
+    pub(crate) fn find<'t>(&self, text: &'t str) -> Option<Match<'t>> {
+        self.for_text(text)?.find(text)
+    }
+
+    pub(crate) fn is_match(&self, text: &str) -> bool {
+        self.for_text(text).is_some_and(|re| re.is_match(text))
+    }
+
+    // none when a required literal is missing
+    fn for_text(&self, text: &str) -> Option<&Regex> {
+        let scan = LazyLock::force(&SCAN);
+        let slot = self.slot.get();
+        let present = slot.and_then(|&slot| scan.present(slot, text));
+        if present.as_ref().is_some_and(Vec::is_empty) {
+            return None;
+        }
+        Some(self.regex_for(present.as_deref(), text.is_ascii()))
     }
 
     // every match lies inside exactly one region
-    fn regions(&self, doc: &ProseDoc) -> Vec<Region> {
+    fn regions(&self, doc: &ProseDoc) -> (Vec<Region>, Option<Vec<usize>>) {
         let hits = doc.panel_hits.get_or_init(|| SCAN.run(&doc.masked));
-        match (self.slot.get(), hits) {
-            (Some(&slot), Some(hits)) => {
-                let near = hits[slot].iter();
-                merge(near.map(|&(end, literal)| {
-                    let (len, span) = SCAN.spans[literal];
-                    region(doc, end - len, end, span)
-                }))
-            }
-            _ => vec![(0, doc.masked.len())],
-        }
+        let (Some(&slot), Some(hits)) = (self.slot.get(), hits) else {
+            return (vec![(0, doc.masked.len())], None);
+        };
+        let near = hits[slot].iter().map(|&(end, literal)| {
+            let Literal { text, span } = &SCAN.literals[literal];
+            region(doc, end - text.len(), end, *span)
+        });
+        let present = distinct(hits[slot].iter().map(|&(_, literal)| literal));
+        (merge(near), Some(present))
     }
 
     // each match must hold one of these bytes
     pub(crate) fn find_near<'h>(&self, doc: &'h ProseDoc, bytes: &[usize]) -> Vec<Match<'h>> {
-        let span = *self.span.get_or_init(|| span(&self.pieces.concat()));
-        let near = bytes.iter().map(|&byte| region(doc, byte, byte, span));
-        self.search(doc, merge(near), |re, hay, at| {
-            re.find_at(hay, at).map(|m| (m, m.end()))
-        })
+        self.search(doc, self.around(doc, bytes), None, next_match)
     }
+
+    pub(crate) fn captures_near<'h>(
+        &self,
+        doc: &'h ProseDoc,
+        bytes: &[usize],
+    ) -> Vec<Captures<'h>> {
+        self.search(doc, self.around(doc, bytes), None, next_captures)
+    }
+
+    fn around(&self, doc: &ProseDoc, bytes: &[usize]) -> Vec<Region> {
+        if bytes.is_empty() {
+            return Vec::new();
+        }
+        let span = *self.span.get_or_init(|| span(&self.pattern()));
+        merge(bytes.iter().map(|&byte| region(doc, byte, byte, span)))
+    }
+}
+
+fn next_match<'h>(re: &Regex, text: &'h str, at: usize) -> Option<(Match<'h>, usize)> {
+    re.find_at(text, at).map(|m| (m, m.end()))
+}
+
+fn next_captures<'h>(re: &Regex, text: &'h str, at: usize) -> Option<(Captures<'h>, usize)> {
+    let caps = re.captures_at(text, at)?;
+    let end = caps.get_match().end();
+    Some((caps, end))
 }
 
 impl Deref for Panel {
     type Target = Regex;
 
     fn deref(&self) -> &Regex {
-        self.re
-            .get_or_init(|| Regex::new(&self.pieces.concat()).unwrap())
+        self.re.get_or_init(|| Regex::new(&self.pattern()).unwrap())
     }
+}
+
+const fn any_has_words(pieces: &[&str]) -> bool {
+    let mut piece = 0;
+    while piece < pieces.len() {
+        let bytes = pieces[piece].as_bytes();
+        let mut i = 1;
+        while i < bytes.len() {
+            if bytes[i - 1] == b'\\' && matches!(bytes[i], b'w' | b'W') {
+                return true;
+            }
+            i += 1;
+        }
+        piece += 1;
+    }
+    false
 }
 
 type Region = (usize, usize);
@@ -162,71 +244,10 @@ fn merge(regions: impl Iterator<Item = Region>) -> Vec<Region> {
     merge_overlapping(regions)
 }
 
-// ASCII letters whose Unicode case folding leaves ASCII
-const FOLDS_BEYOND_ASCII: [char; 2] = ['\u{17F}', '\u{212A}'];
-
-pub(super) type PanelHits = Vec<Vec<(usize, usize)>>;
-
-struct Scan {
-    grams: Grams,
-    // by literal
-    owners: Vec<Vec<Owner>>,
-    // literal length and what surrounds it
-    spans: Vec<(usize, Span)>,
-    panels: usize,
-}
-
-struct Owner {
-    panel: usize,
-    span: usize,
-}
-
-static SCAN: LazyLock<Scan> = LazyLock::new(|| {
-    let mut by_literal: BTreeMap<String, Vec<Owner>> = BTreeMap::new();
-    let mut spans = Vec::new();
-    let mut panels = 0;
-    for panel in PANELS {
-        let Some(literals) = required_literals(&panel.pieces.concat()) else {
-            continue;
-        };
-        for literal in literals {
-            let owner = Owner {
-                panel: panels,
-                span: spans.len(),
-            };
-            spans.push((literal.text.len(), literal.span));
-            by_literal.entry(literal.text).or_default().push(owner);
-        }
-        panel.slot.get_or_init(|| panels);
-        panels += 1;
-    }
-    Scan {
-        grams: Grams::new(by_literal.keys().map(String::as_str)),
-        owners: by_literal.into_values().collect(),
-        spans,
-        panels,
-    }
-});
-
-impl Scan {
-    // literal end and span; none means search everything
-    fn run(&self, text: &str) -> Option<PanelHits> {
-        if !text.is_ascii() && FOLDS_BEYOND_ASCII.iter().any(|&c| text.contains(c)) {
-            return None;
-        }
-        let mut hits = vec![Vec::new(); self.panels];
-        self.grams.scan(text, |literal, end| {
-            for owner in &self.owners[literal] {
-                hits[owner.panel].push((end, owner.span));
-            }
-        });
-        Some(hits)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::panels::PANELS;
     use std::path::Path;
 
     fn assert_exact(text: &str) {
@@ -240,6 +261,24 @@ mod tests {
             let found: Vec<_> = panel.find_in(&doc).iter().map(|m| m.range()).collect();
             let plain: Vec<_> = panel.find_iter(&doc.masked).map(|m| m.range()).collect();
             assert_eq!(found, plain, "{} on {text:?}", panel.as_str());
+        }
+    }
+
+    // find_in may be past its first document
+    fn assert_trimmed_exact(text: &str) {
+        let doc = ProseDoc::parse(text);
+        for panel in PANELS {
+            let (regions, present) = panel.regions(&doc);
+            let Some(present) = present else { continue };
+            for (start, end) in regions.into_iter().take(1) {
+                let text = &doc.masked[start..end];
+                let re = panel.trimmed_to(&present, text.is_ascii());
+                let groups =
+                    |c: Captures| -> Vec<_> { c.iter().map(|g| g.map(|m| m.range())).collect() };
+                let found: Vec<_> = re.captures_iter(text).map(groups).collect();
+                let plain: Vec<_> = panel.captures_iter(text).map(groups).collect();
+                assert_eq!(found, plain, "{re} for {}", panel.as_str());
+            }
         }
     }
 
@@ -282,8 +321,11 @@ mod tests {
                 text.push_str(&phrases[i * step * 7 % phrases.len()]);
                 text.push_str(glue[(i * step + i / 3) % glue.len()]);
             }
-            for line in text.split_inclusive("\n\n") {
+            for (i, line) in text.split_inclusive("\n\n").enumerate() {
                 assert_exact(line);
+                if i % 6 == step - 1 {
+                    assert_trimmed_exact(line);
+                }
             }
             assert_exact(&text);
         }
@@ -311,8 +353,8 @@ mod tests {
     fn an_absent_literal_leaves_the_regex_uncompiled() {
         static RARE: Panel = Panel::new(&[r"(?i)zzyzx road"]);
         let doc = ProseDoc::parse("Nothing here.\n");
-        assert_eq!(RARE.regions(&doc), [(0, doc.masked.len())], "unlisted");
+        assert_eq!(RARE.regions(&doc).0, [(0, doc.masked.len())], "unlisted");
         let cliche = &crate::prose_words::CLICHE_PHRASES;
-        assert!(cliche.regions(&doc).is_empty());
+        assert!(cliche.regions(&doc).0.is_empty());
     }
 }

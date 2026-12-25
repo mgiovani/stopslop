@@ -39,6 +39,33 @@ pub(crate) static NEGATIVE_LISTING_PT_BR: Panel = Panel::new(&[
     r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+)((?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!][ \t]*\r?\n?[ \t]*(?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!])"#,
 ]);
 
+// stops between two sentences that open by negating
+fn paired_negations(text: &str) -> Vec<usize> {
+    let stops = ['.', '!'].into_iter().flat_map(|c| text.match_indices(c));
+    stops
+        .map(|(stop, _)| stop)
+        .filter(|&stop| negates(after_line_wrap(&text[stop + 1..])))
+        .filter(|&stop| {
+            let start = text[..stop].rfind(['.', '!', '?', '\n']);
+            let sentence = &text[start.map_or(0, |start| start + 1)..stop];
+            negates(sentence.trim_start_matches(|c| " \t>*_#-\"')]".contains(c)))
+        })
+        .collect()
+}
+
+fn after_line_wrap(text: &str) -> &str {
+    let text = text.trim_start_matches([' ', '\t']);
+    let next = text.strip_prefix("\r\n").or(text.strip_prefix('\n'));
+    next.unwrap_or(text).trim_start_matches([' ', '\t'])
+}
+
+fn negates(text: &str) -> bool {
+    ["no ", "not "].iter().any(|word| {
+        let start = text.as_bytes().get(..word.len());
+        start.is_some_and(|start| start.eq_ignore_ascii_case(word.as_bytes()))
+    })
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
@@ -47,7 +74,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         bytes.extend(BINARY_CONTRAST.find_in(doc).iter().map(|m| m.start()));
         bytes.extend(
             NEGATIVE_LISTING
-                .captures_in(doc)
+                .captures_near(doc, &paired_negations(&doc.masked))
                 .iter()
                 .map(|c| c.get(1).unwrap().start()),
         );

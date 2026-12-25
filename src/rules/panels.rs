@@ -1,8 +1,10 @@
 use crate::prose::Panel;
 use crate::prose_words;
-use crate::rules::artifact::{residue, template};
+use crate::rules::artifact::{citation, residue, template};
+use crate::rules::format::boldface;
 use crate::rules::rhetoric::{
-    colon_reveal, contrast, diff_anchor, opener, outline_section, parallelism, promo, puffery,
+    colon_reveal, contrast, diff_anchor, fragmentation, opener, outline_section, parallelism,
+    promo, puffery, recap,
 };
 use crate::rules::sourcing::weasel;
 use crate::rules::verbosity::{filler, hedging, hyphen, vocabulary, weak_verb};
@@ -19,6 +21,8 @@ pub(crate) static PANELS: &[&Panel] = &[
     &prose_words::FILLER_ADVERBS,
     &prose_words::ADJACENT_HEDGE_STACK,
     &residue::ACK_HINT,
+    &citation::RE_TOKENS,
+    &boldface::BOLD_SPAN_RE,
     &residue::RE_ANYWHERE,
     &residue::RE_ANYWHERE_PT_BR,
     &residue::RE_REASONING_CHAIN,
@@ -73,4 +77,20 @@ pub(crate) static PANELS: &[&Panel] = &[
     &weak_verb::VAGUE_QUANTIFIER_RE,
     &weak_verb::WEAK_VERB_PHRASE_PT_BR,
     &weak_verb::VAGUE_QUANTIFIER_PT_BR,
+];
+
+// matched against one sentence or block
+pub(crate) static TEXT_PANELS: &[&Panel] = &[
+    &residue::RE_ACK_LOOP,
+    &residue::RE_ACK_LOOP_PT_BR,
+    &boldface::BOLD_LEAD_IN_RE,
+    &fragmentation::STOCK_FRAGMENT,
+    &recap::RECAP_OPENER,
+    &recap::RECAP_OPENER_PT_BR,
+    &recap::KICKER_PHRASE,
+    &recap::KICKER_PHRASE_PT_BR,
+    &recap::BINARY_CONTRAST,
+    &recap::BINARY_CONTRAST_PT_BR,
+    &recap::POSITIVE_CONCLUSION_PHRASE,
+    &recap::POSITIVE_CONCLUSION_PHRASE_PT_BR,
 ];
