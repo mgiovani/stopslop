@@ -1,7 +1,7 @@
 use regex_syntax::hir::{Class, Hir, HirKind, Look};
 use std::sync::LazyLock;
 
-const MAX_LITERAL: usize = 10;
+const MAX_LITERAL: usize = 8;
 
 pub(super) struct Literal {
     pub(super) text: String,
@@ -142,7 +142,8 @@ fn rarity(set: &[Literal]) -> (usize, usize) {
 fn is_telling(set: &[Literal]) -> bool {
     set.iter().all(|Literal { text, .. }| {
         longest_word(text) >= 4
-            || text.len() >= 5
+            || (text.len() >= 4 && longest_word(text) >= 3)
+            || text.len() >= 8
             || text.contains(|c: char| !c.is_alphanumeric() && !" \n,.-'".contains(c))
     })
 }

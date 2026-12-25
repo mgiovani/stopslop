@@ -18,6 +18,7 @@ pub(crate) static PANELS: &[&Panel] = &[
     &prose_words::FILLER_PHRASES,
     &prose_words::FILLER_ADVERBS,
     &prose_words::ADJACENT_HEDGE_STACK,
+    &residue::ACK_HINT,
     &residue::RE_ANYWHERE,
     &residue::RE_ANYWHERE_PT_BR,
     &residue::RE_REASONING_CHAIN,

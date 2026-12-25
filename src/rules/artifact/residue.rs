@@ -44,6 +44,10 @@ pub(crate) static RE_NUMBERED_STEP: Panel =
 
 pub(crate) static RE_MIDLINE_STEP: Panel = Panel::new(&[r"(?i)(?-u:\b)step \d+:"]);
 
+// block text joins lines, so gaps are loose
+pub(crate) static ACK_HINT: Panel =
+    Panel::new(&[r"(?i)re\s+asking\s+(?:about|for)|your\s+question|sua\s+pergunta"]);
+
 static RE_ACK_LOOP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^(?:you(?:'|\u{2019})re asking (?:about|for)|to (?:answer|address) your question)(?-u:\b)",
@@ -73,6 +77,9 @@ pub(crate) static RE_CLOSER_PT_BR: Panel = Panel::new(&[
 ]);
 
 fn ack_loop_bytes(doc: &ProseDoc, re: &Regex) -> Vec<usize> {
+    if ACK_HINT.find_in(doc).is_empty() {
+        return Vec::new();
+    }
     if doc.block_starts.is_empty() {
         doc.paragraph_blocks()
             .iter()
@@ -187,6 +194,19 @@ mod tests {
 
     fn diagnostics_for_html(src: &str) -> Vec<Diagnostic> {
         lint(&RULE, Lang::Html, src)
+    }
+
+    #[test]
+    fn an_acknowledgement_wrapped_over_two_lines_is_found() {
+        for src in [
+            "You're\nasking about caches.\n",
+            "To answer your\n  question, no.\n",
+            "Respondendo \u{E0} sua\npergunta, sim.\n",
+        ] {
+            assert_eq!(diagnostics_for(src).len(), 1, "{src:?}");
+        }
+        let html = "<p>To answer your question, no.</p>\n";
+        assert_eq!(diagnostics_for_html(html).len(), 1);
     }
 
     #[test]
