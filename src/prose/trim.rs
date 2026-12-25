@@ -4,19 +4,18 @@ use regex_syntax::hir::{
     Capture, Class, ClassUnicode, ClassUnicodeRange, Hir, HirKind, Repetition,
 };
 
-// exact in texts lacking the absent literals
-pub(super) fn trimmed(pattern: &str, absent: &[&str], ascii: bool) -> Regex {
-    let mut pattern = without_absent(pattern, absent);
-    if ascii {
-        pattern = narrow(&regex_syntax::parse(&pattern).unwrap()).to_string();
+pub(super) fn compiled(pattern: &str, ascii: bool) -> Regex {
+    if !ascii {
+        return Regex::new(pattern).unwrap();
     }
-    Regex::new(&pattern).unwrap()
+    let hir = regex_syntax::parse(pattern).unwrap();
+    Regex::new(&narrow(&hir).to_string()).unwrap()
 }
 
 const NEVER: &str = "[a&&b]";
 
-// drops alternatives that need an absent literal
-fn without_absent(pattern: &str, absent: &[&str]) -> String {
+// exact in texts lacking the absent literals
+pub(super) fn without_absent(pattern: &str, absent: &[&str]) -> String {
     if absent.is_empty() {
         return pattern.to_string();
     }
@@ -78,13 +77,17 @@ fn copy(ast: &Ast, pattern: &str, absent: &[&str], out: &mut String) {
 }
 
 fn copy_present(alternation: &Alternation, pattern: &str, absent: &[&str], out: &mut String) {
-    // opening flags reach the later branches too
-    let opening = opening_flags(&alternation.asts[0]);
-    opening.iter().for_each(|f| out.push_str(text(f, pattern)));
+    let keeps = |branch| sets_flags_midway(branch) || !needs_any(branch, absent);
+    let first = &alternation.asts[0];
+    if !keeps(first) {
+        // opening flags reach the later branches too
+        let opening = opening_flags(first).iter();
+        opening.for_each(|f| out.push_str(text(f, pattern)));
+    }
     let start = out.len();
     for branch in &alternation.asts {
         let groups = groups_in(branch);
-        let kept = sets_flags_midway(branch) || !needs_any(branch, absent);
+        let kept = keeps(branch);
         if !kept && groups == 0 {
             continue;
         }
@@ -169,6 +172,7 @@ mod tests {
             without_absent(pattern, &absent)
         };
         assert_eq!(trim("(?i)first|second|third", "second"), "(?i)second");
+        assert_eq!(trim("(?i)first|second", "first second"), "(?i)first|second");
         assert_eq!(trim("first(?i)|second", "second"), "first(?i)|second");
         assert_eq!(trim("(?i)first|second", "neither"), "(?i)[a&&b]");
         assert_eq!(trim("(?:first|second) x?", "first"), "(?:first) x?");

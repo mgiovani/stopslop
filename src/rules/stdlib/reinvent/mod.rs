@@ -1,7 +1,7 @@
 mod email;
 mod go;
 mod python;
-mod typescript;
+pub(crate) mod typescript;
 
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};

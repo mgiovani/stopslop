@@ -1,13 +1,18 @@
 use crate::prose::Panel;
 use crate::prose_words;
-use crate::rules::artifact::{citation, residue, template};
+use crate::rules::artifact::{
+    attribution, citation, demo_block, elision, filename_comment, preamble, residue, stand_in,
+    template,
+};
 use crate::rules::format::boldface;
 use crate::rules::rhetoric::{
     colon_reveal, contrast, diff_anchor, fragmentation, opener, outline_section, parallelism,
     promo, puffery, recap,
 };
 use crate::rules::sourcing::weasel;
-use crate::rules::verbosity::{filler, hedging, hyphen, vocabulary, weak_verb};
+use crate::rules::stdlib::reinvent::typescript;
+use crate::rules::structure::placeholder;
+use crate::rules::verbosity::{filler, hedging, hyphen, template_doc, vocabulary, weak_verb};
 
 // an unlisted panel still works, by full scan
 pub(crate) static PANELS: &[&Panel] = &[
@@ -79,7 +84,7 @@ pub(crate) static PANELS: &[&Panel] = &[
     &weak_verb::VAGUE_QUANTIFIER_PT_BR,
 ];
 
-// matched against one sentence or block
+// matched against one sentence, comment or string
 pub(crate) static TEXT_PANELS: &[&Panel] = &[
     &residue::RE_ACK_LOOP,
     &residue::RE_ACK_LOOP_PT_BR,
@@ -93,4 +98,38 @@ pub(crate) static TEXT_PANELS: &[&Panel] = &[
     &recap::BINARY_CONTRAST_PT_BR,
     &recap::POSITIVE_CONCLUSION_PHRASE,
     &recap::POSITIVE_CONCLUSION_PHRASE_PT_BR,
+    &preamble::RE,
+    &preamble::RE_PT_BR,
+    &placeholder::RE_CI,
+    &placeholder::RE_CS,
+    &placeholder::RE_HTML,
+    &placeholder::RE_CI_PT_BR,
+    &placeholder::RE_HTML_PT_BR,
+    &attribution::HINT,
+    &attribution::RE_TOOL,
+    &attribution::RE_TOOL_PT_BR,
+    &attribution::RE_SHARE,
+    &attribution::RE_OAICITE,
+    &attribution::RE_TURN,
+    &attribution::RE_EMOJI,
+    &stand_in::HINT,
+    &stand_in::RE,
+    &stand_in::INVITATION,
+    &stand_in::OPENER,
+    &demo_block::HINT,
+    &demo_block::USAGE,
+    &demo_block::DATA_ANNOUNCEMENT,
+    &elision::RE_A,
+    &elision::RE_B,
+    &elision::RE_A_PT_BR,
+    &elision::RE_B_PT_BR,
+    &filename_comment::SCRIPT_NAME,
+    &filename_comment::GO_NAME,
+    &template_doc::OPENER,
+    &template_doc::PADDING,
+    &typescript::JSON_CLONE_RE,
+    &typescript::RANDOM_ID_RE,
+    &typescript::SPLIT_AMP_RE,
+    &typescript::SPLIT_EQ_RE,
+    &typescript::LEFT_PAD_RE,
 ];

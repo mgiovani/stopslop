@@ -101,7 +101,7 @@ These bullets are SOLID, DDD, clean architecture, clean code, and YAGNI applied 
 - `ProseDoc` memoizes line lookups in a `Cell` and is therefore `!Sync`. Keep it inside the per-file scope, since the walk is parallel.
 - One Unicode `\b` anywhere in a regex sends the whole regex to PikeVM on any non-ASCII input, an English document with an em dash included. Write `(?-u:\b)` in every panel, Portuguese ones too; next to an accented character drop the boundary or require the literal space that follows. Measured in the issue #30 phase-1 review: a single Unicode `\b` made the default lint 2.3x slower on an 8 MB English file. See issue #21.
 - Compile every regex in a module-scope `LazyLock`, never inside `check`.
-- A phrase regex over prose is a `Panel`, listed in `rules/panels.rs` and searched with `find_in` or `captures_in`. One literal scan per document then decides whether it runs at all. An unlisted panel still works, but it rescans every document. Run `just panel-literals` after changing a listed pattern. A regex that only reads one sentence or block goes in `TEXT_PANELS`.
+- A phrase regex over prose is a `Panel`, listed in `rules/panels.rs` and searched with `find_in` or `captures_in`. One literal scan per document then decides whether it runs at all. An unlisted panel still works, but it rescans every document. Run `just panel-literals` after changing a listed pattern. A regex that only reads one sentence, comment or string goes in `TEXT_PANELS`.
 
 ## Workflow
 

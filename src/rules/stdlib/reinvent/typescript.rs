@@ -2,23 +2,19 @@ use super::{byte_pos, line_starts, masked_spans};
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
 use crate::prose;
+use crate::prose::Panel;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 use tree_sitter::Node;
 
 // --- TypeScript / TSX ---
 
-static JSON_CLONE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"JSON\.parse\s*\(\s*JSON\.stringify\s*\(").unwrap());
-static RANDOM_ID_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"Math\.random\s*\(\s*\)\s*\.\s*toString\s*\(\s*36\s*\)").unwrap());
-static SPLIT_AMP_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\.split\s*\(\s*['"]&['"]\s*\)"#).unwrap());
-static SPLIT_EQ_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\.split\s*\(\s*['"]=['"]\s*\)"#).unwrap());
-static LEFT_PAD_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"while\s*\(\s*(\w+)\.length\s*<[^)]*\)\s*\{([^{}]*)\}").unwrap());
+pub(crate) static JSON_CLONE_RE: Panel = Panel::new(&[r"JSON\.parse\s*\(\s*JSON\.stringify\s*\("]);
+pub(crate) static RANDOM_ID_RE: Panel =
+    Panel::new(&[r"Math\.random\s*\(\s*\)\s*\.\s*toString\s*\(\s*36\s*\)"]);
+pub(crate) static SPLIT_AMP_RE: Panel = Panel::new(&[r#"\.split\s*\(\s*['"]&['"]\s*\)"#]);
+pub(crate) static SPLIT_EQ_RE: Panel = Panel::new(&[r#"\.split\s*\(\s*['"]=['"]\s*\)"#]);
+pub(crate) static LEFT_PAD_RE: Panel =
+    Panel::new(&[r"while\s*\(\s*(\w+)\.length\s*<[^)]*\)\s*\{([^{}]*)\}"]);
 
 pub(super) fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let source = ctx.source;
@@ -26,7 +22,7 @@ pub(super) fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<
     let masked = |byte: usize| prose::span_contains(spans.get_or_init(|| masked_spans(ctx)), byte);
     let starts = std::cell::OnceCell::new();
     let starts_of =
-        |re: &Regex| -> Vec<usize> { re.find_iter(source).map(|m| m.start()).collect() };
+        |panel: &Panel| -> Vec<usize> { panel.matches(source).map(|m| m.start()).collect() };
     let text_tells = [
         (
             starts_of(&JSON_CLONE_RE),
@@ -80,7 +76,7 @@ pub(super) fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<
 
 fn query_splits(source: &str) -> Vec<usize> {
     SPLIT_AMP_RE
-        .find_iter(source)
+        .matches(source)
         .filter(|m| {
             let window_end = source.floor_char_boundary(m.end() + 400);
             SPLIT_EQ_RE.is_match(&source[m.end()..window_end])
@@ -90,8 +86,8 @@ fn query_splits(source: &str) -> Vec<usize> {
 }
 
 fn left_pads(source: &str) -> Vec<usize> {
-    LEFT_PAD_RE
-        .captures_iter(source)
+    let re = LEFT_PAD_RE.for_text(source).into_iter();
+    re.flat_map(|re| re.captures_iter(source))
         .filter(|caps| caps[2].contains("+=") || concat_reassigns(&caps[1], &caps[2]))
         .map(|caps| caps.get(0).unwrap().start())
         .collect()

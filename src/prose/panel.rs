@@ -1,10 +1,11 @@
 use super::literals::{span, Literal, Span};
 use super::reach::Reach;
 use super::scan::{distinct, SCAN};
-use super::trim::trimmed;
+use super::trim::{compiled, without_absent};
 use super::{merge_overlapping, ProseDoc};
 use regex::{Captures, Match, Regex};
 use std::ops::Deref;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, OnceLock};
 
 // pieces are concatenated: a const cannot be formatted
@@ -15,10 +16,19 @@ pub struct Panel {
     re: OnceLock<Regex>,
     ascii: OnceLock<Regex>,
     // trimmed to the first document, ASCII last
-    first: [OnceLock<(Vec<usize>, Regex)>; 2],
+    first: [OnceLock<Option<Trimmed>>; 2],
     slot: OnceLock<usize>,
     span: OnceLock<Span>,
+    gated: AtomicUsize,
 }
+
+struct Trimmed {
+    present: Vec<usize>,
+    re: Regex,
+}
+
+// past this, compiling costs less than gating
+const GATED_BYTES: usize = 1 << 17;
 
 impl Panel {
     pub(crate) const fn new(pieces: &'static [&'static str]) -> Panel {
@@ -30,6 +40,7 @@ impl Panel {
             first: [const { OnceLock::new() }; 2],
             slot: OnceLock::new(),
             span: OnceLock::new(),
+            gated: AtomicUsize::new(0),
         }
     }
 
@@ -79,27 +90,29 @@ impl Panel {
         let whole = if ascii { &self.ascii } else { &self.re };
         if let (None, Some(present)) = (whole.get(), present) {
             let first = &self.first[usize::from(ascii)];
-            let (kept, re) =
-                first.get_or_init(|| (present.to_vec(), self.trimmed_to(present, ascii)));
-            if present.iter().all(|literal| kept.contains(literal)) {
-                return re;
+            let first = first.get_or_init(|| self.trimmed_to(present, ascii));
+            let holds_all = |t: &&Trimmed| present.iter().all(|l| t.present.contains(l));
+            if let Some(trimmed) = first.as_ref().filter(holds_all) {
+                return &trimmed.re;
             }
         }
-        if !ascii {
-            return self;
-        }
-        let compile = || trimmed(&self.pattern(), &[], true);
-        self.ascii.get_or_init(compile)
+        whole.get_or_init(|| compiled(&self.pattern(), ascii))
     }
 
-    fn trimmed_to(&self, present: &[usize], ascii: bool) -> Regex {
+    // none when every alternative stays
+    fn trimmed_to(&self, present: &[usize], ascii: bool) -> Option<Trimmed> {
         let own = self.slot.get().map_or(0..0, |&slot| SCAN.own[slot].clone());
         let text = |literal: usize| &*SCAN.literals[literal].text;
         let absent: Vec<&str> = own
             .map(text)
             .filter(|absent| !present.iter().any(|&l| text(l) == *absent))
             .collect();
-        trimmed(&self.pattern(), &absent, ascii)
+        let whole = self.pattern();
+        let pattern = without_absent(&whole, &absent);
+        (pattern != whole).then(|| Trimmed {
+            present: present.to_vec(),
+            re: compiled(&pattern, ascii),
+        })
     }
 
     // for text other than the document
@@ -111,8 +124,22 @@ impl Panel {
         self.for_text(text).is_some_and(|re| re.is_match(text))
     }
 
+    pub(crate) fn matches<'t>(
+        &self,
+        text: &'t str,
+    ) -> impl Iterator<Item = Match<'t>> + use<'_, 't> {
+        let re = self.for_text(text).into_iter();
+        re.flat_map(move |re| re.find_iter(text))
+    }
+
     // none when a required literal is missing
-    fn for_text(&self, text: &str) -> Option<&Regex> {
+    pub(crate) fn for_text(&self, text: &str) -> Option<&Regex> {
+        if let Some(whole) = self.re.get() {
+            return Some(whole);
+        }
+        if self.gated.fetch_add(text.len(), Relaxed) > GATED_BYTES {
+            return Some(self);
+        }
         let scan = LazyLock::force(&SCAN);
         let slot = self.slot.get();
         let present = slot.and_then(|&slot| scan.present(slot, text));
@@ -247,7 +274,7 @@ fn merge(regions: impl Iterator<Item = Region>) -> Vec<Region> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::panels::PANELS;
+    use crate::rules::panels::{PANELS, TEXT_PANELS};
     use std::path::Path;
 
     fn assert_exact(text: &str) {
@@ -272,7 +299,9 @@ mod tests {
             let Some(present) = present else { continue };
             for (start, end) in regions.into_iter().take(1) {
                 let text = &doc.masked[start..end];
-                let re = panel.trimmed_to(&present, text.is_ascii());
+                let Some(Trimmed { re, .. }) = panel.trimmed_to(&present, text.is_ascii()) else {
+                    continue;
+                };
                 let groups =
                     |c: Captures| -> Vec<_> { c.iter().map(|g| g.map(|m| m.range())).collect() };
                 let found: Vec<_> = re.captures_iter(text).map(groups).collect();
@@ -356,5 +385,41 @@ mod tests {
         assert_eq!(RARE.regions(&doc).0, [(0, doc.masked.len())], "unlisted");
         let cliche = &crate::prose_words::CLICHE_PHRASES;
         assert!(cliche.regions(&doc).0.is_empty());
+    }
+
+    #[test]
+    fn gated_texts_hold_no_match() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+        let lines = lines_under(Path::new(fixtures));
+        let mut matched = 0;
+        for panel in TEXT_PANELS {
+            let plain = Regex::new(&panel.pattern()).unwrap();
+            LazyLock::force(&SCAN);
+            let Some(&slot) = panel.slot.get() else {
+                continue;
+            };
+            for line in &lines {
+                let gated = SCAN.present(slot, line).is_some_and(|l| l.is_empty());
+                let hit = plain.is_match(line);
+                assert!(!(gated && hit), "{plain} on {line:?}");
+                matched += usize::from(hit);
+            }
+        }
+        assert!(matched > 100, "{matched}");
+    }
+
+    fn lines_under(dir: &Path) -> Vec<String> {
+        let entries = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+        entries
+            .flat_map(|path| {
+                if path.is_dir() {
+                    return lines_under(&path);
+                }
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                text.lines()
+                    .flat_map(|l| [l.trim().to_string(), l.trim().to_uppercase()])
+                    .collect()
+            })
+            .collect()
     }
 }

@@ -1,10 +1,7 @@
-use std::sync::LazyLock;
-
-use regex::Regex;
-
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
 
 pub static RULE: RuleDef = RuleDef {
@@ -27,22 +24,21 @@ pub static RULE: RuleDef = RuleDef {
 
 const MESSAGE: &str = "hardcoded sample/credential value";
 
-static RE_CI: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)YOUR[_][A-Z0-9_]+|<your[ -][^>]*>|example\.(com|org|net)|123[- ]?456[- ]?7890|John[ ]Doe|Jane[ ]Doe|foo@bar\.|user@example\.|change[_ ]?me").unwrap()
-});
-static RE_CS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{12,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-").unwrap()
-});
-static RE_HTML: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)via\.placeholder\.com|placehold\.co|placekitten\.com|dummyimage\.com|^alt=["'](?:image|img|photo|picture|placeholder|image description|alt text|description)["']$"#).unwrap()
-});
+pub(crate) static RE_CI: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)YOUR[_][A-Z0-9_]+|<your[ -][^>]*>|example\.(com|org|net)|123[- ]?456[- ]?7890|John[ ]Doe|Jane[ ]Doe|foo@bar\.|user@example\.|change[_ ]?me",
+]);
+pub(crate) static RE_CS: Panel =
+    Panel::new(&[r"sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{12,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-"]);
+pub(crate) static RE_HTML: Panel = Panel::new(&[
+    r#"(?i)via\.placeholder\.com|placehold\.co|placekitten\.com|dummyimage\.com|^alt=["'](?:image|img|photo|picture|placeholder|image description|alt text|description)["']$"#,
+]);
 // only textbook fake values, never general CPF
-static RE_CI_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)SEU_[A-Z0-9_]+|(?-u:\b)SUA_[A-Z0-9_]+|<(?:seu|sua)[ -][^>]*>|exemplo\.(?:com|org|net)|(?:jo[ãa]o|maria|jos[ée]) da silva(?-u:\b)|(?-u:\b)(?:fulan|ciclan|beltran)[oa](?-u:\b)|usu[áa]rio@exemplo\.|(?:mude|altere|troque)[_ -]?(?:me|aqui|isso)(?-u:\b)|(?-u:\b)(?:0{3}\.0{3}\.0{3}-00|1{3}\.1{3}\.1{3}-11|2{3}\.2{3}\.2{3}-22|3{3}\.3{3}\.3{3}-33|4{3}\.4{3}\.4{3}-44|5{3}\.5{3}\.5{3}-55|6{3}\.6{3}\.6{3}-66|7{3}\.7{3}\.7{3}-77|8{3}\.8{3}\.8{3}-88|9{3}\.9{3}\.9{3}-99|123\.456\.789-\d{2}|123456789\d{2})(?-u:\b)").unwrap()
-});
-static RE_HTML_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)^alt=["'](?:imagem|foto|fotografia|figura|ilustra[çc][ãa]o|descri[çc][ãa]o(?: da imagem)?|texto alternativo)["']$"#).unwrap()
-});
+pub(crate) static RE_CI_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)SEU_[A-Z0-9_]+|(?-u:\b)SUA_[A-Z0-9_]+|<(?:seu|sua)[ -][^>]*>|exemplo\.(?:com|org|net)|(?:jo[ãa]o|maria|jos[ée]) da silva(?-u:\b)|(?-u:\b)(?:fulan|ciclan|beltran)[oa](?-u:\b)|usu[áa]rio@exemplo\.|(?:mude|altere|troque)[_ -]?(?:me|aqui|isso)(?-u:\b)|(?-u:\b)(?:0{3}\.0{3}\.0{3}-00|1{3}\.1{3}\.1{3}-11|2{3}\.2{3}\.2{3}-22|3{3}\.3{3}\.3{3}-33|4{3}\.4{3}\.4{3}-44|5{3}\.5{3}\.5{3}-55|6{3}\.6{3}\.6{3}-66|7{3}\.7{3}\.7{3}-77|8{3}\.8{3}\.8{3}-88|9{3}\.9{3}\.9{3}-99|123\.456\.789-\d{2}|123456789\d{2})(?-u:\b)",
+]);
+pub(crate) static RE_HTML_PT_BR: Panel = Panel::new(&[
+    r#"(?i)^alt=["'](?:imagem|foto|fotografia|figura|ilustra[çc][ãa]o|descri[çc][ãa]o(?: da imagem)?|texto alternativo)["']$"#,
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
