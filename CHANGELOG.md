@@ -8,6 +8,8 @@ migration notes live here.
 - Faster runs, with the same findings. One small source, Markdown or HTML file
   takes about a tenth of the CPU time, and a large Markdown or reStructuredText
   folder about a third. Peak memory is lower too.
+- tree-sitter 0.27 recovers differently from malformed CSS and HTML. The design
+  rules can report a color they used to miss there; expect a few new findings.
 - The gradient and violet rules (SLOP052, SLOP053, SLOP054 and SLOP056) read
   uppercase CSS and ignore commented-out values. Expect new findings in
   uppercase CSS; others are unaffected.
