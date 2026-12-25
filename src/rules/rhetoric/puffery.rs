@@ -34,7 +34,8 @@ pub(crate) static FAKE_STRONG_VERB_RE: Panel = Panel::new(&[
 // nested double of separates from ordinary ranges
 pub(crate) static FAUX_SCALE_RANGE_RE: Panel = Panel::new(&[
     r"(?i)(?-u:\b)from (?:the )?(?:\w+ ){0,3}\w+ of (?:the )?(?:\w+ ){0,3}\w+ to (?:the )?(?:\w+ ){0,3}\w+ of (?:the )?(?:\w+ ){0,3}\w+(?-u:\b)",
-]);
+])
+.ascii_first();
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };

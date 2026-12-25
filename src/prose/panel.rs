@@ -1,3 +1,4 @@
+use super::ascii::ascii_twin;
 use super::grams::Grams;
 use super::literals::{required_literals, span, Span};
 use super::reach::Reach;
@@ -12,6 +13,8 @@ use std::sync::{LazyLock, OnceLock};
 pub struct Panel {
     pieces: &'static [&'static str],
     re: OnceLock<Regex>,
+    ascii_first: bool,
+    ascii: OnceLock<Regex>,
     slot: OnceLock<usize>,
     span: OnceLock<Span>,
 }
@@ -21,20 +24,28 @@ impl Panel {
         Panel {
             pieces,
             re: OnceLock::new(),
+            ascii_first: false,
+            ascii: OnceLock::new(),
             slot: OnceLock::new(),
             span: OnceLock::new(),
         }
     }
 
+    // counted groups repeat Unicode classes, slow to compile
+    pub(crate) const fn ascii_first(mut self) -> Panel {
+        self.ascii_first = true;
+        self
+    }
+
     pub(crate) fn find_in<'h>(&self, doc: &'h ProseDoc) -> Vec<Match<'h>> {
-        self.search(doc, self.regions(doc), |hay, at| {
-            self.find_at(hay, at).map(|m| (m, m.end()))
+        self.search(doc, self.regions(doc), |re, hay, at| {
+            re.find_at(hay, at).map(|m| (m, m.end()))
         })
     }
 
     pub(crate) fn captures_in<'h>(&self, doc: &'h ProseDoc) -> Vec<Captures<'h>> {
-        self.search(doc, self.regions(doc), |hay, at| {
-            let caps = self.captures_at(hay, at)?;
+        self.search(doc, self.regions(doc), |re, hay, at| {
+            let caps = re.captures_at(hay, at)?;
             let end = caps.get_match().end();
             Some((caps, end))
         })
@@ -44,16 +55,25 @@ impl Panel {
         &self,
         doc: &'h ProseDoc,
         regions: Vec<Region>,
-        next: impl Fn(&'h str, usize) -> Option<(T, usize)>,
+        next: impl Fn(&Regex, &'h str, usize) -> Option<(T, usize)>,
     ) -> Vec<T> {
         let mut found = Vec::new();
         for (mut at, end) in regions {
-            while let Some((hit, hit_end)) = next(&doc.masked[..end], at) {
+            let re = self.regex_for(&doc.masked[at..end]);
+            while let Some((hit, hit_end)) = next(re, &doc.masked[..end], at) {
                 found.push(hit);
                 at = hit_end;
             }
         }
         found
+    }
+
+    fn regex_for(&self, region: &str) -> &Regex {
+        if !self.ascii_first || self.re.get().is_some() || !region.is_ascii() {
+            return self;
+        }
+        self.ascii
+            .get_or_init(|| Regex::new(&ascii_twin(&self.pieces.concat())).unwrap())
     }
 
     // every match lies inside exactly one region
@@ -75,8 +95,8 @@ impl Panel {
     pub(crate) fn find_near<'h>(&self, doc: &'h ProseDoc, bytes: &[usize]) -> Vec<Match<'h>> {
         let span = *self.span.get_or_init(|| span(&self.pieces.concat()));
         let near = bytes.iter().map(|&byte| region(doc, byte, byte, span));
-        self.search(doc, merge(near), |hay, at| {
-            self.find_at(hay, at).map(|m| (m, m.end()))
+        self.search(doc, merge(near), |re, hay, at| {
+            re.find_at(hay, at).map(|m| (m, m.end()))
         })
     }
 }
@@ -217,6 +237,11 @@ mod tests {
     fn assert_exact(text: &str) {
         let doc = ProseDoc::parse(text);
         for panel in PANELS {
+            let groups =
+                |caps: &Captures| -> Vec<_> { caps.iter().map(|g| g.map(|m| m.range())).collect() };
+            let found: Vec<_> = panel.captures_in(&doc).iter().map(groups).collect();
+            let plain = panel.captures_iter(&doc.masked).map(|c| groups(&c));
+            assert_eq!(found, plain.collect::<Vec<_>>(), "{}", panel.as_str());
             let found: Vec<_> = panel.find_in(&doc).iter().map(|m| m.range()).collect();
             let plain: Vec<_> = panel.find_iter(&doc.masked).map(|m| m.range()).collect();
             assert_eq!(found, plain, "{} on {text:?}", panel.as_str());
