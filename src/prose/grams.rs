@@ -1,7 +1,5 @@
 const GRAM: usize = 4;
 const BITS: u32 = 16;
-// no UTF-8 text holds these bytes
-const SHORT_KEY: u32 = 0xFFFF_FF00;
 const COMMON: &[u8] = b" etaoinsrhl";
 
 struct Needle {
@@ -14,8 +12,15 @@ struct Needle {
 
 pub(super) struct Grams {
     filter: Vec<u32>,
-    short_ends: [bool; 256],
     needles: Vec<Needle>,
+    // by last byte, under one gram long
+    short: Vec<Vec<Short>>,
+}
+
+struct Short {
+    mask: u32,
+    key: u32,
+    id: usize,
 }
 
 fn slot(gram: u32) -> (usize, u32) {
@@ -32,8 +37,8 @@ impl Grams {
     pub(super) fn new<'l>(literals: impl Iterator<Item = &'l str>) -> Grams {
         let mut grams = Grams {
             filter: vec![0; 1 << (BITS - 5)],
-            short_ends: [false; 256],
             needles: Vec::new(),
+            short: std::iter::repeat_with(Vec::new).take(256).collect(),
         };
         for (id, literal) in literals.enumerate() {
             let bytes = literal.as_bytes();
@@ -42,21 +47,21 @@ impl Grams {
                 .windows(GRAM)
                 .enumerate()
                 .min_by_key(|(_, gram)| common(gram));
-            let (key, lead) = match rarest {
-                Some((start, gram)) => {
-                    let (word, bit) = slot(pack(gram));
-                    grams.filter[word] |= bit;
-                    (pack(gram), start + GRAM)
-                }
-                None => {
-                    let last = bytes[bytes.len() - 1];
-                    grams.short_ends[usize::from(last)] = true;
-                    (SHORT_KEY | u32::from(last), bytes.len())
-                }
+            let Some((start, gram)) = rarest else {
+                let last = bytes[bytes.len() - 1];
+                grams.short[usize::from(last)].push(Short {
+                    mask: (1 << (8 * bytes.len())) - 1,
+                    key: pack(bytes),
+                    id,
+                });
+                continue;
             };
+            let key = pack(gram);
+            let (word, bit) = slot(key);
+            grams.filter[word] |= bit;
             grams.needles.push(Needle {
                 key,
-                lead,
+                lead: start + GRAM,
                 text: literal.to_string(),
                 id,
             });
@@ -75,8 +80,10 @@ impl Grams {
             if self.filter[word] & bit != 0 {
                 self.compare(gram, text.as_bytes(), i + 1, &mut found);
             }
-            if self.short_ends[usize::from(b)] {
-                self.compare(SHORT_KEY | u32::from(b), text.as_bytes(), i + 1, &mut found);
+            for short in &self.short[usize::from(b)] {
+                if gram & short.mask == short.key {
+                    found(short.id, i + 1);
+                }
             }
         }
     }

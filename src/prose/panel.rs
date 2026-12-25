@@ -1,5 +1,6 @@
 use super::grams::Grams;
-use super::literals::{reach, required_literals, Reach};
+use super::literals::{required_literals, span, Span};
+use super::reach::Reach;
 use super::{merge_overlapping, ProseDoc};
 use crate::rules::panels::PANELS;
 use regex::{Captures, Match, Regex};
@@ -12,7 +13,7 @@ pub struct Panel {
     pieces: &'static [&'static str],
     re: OnceLock<Regex>,
     slot: OnceLock<usize>,
-    reach: OnceLock<Reach>,
+    span: OnceLock<Span>,
 }
 
 impl Panel {
@@ -21,7 +22,7 @@ impl Panel {
             pieces,
             re: OnceLock::new(),
             slot: OnceLock::new(),
-            reach: OnceLock::new(),
+            span: OnceLock::new(),
         }
     }
 
@@ -61,7 +62,10 @@ impl Panel {
         match (self.slot.get(), hits) {
             (Some(&slot), Some(hits)) => {
                 let near = hits[slot].iter();
-                merge(near.map(|&(end, literal)| region(doc, end, SCAN.reach[literal])))
+                merge(near.map(|&(end, literal)| {
+                    let (len, span) = SCAN.spans[literal];
+                    region(doc, end - len, end, span)
+                }))
             }
             _ => vec![(0, doc.masked.len())],
         }
@@ -69,8 +73,8 @@ impl Panel {
 
     // each match must hold one of these bytes
     pub(crate) fn find_near<'h>(&self, doc: &'h ProseDoc, bytes: &[usize]) -> Vec<Match<'h>> {
-        let reach = *self.reach.get_or_init(|| reach(&self.pieces.concat()));
-        let near = bytes.iter().map(|&byte| region(doc, byte, reach));
+        let span = *self.span.get_or_init(|| span(&self.pieces.concat()));
+        let near = bytes.iter().map(|&byte| region(doc, byte, byte, span));
         self.search(doc, merge(near), |hay, at| {
             self.find_at(hay, at).map(|m| (m, m.end()))
         })
@@ -88,24 +92,23 @@ impl Deref for Panel {
 
 type Region = (usize, usize);
 
-fn region(doc: &ProseDoc, literal_end: usize, reach: Reach) -> Region {
+fn region(doc: &ProseDoc, start: usize, end: usize, span: Span) -> Region {
     let text = doc.masked.as_str();
-    let (mut start, mut end) = match reach.gaps {
-        Some(gaps) => (
-            start_after_gaps(text, literal_end, gaps),
-            end_before_gaps(text, literal_end, gaps),
-        ),
-        None => (0, text.len()),
-    };
-    if reach.one_line {
-        let line = doc.line_span(literal_end - 1);
-        start = start.max(line.0);
-        end = end.min(line.1);
+    let Reach {
+        gaps, rest_of_line, ..
+    } = span.before;
+    let mut from = gaps.map_or(0, |gaps| start_after_gaps(text, start, gaps));
+    if rest_of_line {
+        from = doc.line_span(from).0;
     }
-    if reach.sees_line_end && end < text.len() {
-        end = doc.line_span(end).1;
+    let Reach {
+        gaps, rest_of_line, ..
+    } = span.after;
+    let mut to = gaps.map_or(text.len(), |gaps| end_before_gaps(text, end, gaps));
+    if rest_of_line || span.sees_line_end {
+        to = doc.line_span(to).1;
     }
-    (start, end)
+    (from, to)
 }
 
 fn start_after_gaps(text: &str, from: usize, gaps: usize) -> usize {
@@ -148,18 +151,19 @@ struct Scan {
     grams: Grams,
     // by literal
     owners: Vec<Vec<Owner>>,
-    reach: Vec<Reach>,
+    // literal length and what surrounds it
+    spans: Vec<(usize, Span)>,
     panels: usize,
 }
 
 struct Owner {
     panel: usize,
-    reach: usize,
+    span: usize,
 }
 
 static SCAN: LazyLock<Scan> = LazyLock::new(|| {
     let mut by_literal: BTreeMap<String, Vec<Owner>> = BTreeMap::new();
-    let mut reach = Vec::new();
+    let mut spans = Vec::new();
     let mut panels = 0;
     for panel in PANELS {
         let Some(literals) = required_literals(&panel.pieces.concat()) else {
@@ -168,10 +172,10 @@ static SCAN: LazyLock<Scan> = LazyLock::new(|| {
         for literal in literals {
             let owner = Owner {
                 panel: panels,
-                reach: reach.len(),
+                span: spans.len(),
             };
+            spans.push((literal.text.len(), literal.span));
             by_literal.entry(literal.text).or_default().push(owner);
-            reach.push(literal.reach);
         }
         panel.slot.get_or_init(|| panels);
         panels += 1;
@@ -179,13 +183,13 @@ static SCAN: LazyLock<Scan> = LazyLock::new(|| {
     Scan {
         grams: Grams::new(by_literal.keys().map(String::as_str)),
         owners: by_literal.into_values().collect(),
-        reach,
+        spans,
         panels,
     }
 });
 
 impl Scan {
-    // literal end and reach; none means search everything
+    // literal end and span; none means search everything
     fn run(&self, text: &str) -> Option<PanelHits> {
         if !text.is_ascii() && FOLDS_BEYOND_ASCII.iter().any(|&c| text.contains(c)) {
             return None;
@@ -193,7 +197,7 @@ impl Scan {
         let mut hits = vec![Vec::new(); self.panels];
         self.grams.scan(text, |literal, end| {
             for owner in &self.owners[literal] {
-                hits[owner.panel].push((end, owner.reach));
+                hits[owner.panel].push((end, owner.span));
             }
         });
         Some(hits)

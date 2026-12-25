@@ -59,7 +59,7 @@ fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usi
             tricolons,
             count_scoped_filtered(
                 doc,
-                after_commas(doc, &RULE_OF_THREE, &["and", "or"], 1),
+                RULE_OF_THREE.find_near(doc, &list_commas(doc, &["and", "or"])),
                 |m, r| is_rhetorical_tricolon(m, r, &CLAUSE_MARKER),
             ),
         );
@@ -71,7 +71,7 @@ fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usi
             tricolons,
             count_scoped_filtered(
                 doc,
-                after_commas(doc, &RULE_OF_THREE_PT_BR, &["e", "ou"], 1),
+                RULE_OF_THREE_PT_BR.find_near(doc, &list_commas(doc, &["e", "ou"])),
                 |m, r| {
                     let middle = m[r.clone()].split(',').nth(1).unwrap_or("");
                     is_rhetorical_tricolon(m, r, &CLAUSE_MARKER_PT_BR)
@@ -84,7 +84,7 @@ fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usi
             tricolons,
             count_scoped_filtered(
                 doc,
-                after_commas(doc, &TRIAD_PT_BR, &["e", "ou"], 3),
+                TRIAD_PT_BR.find_near(doc, &commas_before(doc, &["e", "ou"], 3)),
                 |m, r| led_by_punctuation(m, r.start) && !CLAUSE_MARKER_PT_BR.is_match(&m[r]),
             ),
         );
@@ -139,21 +139,25 @@ fn merge_counts(
     (acc.0 + next.0, [acc.1, next.1].into_iter().flatten().min())
 }
 
-// the conjunction opens within `words` of a comma
-fn after_commas<'h>(
-    doc: &'h ProseDoc,
-    panel: &Panel,
-    conjunctions: &[&str],
-    words: usize,
-) -> Vec<Match<'h>> {
+// ends of commas a conjunction soon follows
+fn commas_before(doc: &ProseDoc<'_>, conjunctions: &[&str], words: usize) -> Vec<usize> {
     let commas = doc.masked.match_indices(',').map(|(i, _)| i + 1);
-    let near: Vec<usize> = commas
+    commas
         .filter(|&end| {
             let mut next = doc.masked[end..].split_whitespace().take(words);
             next.any(|word| conjunctions.contains(&word))
         })
-        .collect();
-    panel.find_near(doc, &near)
+        .collect()
+}
+
+// the middle item holds at most four words
+fn list_commas(doc: &ProseDoc<'_>, conjunctions: &[&str]) -> Vec<usize> {
+    let mut commas = commas_before(doc, conjunctions, 1);
+    commas.retain(|&end| {
+        let middle = doc.masked[..end].split_whitespace().rev().skip(1);
+        middle.take(4).any(|word| word.ends_with(','))
+    });
+    commas
 }
 
 fn count_scoped_filtered(
@@ -436,12 +440,12 @@ mod tests {
                     bela, casa nova ou velha, a,b, and c\n\n1, 2,\n\nand 3";
         for text in [text.to_string(), text.repeat(3), text.replace(' ', "\n")] {
             let doc = ProseDoc::parse(&text);
-            for (panel, words, within) in [
-                (&RULE_OF_THREE, ["and", "or"], 1),
-                (&RULE_OF_THREE_PT_BR, ["e", "ou"], 1),
-                (&TRIAD_PT_BR, ["e", "ou"], 3),
+            for (panel, commas) in [
+                (&RULE_OF_THREE, list_commas(&doc, &["and", "or"])),
+                (&RULE_OF_THREE_PT_BR, list_commas(&doc, &["e", "ou"])),
+                (&TRIAD_PT_BR, commas_before(&doc, &["e", "ou"], 3)),
             ] {
-                let near = after_commas(&doc, panel, &words, within);
+                let near = panel.find_near(&doc, &commas);
                 let near: Vec<_> = near.iter().map(Match::range).collect();
                 let plain: Vec<_> = panel.find_iter(&doc.masked).map(|m| m.range()).collect();
                 assert_eq!(near, plain);

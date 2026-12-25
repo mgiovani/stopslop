@@ -6,6 +6,7 @@ mod html;
 mod lines;
 mod literals;
 mod panel;
+mod reach;
 mod structure;
 mod tags;
 mod urls;
