@@ -1,7 +1,7 @@
+use super::grams::Grams;
 use super::literals::{reach, required_literals, Reach};
 use super::{merge_overlapping, ProseDoc};
 use crate::rules::panels::PANELS;
-use aho_corasick::{AhoCorasick, AhoCorasickKind};
 use regex::{Captures, Match, Regex};
 use std::collections::BTreeMap;
 use std::ops::Deref;
@@ -140,13 +140,13 @@ fn merge(regions: impl Iterator<Item = Region>) -> Vec<Region> {
 }
 
 // ASCII letters whose Unicode case folding leaves ASCII
-const FOLDS_BEYOND_ASCII: [&str; 2] = ["\u{17F}", "\u{212A}"];
+const FOLDS_BEYOND_ASCII: [char; 2] = ['\u{17F}', '\u{212A}'];
 
 pub(super) type PanelHits = Vec<Vec<(usize, usize)>>;
 
 struct Scan {
-    automaton: AhoCorasick,
-    // by literal; empty marks a folding exception
+    grams: Grams,
+    // by literal
     owners: Vec<Vec<Owner>>,
     reach: Vec<Reach>,
     panels: usize,
@@ -176,13 +176,8 @@ static SCAN: LazyLock<Scan> = LazyLock::new(|| {
         panel.slot.get_or_init(|| panels);
         panels += 1;
     }
-    by_literal.extend(FOLDS_BEYOND_ASCII.map(|c| (c.to_string(), Vec::new())));
     Scan {
-        automaton: AhoCorasick::builder()
-            .ascii_case_insensitive(true)
-            .kind(Some(AhoCorasickKind::DFA))
-            .build(by_literal.keys())
-            .unwrap(),
+        grams: Grams::new(by_literal.keys().map(String::as_str)),
         owners: by_literal.into_values().collect(),
         reach,
         panels,
@@ -192,16 +187,15 @@ static SCAN: LazyLock<Scan> = LazyLock::new(|| {
 impl Scan {
     // literal end and reach; none means search everything
     fn run(&self, text: &str) -> Option<PanelHits> {
-        let mut hits = vec![Vec::new(); self.panels];
-        for m in self.automaton.find_overlapping_iter(text) {
-            let owners = &self.owners[m.pattern().as_usize()];
-            if owners.is_empty() {
-                return None;
-            }
-            for owner in owners {
-                hits[owner.panel].push((m.end(), owner.reach));
-            }
+        if !text.is_ascii() && FOLDS_BEYOND_ASCII.iter().any(|&c| text.contains(c)) {
+            return None;
         }
+        let mut hits = vec![Vec::new(); self.panels];
+        self.grams.scan(text, |literal, end| {
+            for owner in &self.owners[literal] {
+                hits[owner.panel].push((end, owner.reach));
+            }
+        });
         Some(hits)
     }
 }
