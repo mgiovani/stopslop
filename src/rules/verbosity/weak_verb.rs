@@ -3,9 +3,8 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::fragmentation::earliest_qualifying;
+use crate::rules::rhetoric::hits::{matches, Tally};
 use regex::Regex;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
@@ -107,62 +106,34 @@ fn line_digit_check<'d>(doc: &'d ProseDoc<'_>) -> impl FnMut(usize) -> bool + 'd
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let mut total = 0usize;
-    let mut first_byte: Option<usize> = None;
-    let mut first_phrase: Option<String> = None;
-    let mut per_phrase: HashMap<String, (usize, usize)> = HashMap::new();
-
+    let mut tally = Tally::default();
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-
-    if en {
-        count_phrases(
-            doc,
-            &WEAK_VERB_PHRASE_RE,
-            &mut total,
-            &mut first_byte,
-            &mut first_phrase,
-            &mut per_phrase,
-        );
-    }
-    if pt_br {
-        count_phrases(
-            doc,
-            &WEAK_VERB_PHRASE_PT_BR,
-            &mut total,
-            &mut first_byte,
-            &mut first_phrase,
-            &mut per_phrase,
-        );
+    for (on, re) in [
+        (en, &*WEAK_VERB_PHRASE_RE),
+        (pt_br, &*WEAK_VERB_PHRASE_PT_BR),
+    ] {
+        if on {
+            matches(doc, re).for_each(|m| tally.add(m, 1));
+        }
     }
     let mut line_has_digit = line_digit_check(doc);
-    if en {
-        count_quantifiers(
-            doc,
-            &VAGUE_QUANTIFIER_RE,
-            &mut line_has_digit,
-            &mut total,
-            &mut first_byte,
-            &mut first_phrase,
-            &mut per_phrase,
-        );
-    }
-    if pt_br {
-        count_quantifiers(
-            doc,
-            &VAGUE_QUANTIFIER_PT_BR,
-            &mut line_has_digit,
-            &mut total,
-            &mut first_byte,
-            &mut first_phrase,
-            &mut per_phrase,
-        );
+    for (on, re) in [
+        (en, &*VAGUE_QUANTIFIER_RE),
+        (pt_br, &*VAGUE_QUANTIFIER_PT_BR),
+    ] {
+        if on {
+            matches(doc, re)
+                .filter(|m| !line_has_digit(m.start()))
+                .for_each(|m| tally.add(m, 1));
+        }
     }
 
     let threshold = (3 * doc.words).div_ceil(1000).max(3);
-    let repeated_phrase = earliest_qualifying(&per_phrase, 2);
+    let total = tally.total;
+    let repeated_phrase = tally.repeated(2);
     if total >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(first_byte.unwrap());
+        let (line, col) = doc.line_col(tally.first.as_ref().unwrap().0);
         let message = if total >= threshold {
             format!(
                 "high density of weak-verb/vague-quantifier phrases ({total} occurrences vs threshold {threshold})"
@@ -174,69 +145,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             )
         };
         let anchor_phrase: &str =
-            repeated_phrase.unwrap_or_else(|| first_phrase.as_deref().unwrap());
+            repeated_phrase.unwrap_or_else(|| &tally.first.as_ref().unwrap().1);
         let fix = weak_verb_phrase_fix(anchor_phrase)
             .or_else(|| weak_verb_phrase_fix_pt_br(anchor_phrase))
             .unwrap_or("give the measured number");
         out.push(Diagnostic::at_fix(rule, ctx, line, col, message, fix));
-    }
-}
-
-// min byte: separate passes arrive out of order
-fn track_first(
-    byte: usize,
-    phrase: &str,
-    first_byte: &mut Option<usize>,
-    first_phrase: &mut Option<String>,
-) {
-    if first_byte.is_none_or(|b| byte < b) {
-        *first_byte = Some(byte);
-        *first_phrase = Some(phrase.to_string());
-    }
-}
-
-fn count_phrases(
-    doc: &ProseDoc,
-    re: &Regex,
-    total: &mut usize,
-    first_byte: &mut Option<usize>,
-    first_phrase: &mut Option<String>,
-    per_phrase: &mut HashMap<String, (usize, usize)>,
-) {
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
-            continue;
-        }
-        *total += 1;
-        let phrase = m.as_str().to_lowercase();
-        track_first(byte, &phrase, first_byte, first_phrase);
-        let entry = per_phrase.entry(phrase).or_insert((0, byte));
-        entry.0 += 1;
-        entry.1 = entry.1.min(byte);
-    }
-}
-
-fn count_quantifiers(
-    doc: &ProseDoc,
-    re: &Regex,
-    line_has_digit: &mut impl FnMut(usize) -> bool,
-    total: &mut usize,
-    first_byte: &mut Option<usize>,
-    first_phrase: &mut Option<String>,
-    per_phrase: &mut HashMap<String, (usize, usize)>,
-) {
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) || line_has_digit(byte) {
-            continue;
-        }
-        *total += 1;
-        let phrase = m.as_str().to_lowercase();
-        track_first(byte, &phrase, first_byte, first_phrase);
-        let entry = per_phrase.entry(phrase).or_insert((0, byte));
-        entry.0 += 1;
-        entry.1 = entry.1.min(byte);
     }
 }
 

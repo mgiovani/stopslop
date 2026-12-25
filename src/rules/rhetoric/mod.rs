@@ -3,6 +3,7 @@ pub mod colon_reveal;
 pub mod contrast;
 pub mod diff_anchor;
 pub mod fragmentation;
+pub mod hits;
 pub mod opener;
 pub mod outline_section;
 pub mod parallelism;

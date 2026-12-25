@@ -1,11 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::fragmentation::earliest_qualifying;
+use crate::rules::rhetoric::hits::{matches, Tally};
 use regex::Regex;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
@@ -36,40 +34,24 @@ static PROMO_GARANTA_JA_PT_BR: LazyLock<Regex> =
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let mut total = 0usize;
-    let mut first_byte: Option<usize> = None;
-    let mut per_phrase: HashMap<String, (usize, usize)> = HashMap::new();
-
-    if ctx.natlangs.contains(&NatLang::En) {
-        count_promo(
-            doc,
-            &PROMO_PHRASES,
-            &mut total,
-            &mut first_byte,
-            &mut per_phrase,
-        );
-    }
-    if ctx.natlangs.contains(&NatLang::PtBr) {
-        count_promo(
-            doc,
-            &PROMO_PHRASES_PT_BR,
-            &mut total,
-            &mut first_byte,
-            &mut per_phrase,
-        );
-        count_promo(
-            doc,
-            &PROMO_GARANTA_JA_PT_BR,
-            &mut total,
-            &mut first_byte,
-            &mut per_phrase,
-        );
+    let mut tally = Tally::default();
+    let en = ctx.natlangs.contains(&NatLang::En);
+    let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
+    for (on, re) in [
+        (en, &*PROMO_PHRASES),
+        (pt_br, &*PROMO_PHRASES_PT_BR),
+        (pt_br, &*PROMO_GARANTA_JA_PT_BR),
+    ] {
+        if on {
+            matches(doc, re).for_each(|m| tally.add(m, 1));
+        }
     }
 
     let threshold = (3 * doc.words).div_ceil(1000).max(3);
-    let repeated_phrase = earliest_qualifying(&per_phrase, 2);
+    let total = tally.total;
+    let repeated_phrase = tally.repeated(2);
     if total >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(first_byte.unwrap());
+        let (line, col) = doc.line_col(tally.first.as_ref().unwrap().0);
         let message = if total >= threshold {
             format!(
                 "high density of promotional/advertisement phrases ({total} occurrences vs threshold {threshold})"
@@ -86,28 +68,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             message,
             "state the measurable property instead",
         ));
-    }
-}
-
-fn count_promo(
-    doc: &ProseDoc,
-    re: &Regex,
-    total: &mut usize,
-    first_byte: &mut Option<usize>,
-    per_phrase: &mut HashMap<String, (usize, usize)>,
-) {
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
-            continue;
-        }
-        *total += 1;
-        *first_byte = Some(first_byte.map_or(byte, |b| b.min(byte)));
-        let entry = per_phrase
-            .entry(m.as_str().to_lowercase())
-            .or_insert((0, byte));
-        entry.0 += 1;
-        entry.1 = entry.1.min(byte);
     }
 }
 

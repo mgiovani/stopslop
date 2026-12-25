@@ -3,6 +3,7 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::first_byte_per_line;
 use crate::registry::RuleDef;
+use crate::rules::rhetoric::hits::starts;
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -56,26 +57,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let mut attribution: HashSet<usize> = HashSet::new();
     let mut name_drop: HashSet<usize> = HashSet::new();
     if ctx.natlangs.contains(&NatLang::En) {
-        attribution.extend(
-            WEASEL_ATTRIBUTION_RE
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
-        name_drop.extend(
-            NOTABILITY_NAME_DROP_RE
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        attribution.extend(starts(doc, &WEASEL_ATTRIBUTION_RE));
+        name_drop.extend(starts(doc, &NOTABILITY_NAME_DROP_RE));
     }
     if ctx.natlangs.contains(&NatLang::PtBr) {
-        attribution.extend(
-            WEASEL_ATTRIBUTION_PT_BR
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        attribution.extend(starts(doc, &WEASEL_ATTRIBUTION_PT_BR));
     }
 
     let bytes = attribution

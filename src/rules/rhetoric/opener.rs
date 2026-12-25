@@ -3,6 +3,7 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::first_byte_per_line;
 use crate::registry::RuleDef;
+use crate::rules::rhetoric::hits::is_prose;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -66,9 +67,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             .filter(|c| !doc.block_initial(c.get(2).unwrap().start()))
             .map(|c| c.get(1).unwrap().start()),
     );
-    let bytes = bytes
-        .into_iter()
-        .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte));
+    let bytes = bytes.into_iter().filter(|&byte| is_prose(doc, byte));
     let by_line = first_byte_per_line(doc, bytes);
     for &byte in by_line.values() {
         let (line, col) = doc.line_col(byte);

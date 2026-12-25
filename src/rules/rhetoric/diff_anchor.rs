@@ -3,6 +3,7 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::{first_byte_per_line, ProseDoc};
 use crate::registry::RuleDef;
+use crate::rules::rhetoric::hits::starts;
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -105,23 +106,12 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
     let mut bytes: Vec<usize> = Vec::new();
     if ctx.natlangs.contains(&NatLang::En) {
-        bytes.extend(
-            DIFF_ANCHOR_RE
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte))
-                .filter(|&byte| !under_exempt_heading(doc, byte)),
-        );
+        bytes.extend(starts(doc, &DIFF_ANCHOR_RE));
     }
     if ctx.natlangs.contains(&NatLang::PtBr) {
-        bytes.extend(
-            DIFF_ANCHOR_PT_BR
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte))
-                .filter(|&byte| !under_exempt_heading(doc, byte)),
-        );
+        bytes.extend(starts(doc, &DIFF_ANCHOR_PT_BR));
     }
+    bytes.retain(|&byte| !under_exempt_heading(doc, byte));
     let by_line = first_byte_per_line(doc, bytes.into_iter());
     for &byte in by_line.values() {
         let (line, col) = doc.line_col(byte);

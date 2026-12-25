@@ -3,6 +3,7 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::first_byte_per_line;
 use crate::registry::RuleDef;
+use crate::rules::rhetoric::hits::{matches, starts};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -49,37 +50,20 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let mut importance: HashSet<usize> = HashSet::new();
     if en {
-        importance.extend(
-            IMPORTANCE_PUFFERY_RE
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        importance.extend(starts(doc, &IMPORTANCE_PUFFERY_RE));
     }
     if ctx.natlangs.contains(&NatLang::PtBr) {
-        importance.extend(
-            IMPORTANCE_PUFFERY_PT_BR
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        importance.extend(starts(doc, &IMPORTANCE_PUFFERY_PT_BR));
     }
     let mut fake_strong: HashSet<usize> = HashSet::new();
     let mut faux_scale: HashSet<usize> = HashSet::new();
     if en {
         fake_strong.extend(
-            FAKE_STRONG_VERB_RE
-                .find_iter(&doc.masked)
+            matches(doc, &FAKE_STRONG_VERB_RE)
                 .filter(|m| !m.as_str().to_lowercase().contains("testament"))
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
+                .map(|m| m.start()),
         );
-        faux_scale.extend(
-            FAUX_SCALE_RANGE_RE
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        faux_scale.extend(starts(doc, &FAUX_SCALE_RANGE_RE));
     }
 
     let bytes = importance
