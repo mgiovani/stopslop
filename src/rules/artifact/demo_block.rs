@@ -17,6 +17,14 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
+// both patterns open like this; cheaper to compile
+static HINT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) )?(?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic|test) ",
+    )
+    .unwrap()
+});
+
 static USAGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:(?:example|sample|test) usage|example \d+:)").unwrap());
 
@@ -28,7 +36,7 @@ static DATA_ANNOUNCEMENT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub(crate) fn owns(body: &str) -> bool {
-    USAGE.is_match(body) || DATA_ANNOUNCEMENT.is_match(body)
+    HINT.is_match(body) && (USAGE.is_match(body) || DATA_ANNOUNCEMENT.is_match(body))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -52,6 +60,38 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
+    use crate::testing::case_variants;
+
+    #[test]
+    fn hint_never_hides_a_match() {
+        let matches = |text: &str| USAGE.is_match(text) || DATA_ANNOUNCEMENT.is_match(text);
+        let mut samples = ["example usage", "sample usage", "test usage", "example 1:"]
+            .map(String::from)
+            .to_vec();
+        for verb in [
+            "",
+            "create ",
+            "generating ",
+            "define ",
+            "building ",
+            "initialise ",
+            "initializing ",
+            "instantiate ",
+            "making ",
+        ] {
+            for article in ["", "some ", "a ", "an ", "the "] {
+                for kind in ["sample", "example", "dummy", "mock", "synthetic"] {
+                    samples.push(format!("{verb}{article}{kind} records"));
+                }
+            }
+        }
+        for sample in samples {
+            assert!(matches(&sample), "{sample}");
+            for text in case_variants(&sample) {
+                assert!(!matches(&text) || HINT.is_match(&text), "{text}");
+            }
+        }
+    }
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
         crate::testing::lint(&RULE, Lang::Ts, src)

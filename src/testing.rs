@@ -92,6 +92,12 @@ fn bare_context(lang: Lang, src: &str) -> LintContext<'_> {
     }
 }
 
+// U+017F folds to s and U+212A to k
+pub(crate) fn case_variants(text: &str) -> [String; 3] {
+    let folded = text.replace('s', "\u{17F}").replace('k', "\u{212A}");
+    [text.to_string(), text.to_uppercase(), folded]
+}
+
 // parser skips CRC, so a dummy works
 pub(crate) fn png(chunks: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();

@@ -16,6 +16,13 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
+// every pattern contains one; most comments stop here
+static HINT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)chat|gpt|copilot|claude|gemini|codex|cursor|bard|llm|contentReference|turn\d|🤖",
+    )
+    .unwrap()
+});
 static RE_TOOL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(generated|written|created|authored|suggested)\s+(by|with|using)\s+(chat\s?gpt|gpt-?[345o]?|copilot|claude(\s+code)?|gemini|codex|cursor|bard|llm)(?-u:\b)",
@@ -42,7 +49,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
     for c in ctx.comments {
-        if c.is_doc {
+        if c.is_doc || !HINT.is_match(c.text) {
             continue;
         }
         let hit = (en && RE_TOOL.is_match(c.text))
@@ -67,6 +74,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
+    use crate::testing::case_variants;
 
     #[test]
     fn matches_attribution() {
@@ -74,6 +82,45 @@ mod tests {
         assert!(RE_TOOL.is_match("# Created with Claude"));
         assert!(RE_TOOL.is_match("// Suggested by GPT-4"));
         assert!(RE_SHARE.is_match("// https://claude.ai/share/abc123"));
+    }
+
+    #[test]
+    fn hint_never_hides_a_match() {
+        let tools = [
+            "chatgpt", "chat gpt", "gpt", "gpt-4", "copilot", "claude", "gemini", "codex",
+            "cursor", "bard", "llm",
+        ];
+        let mut samples: Vec<String> = tools
+            .iter()
+            .flat_map(|t| [format!("written by {t}"), format!("gerado por {t}")])
+            .collect();
+        samples.extend(
+            [
+                "claude.ai/share",
+                "chat.com/share",
+                "chatgpt.com/share",
+                "chat.openai.com/share",
+                ":contentReference[oaicite",
+                "turn0search1",
+                "🤖 generated with",
+            ]
+            .map(String::from),
+        );
+        let patterns = [
+            &RE_TOOL,
+            &RE_TOOL_PT_BR,
+            &RE_SHARE,
+            &RE_OAICITE,
+            &RE_TURN,
+            &RE_EMOJI,
+        ];
+        for sample in samples {
+            assert!(patterns.iter().any(|re| re.is_match(&sample)), "{sample}");
+            for text in case_variants(&sample) {
+                let hit = patterns.iter().any(|re| re.is_match(&text));
+                assert!(!hit || HINT.is_match(&text), "{text}");
+            }
+        }
     }
 
     #[test]
