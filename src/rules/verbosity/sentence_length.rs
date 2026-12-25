@@ -3,9 +3,6 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, NatLang, PROSE_LANGS};
 use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::collections::HashSet;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP033",
@@ -18,8 +15,6 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S+").unwrap());
-
 const TRAILING_CLOSERS: &[char] = &['"', '\'', '\u{201D}', '\u{2019}', ')', ']'];
 
 const OVERLONG_WORDS: usize = 50;
@@ -27,23 +22,8 @@ const OVERLONG_WORDS: usize = 50;
 // matches the English cap's trip rate
 const OVERLONG_WORDS_PT_BR: usize = 57;
 
-fn skip_lines(doc: &ProseDoc, spans: &[(usize, usize)]) -> HashSet<usize> {
-    let mut skip = HashSet::new();
-    for (idx, &(ls, le)) in spans.iter().enumerate() {
-        let trimmed = doc.masked[ls..le].trim();
-        let is_table = trimmed.starts_with('|');
-        if doc.in_frontmatter(ls) || doc.in_heading(ls) || is_table {
-            skip.insert(idx + 1);
-        }
-    }
-    skip
-}
-
-fn marker_bytes(doc: &ProseDoc) -> HashSet<usize> {
-    doc.list_blocks
-        .iter()
-        .flat_map(|b| b.items.iter().map(|i| i.marker_byte))
-        .collect()
+fn is_skipped(doc: &ProseDoc, line_start: usize, line: &str) -> bool {
+    doc.in_frontmatter(line_start) || doc.in_heading(line_start) || line.trim().starts_with('|')
 }
 
 #[derive(Default)]
@@ -81,47 +61,47 @@ struct Overlong {
 }
 
 fn overlong_sentences(doc: &ProseDoc, cap: usize) -> Vec<Overlong> {
-    let skip = skip_lines(doc, &doc.line_spans);
-    let markers = marker_bytes(doc);
+    let items = doc.list_blocks.iter().flat_map(|b| &b.items);
+    let mut markers = items.map(|item| item.marker_byte).peekable();
+    let mut block_starts = doc.block_starts.iter().peekable();
     let mut long = Vec::new();
     let mut sentence = Sentence::default();
     let mut prev_line: Option<usize> = None;
-    let mut next_block = 0usize;
 
-    for m in WORD_RE.find_iter(&doc.masked) {
-        let byte = m.start();
-        let line = doc.line_col(byte).0;
-
-        let crossed = doc.block_starts[next_block..].partition_point(|&b| b <= byte);
-        if crossed > 0 {
-            sentence.close(cap, &mut long);
-            next_block += crossed;
+    for (idx, &(line_start, line_end)) in doc.line_spans.iter().enumerate() {
+        let line = &doc.masked[line_start..line_end];
+        let mut words = line.split_whitespace().peekable();
+        if words.peek().is_none() {
+            continue;
         }
-        if skip.contains(&line) {
+        if is_skipped(doc, line_start, line) {
             sentence.close(cap, &mut long);
             prev_line = None;
             continue;
         }
-        if let Some(pl) = prev_line {
-            if line > pl + 1 {
+        if prev_line.is_some_and(|prev| idx > prev + 1) {
+            sentence.close(cap, &mut long);
+        }
+        prev_line = Some(idx);
+
+        for word in words {
+            let byte = line_start + (word.as_ptr() as usize - line.as_ptr() as usize);
+            while block_starts.next_if(|&&b| b <= byte).is_some() {
                 sentence.close(cap, &mut long);
             }
-        }
-        if markers.contains(&byte) {
-            // marker is a boundary, not a word
-            sentence.close(cap, &mut long);
-            prev_line = Some(line);
-            continue;
-        }
-
-        sentence.push(byte, doc.url_span_at(byte));
-        prev_line = Some(line);
-
-        if m.as_str()
-            .trim_end_matches(TRAILING_CLOSERS)
-            .ends_with(['.', '!', '?'])
-        {
-            sentence.close(cap, &mut long);
+            while markers.next_if(|&marker| marker < byte).is_some() {}
+            if markers.next_if_eq(&byte).is_some() {
+                // marker is a boundary, not a word
+                sentence.close(cap, &mut long);
+                continue;
+            }
+            sentence.push(byte, doc.url_span_at(byte));
+            if word
+                .trim_end_matches(TRAILING_CLOSERS)
+                .ends_with(['.', '!', '?'])
+            {
+                sentence.close(cap, &mut long);
+            }
         }
     }
     sentence.close(cap, &mut long);
