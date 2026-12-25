@@ -6,6 +6,8 @@ use crate::prose::{
     ProseDoc,
 };
 use crate::registry::RuleDef;
+use regex::Regex;
+use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP029",
@@ -32,9 +34,10 @@ pub(crate) static RECAP_OPENER_PT_BR: Panel = Panel::new(&[
     r"(?i)^(?:em (?:conclus[ãa]o|suma|resumo|s[íi]ntese)(?-u:\b)|resumindo(?-u:\b)|concluindo(?-u:\b)|para (?:concluir|resumir|finalizar)(?-u:\b)|no (?:fim|final) das contas(?-u:\b)|por fim(?-u:\b)|enfim(?-u:\b)|afinal de contas(?-u:\b)|de modo geral(?-u:\b)|em [úu]ltima an[áa]lise(?-u:\b)|no fim,)",
 ]);
 
-pub(crate) static KICKER_OPENER: Panel = Panel::new(&[r"(?i)^(and|because|that'?s)(?-u:\b)"]);
-pub(crate) static KICKER_OPENER_PT_BR: Panel =
-    Panel::new(&[r"(?i)^(e|porque|[ée] isso|[ée] por isso)(?-u:\b)"]);
+static KICKER_OPENER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^(and|because|that'?s)(?-u:\b)").unwrap());
+static KICKER_OPENER_PT_BR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^(e|porque|[ée] isso|[ée] por isso)(?-u:\b)").unwrap());
 pub(crate) static KICKER_PHRASE: Panel = Panel::new(&[
     r"(?i)changes everything|the real question|that'?s the whole game|welcome to the future",
 ]);
@@ -196,8 +199,7 @@ fn recap_opener(block: &str, words: usize, en: bool, pt: bool) -> Option<&str> {
 
 fn is_kicker(trimmed: &str, en: bool, pt: bool) -> bool {
     // these openers name no telling word
-    let opens =
-        |letters: &[char], panel: &Panel| trimmed.starts_with(letters) && panel.is_match(trimmed);
+    let opens = |letters: &[char], re: &Regex| trimmed.starts_with(letters) && re.is_match(trimmed);
     (en && (opens(&['a', 'A', 'b', 'B', 't', 'T'], &KICKER_OPENER)
         || KICKER_PHRASE.is_match(trimmed)
         || BINARY_CONTRAST.is_match(trimmed)))
@@ -442,5 +444,21 @@ mod tests {
     fn frontmatter_alone_is_not_an_ending() {
         let src = "---\ntitle: That's the whole game.\n---\n";
         assert!(diagnostics_for(src).is_empty());
+    }
+
+    #[test]
+    fn each_kicker_opener_fires_alone() {
+        for line in [
+            "And that is why it matters.",
+            "because speed wins.",
+            "That's why it matters.",
+            "E assim seguimos.",
+            "Porque importa.",
+            "É isso.",
+            "é por isso.",
+        ] {
+            assert!(is_kicker(line, true, true), "{line}");
+        }
+        assert!(!is_kicker("Speed wins.", true, true));
     }
 }

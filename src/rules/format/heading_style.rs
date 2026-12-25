@@ -467,4 +467,14 @@ mod tests {
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "SLOP021");
     }
+
+    #[test]
+    fn comment_words_do_not_fill_a_thin_section() {
+        let note = format!("<!-- {} -->", "word ".repeat(30));
+        let thin = format!("## One\n\n{note}\n\n## Two\n\n{note}\n\nShort.\n");
+        assert_eq!(diagnostics_for(&thin).len(), 1);
+        let tail = "word ".repeat(30);
+        let full = format!("## One\n\n<!-- a --> {tail}\n\n## Two\n\n<!-- a --> {tail}\n");
+        assert!(diagnostics_for(&full).is_empty());
+    }
 }

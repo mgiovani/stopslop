@@ -1,5 +1,6 @@
 mod blocks;
 mod code;
+mod gaps;
 mod grams;
 pub(crate) mod hits;
 mod html;
@@ -17,6 +18,7 @@ pub(crate) use blocks::{
     is_blank, is_comment_line, is_heading_line, is_horizontal_rule, is_ref_def_line, Block,
 };
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
+use gaps::Gaps;
 pub(crate) use html::decode_entity;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
@@ -86,6 +88,7 @@ pub struct ProseDoc<'a> {
     pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
     blocks: OnceCell<Vec<Block>>,
     panel_hits: OnceCell<Option<PanelHits>>,
+    gaps: OnceCell<Gaps>,
     line_starts: Vec<usize>, // byte offset of each line start; for line_col
     col_memo: ColumnMemo,
     // count in source: blanked multibyte chars widen masked
@@ -115,6 +118,7 @@ impl<'a> ProseDoc<'a> {
             hidden_style_attrs: Vec::new(),
             blocks: OnceCell::new(),
             panel_hits: OnceCell::new(),
+            gaps: OnceCell::new(),
             line_starts,
             col_memo: ColumnMemo::default(),
             source,
@@ -264,11 +268,8 @@ impl<'a> ProseDoc<'a> {
     // binary search: newline scans went quadratic per match
     pub fn line_span(&self, byte: usize) -> (usize, usize) {
         let idx = line_index(&self.line_starts, byte);
-        let end = self
-            .line_starts
-            .get(idx + 1)
-            .map(|&next| next - 1)
-            .unwrap_or(self.masked.len());
+        let next = self.line_starts.get(idx + 1);
+        let end = next.map_or(self.masked.len(), |&next| next - 1);
         (self.line_starts[idx], end)
     }
 

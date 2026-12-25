@@ -1,7 +1,9 @@
-use super::{CodeSpan, Panel, ProseDoc};
+use super::{CodeSpan, ProseDoc};
+use regex::Regex;
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::ops::Range;
+use std::sync::LazyLock;
 
 impl<'a> ProseDoc<'a> {
     pub(crate) fn paragraph_blocks(&self) -> &[Block] {
@@ -25,7 +27,8 @@ pub(crate) fn is_horizontal_rule(line: &str) -> bool {
     }) && rest >= 2
 }
 
-static NUMBERED_ITEM_LINE: Panel = Panel::new(&[r"^\s{0,3}\d{1,9}[.)]\s+\S"]);
+static NUMBERED_ITEM_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s{0,3}\d{1,9}[.)]\s+\S").unwrap());
 
 // past an indent of at most three
 fn unindented(line: &str) -> Option<&str> {

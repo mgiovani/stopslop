@@ -80,8 +80,8 @@ pub(crate) fn split_sentences(text: &str) -> Vec<&str> {
             }
             let at_boundary = j >= bytes.len() || bytes[j] == b' ' || bytes[j] == b'\t';
             let after_abbreviation =
-                bytes[i] == b'.' && j == i + 1 && is_abbreviation(preceding_token(text, i));
-            if at_boundary && !after_abbreviation {
+                || bytes[i] == b'.' && j == i + 1 && is_abbreviation(preceding_token(text, i));
+            if at_boundary && !after_abbreviation() {
                 let sentence = text[start..j].trim();
                 if !sentence.is_empty() {
                     out.push(sentence);

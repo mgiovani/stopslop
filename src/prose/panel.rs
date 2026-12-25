@@ -87,7 +87,7 @@ impl Panel {
     // present: the panel's literals this text holds
     fn regex_for(&self, present: Option<&[usize]>, ascii: bool) -> &Regex {
         let ascii = ascii && self.has_words;
-        let whole = if ascii { &self.ascii } else { &self.re };
+        let whole = self.whole(ascii);
         if let (None, Some(present)) = (whole.get(), present) {
             let first = &self.first[usize::from(ascii)];
             let first = first.get_or_init(|| self.trimmed_to(present, ascii));
@@ -97,6 +97,14 @@ impl Panel {
             }
         }
         whole.get_or_init(|| compiled(&self.pattern(), ascii))
+    }
+
+    fn whole(&self, ascii: bool) -> &OnceLock<Regex> {
+        if ascii && self.has_words {
+            &self.ascii
+        } else {
+            &self.re
+        }
     }
 
     // none when every alternative stays
@@ -134,11 +142,12 @@ impl Panel {
 
     // none when a required literal is missing
     pub(crate) fn for_text(&self, text: &str) -> Option<&Regex> {
-        if let Some(whole) = self.re.get() {
+        let ascii = text.is_ascii();
+        if let Some(whole) = self.whole(ascii).get() {
             return Some(whole);
         }
         if self.gated.fetch_add(text.len(), Relaxed) > GATED_BYTES {
-            return Some(self);
+            return Some(self.regex_for(None, ascii));
         }
         let scan = LazyLock::force(&SCAN);
         let slot = self.slot.get();
@@ -146,7 +155,7 @@ impl Panel {
         if present.as_ref().is_some_and(Vec::is_empty) {
             return None;
         }
-        Some(self.regex_for(present.as_deref(), text.is_ascii()))
+        Some(self.regex_for(present.as_deref(), ascii))
     }
 
     // every match lies inside exactly one region
@@ -226,43 +235,18 @@ fn region(doc: &ProseDoc, start: usize, end: usize, span: Span) -> Region {
     let Reach {
         gaps, rest_of_line, ..
     } = span.before;
-    let mut from = gaps.map_or(0, |gaps| start_after_gaps(text, start, gaps));
+    let mut from = gaps.map_or(0, |gaps| doc.gaps().before(text, start, gaps));
     if rest_of_line {
         from = doc.line_span(from).0;
     }
     let Reach {
         gaps, rest_of_line, ..
     } = span.after;
-    let mut to = gaps.map_or(text.len(), |gaps| end_before_gaps(text, end, gaps));
+    let mut to = gaps.map_or(text.len(), |gaps| doc.gaps().after(text, end, gaps));
     if rest_of_line || span.sees_line_end {
         to = doc.line_span(to).1;
     }
     (from, to)
-}
-
-fn start_after_gaps(text: &str, from: usize, gaps: usize) -> usize {
-    let before = text[..from].char_indices().rev();
-    before
-        .map(|(i, c)| (i + c.len_utf8(), c.is_whitespace()))
-        .scan(false, opens_gap)
-        .flatten()
-        .nth(gaps)
-        .unwrap_or(0)
-}
-
-fn end_before_gaps(text: &str, from: usize, gaps: usize) -> usize {
-    let after = text[from..].char_indices();
-    after
-        .map(|(i, c)| (from + i, c.is_whitespace()))
-        .scan(false, opens_gap)
-        .flatten()
-        .nth(gaps)
-        .unwrap_or(text.len())
-}
-
-fn opens_gap(in_gap: &mut bool, (edge, blank): (usize, bool)) -> Option<Option<usize>> {
-    let was_blank = std::mem::replace(in_gap, blank);
-    Some((blank && !was_blank).then_some(edge))
 }
 
 fn merge(regions: impl Iterator<Item = Region>) -> Vec<Region> {
@@ -421,5 +405,38 @@ mod tests {
                     .collect()
             })
             .collect()
+    }
+
+    #[test]
+    fn a_trimmed_text_panel_finds_what_its_plain_regex_finds() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+        let lines = lines_under(Path::new(fixtures));
+        LazyLock::force(&SCAN);
+        let mut trimmed: Vec<(usize, Vec<usize>)> = Vec::new();
+        for panel in TEXT_PANELS {
+            let Some(&slot) = panel.slot.get() else {
+                continue;
+            };
+            let plain = Regex::new(&panel.pattern()).unwrap();
+            for line in &lines {
+                let present = SCAN.present(slot, line).unwrap_or_default();
+                if present.is_empty() || trimmed.contains(&(slot, present.clone())) {
+                    continue;
+                }
+                if let Some(Trimmed { re, .. }) = panel.trimmed_to(&present, line.is_ascii()) {
+                    let range = |re: &Regex| re.find(line).map(|m| m.range());
+                    assert_eq!(range(&re), range(&plain), "{plain} on {line:?}");
+                }
+                trimmed.push((slot, present));
+            }
+        }
+        assert!(trimmed.len() > 100, "{}", trimmed.len());
+    }
+
+    #[test]
+    fn a_long_s_text_is_still_searched() {
+        let panel = &crate::rules::rhetoric::recap::POSITIVE_CONCLUSION_PHRASE;
+        LazyLock::force(&SCAN);
+        assert!(panel.is_match("the \u{17F}ky's the limit"));
     }
 }

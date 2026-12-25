@@ -55,8 +55,9 @@ fn paired_negations(text: &str) -> Vec<usize> {
 
 fn after_line_wrap(text: &str) -> &str {
     let text = text.trim_start_matches([' ', '\t']);
-    let next = text.strip_prefix("\r\n").or(text.strip_prefix('\n'));
-    next.unwrap_or(text).trim_start_matches([' ', '\t'])
+    let text = text.strip_prefix('\r').unwrap_or(text);
+    let text = text.strip_prefix('\n').unwrap_or(text);
+    text.trim_start_matches([' ', '\t'])
 }
 
 fn negates(text: &str) -> bool {
@@ -117,6 +118,15 @@ mod tests {
             diagnostics_for("It's not a caching bug. It's a race in the invalidation path.\n");
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "SLOP023");
+    }
+
+    #[test]
+    fn flags_negative_listing_across_any_line_break() {
+        for wrap in [" ", "\n", "\r\n", "\r", " \t\r\n  "] {
+            let diags = diagnostics_for(&format!("Intro. No fluff at all.{wrap}Not a filler.\n"));
+            assert_eq!(diags.len(), 1, "{wrap:?}");
+        }
+        assert!(diagnostics_for("Intro. No fluff at all.\n\nNot a filler.\n").is_empty());
     }
 
     #[test]
@@ -311,5 +321,18 @@ mod tests {
         assert!(
             crate::testing::lint_natlangs(&RULE, Lang::Md, src_en, &[NatLang::PtBr]).is_empty()
         );
+    }
+
+    #[test]
+    fn negative_listing_survives_bangs_wraps_and_markers() {
+        for src in [
+            "No magic! No config!\n",
+            "Not a framework.\r\nNot a library.\r\n",
+            "No magic.\n\tNo config.\n",
+            "> - No magic. No config.\n",
+            "Fine.\" No magic. NO config.\n",
+        ] {
+            assert_eq!(diagnostics_for(src).len(), 1, "{src:?}");
+        }
     }
 }

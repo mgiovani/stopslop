@@ -111,4 +111,11 @@ mod tests {
         );
         assert!(diags.is_empty());
     }
+
+    #[test]
+    fn a_single_count_mid_line_is_quiet() {
+        assert!(diagnostics_for("We cite Reuters+3 in the text below.\n").is_empty());
+        let at_end = diagnostics_for("The claim is widely sourced. Reuters+3\n");
+        assert_eq!(at_end.len(), 1);
+    }
 }

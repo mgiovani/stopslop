@@ -22,9 +22,15 @@ fn scheme_start(masked: &str, colon: usize) -> Option<usize> {
 // merged so url_span_at can binary search
 pub(super) fn scan_url_spans(masked: &str) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
+    // rescanning inside a run is quadratic
+    let (mut link_end, mut url_end, mut autolink_end) = (0, 0, 0);
     for (bracket, _) in masked.match_indices(']') {
-        if masked[bracket..].starts_with("](") {
-            spans.extend(run(masked, bracket + 2, &[')']));
+        if bracket < link_end || !masked[bracket..].starts_with("](") {
+            continue;
+        }
+        if let Some((start, end)) = run(masked, bracket + 2, &[')']) {
+            spans.push((start, end));
+            link_end = end;
         }
     }
     for (colon, _) in masked.match_indices(':') {
@@ -35,12 +41,19 @@ pub(super) fn scan_url_spans(masked: &str) -> Vec<(usize, usize)> {
         let Some(start) = scheme_start(masked, colon) else {
             continue;
         };
-        spans.extend(run(masked, rest, &[')', '>', ']']).map(|(_, end)| (start, end)));
+        if start >= url_end {
+            if let Some((_, end)) = run(masked, rest, &[')', '>', ']']) {
+                spans.push((start, end));
+                url_end = end;
+            }
+        }
         // autolinks may hold brackets
-        if masked[..start].ends_with('<') {
-            let link = run(masked, rest, &['>']);
-            let closed = link.filter(|&(_, end)| masked[end..].starts_with('>'));
-            spans.extend(closed.map(|(_, end)| (start, end)));
+        if start >= autolink_end && masked[..start].ends_with('<') {
+            if let Some((_, end)) = run(masked, rest, &['>']) {
+                autolink_end = end;
+                let closed = masked[end..].starts_with('>');
+                spans.extend(closed.then_some((start, end)));
+            }
         }
     }
     if masked.contains("]:") {
@@ -63,4 +76,29 @@ pub(crate) fn merge_overlapping(spans: Vec<(usize, usize)>) -> Vec<(usize, usize
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_url_form_gets_its_span() {
+        for (src, url) in [
+            ("<http://a.test/x[1]y> z", "http://a.test/x[1]y"),
+            ("<http://a.test/x]y z", "http://a.test/x"),
+            ("(see https://a.test/x) z", "https://a.test/x"),
+            ("[t](./rel.md) z", "./rel.md"),
+            ("[r]: ./rel.md\n", "./rel.md"),
+            (
+                "[t](http://a.test/<http://b.test>) z",
+                "http://a.test/<http://b.test>",
+            ),
+        ] {
+            let spans = scan_url_spans(src);
+            let found: Vec<_> = spans.iter().map(|&(s, e)| &src[s..e]).collect();
+            assert_eq!(found, [url], "{src:?}");
+        }
+        assert!(scan_url_spans("ftp://a.test http:// z ]()").is_empty());
+    }
 }

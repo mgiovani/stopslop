@@ -16,7 +16,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// both patterns open like this; cheaper to compile
+// both patterns open like this
 pub(crate) static HINT: Panel = Panel::new(&[
     r"(?i)^(?:(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) )?(?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic|test) ",
 ]);

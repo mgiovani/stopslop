@@ -168,4 +168,13 @@ mod tests {
         assert!(!RE.is_match("// ```"));
         assert!(!RE.is_match("const x = `template`;"));
     }
+
+    #[test]
+    fn every_language_tag_is_read() {
+        let tags = "python python3 py typescript ts tsx javascript js jsx rust rs golang go bash sh shell \u{17F}h";
+        for tag in tags.split(' ') {
+            assert!(is_language_tag(tag), "{tag}");
+        }
+        assert!(!is_language_tag("ruby"));
+    }
 }

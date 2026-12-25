@@ -77,33 +77,32 @@ fn copy(ast: &Ast, pattern: &str, absent: &[&str], out: &mut String) {
 }
 
 fn copy_present(alternation: &Alternation, pattern: &str, absent: &[&str], out: &mut String) {
-    let keeps = |branch| sets_flags_midway(branch) || !needs_any(branch, absent);
-    let first = &alternation.asts[0];
-    if !keeps(first) {
-        // opening flags reach the later branches too
+    let (first, later) = alternation.asts.split_first().unwrap();
+    // flags reach the later branches too
+    let sets_flags = |branch| parts(branch).iter().any(|p| matches!(p, Ast::Flags(_)));
+    let keeps = |branch| !needs_any(branch, absent);
+    let keeps_first = sets_flags_midway(first) || keeps(first);
+    if !keeps_first {
         let opening = opening_flags(first).iter();
         opening.for_each(|f| out.push_str(text(f, pattern)));
     }
-    let start = out.len();
-    for branch in &alternation.asts {
-        let groups = groups_in(branch);
-        let kept = keeps(branch);
-        if !kept && groups == 0 {
-            continue;
-        }
-        if out.len() > start {
-            out.push('|');
-        }
-        if kept {
-            copy(branch, pattern, absent, out);
-        } else {
-            out.push_str(NEVER);
-            out.push_str(&"()".repeat(groups));
-        }
-    }
-    if out.len() == start {
+    let later = later.iter().map(|b| (b, sets_flags(b) || keeps(b)));
+    let branches: Vec<String> = std::iter::once((first, keeps_first))
+        .chain(later)
+        .filter_map(|(branch, kept)| {
+            let mut copied = String::new();
+            match (kept, groups_in(branch)) {
+                (true, _) => copy(branch, pattern, absent, &mut copied),
+                (false, 0) => return None,
+                (false, groups) => copied = NEVER.to_string() + &"()".repeat(groups),
+            }
+            Some(copied)
+        })
+        .collect();
+    if branches.is_empty() {
         out.push_str(NEVER);
     }
+    out.push_str(&branches.join("|"));
 }
 
 fn parts(branch: &Ast) -> &[Ast] {
@@ -176,6 +175,10 @@ mod tests {
         assert_eq!(trim("first(?i)|second", "second"), "first(?i)|second");
         assert_eq!(trim("(?i)first|second", "neither"), "(?i)[a&&b]");
         assert_eq!(trim("(?:first|second) x?", "first"), "(?:first) x?");
+        assert_eq!(trim("(?:|second)x", "neither"), "(?:)x");
+        assert_eq!(trim("(third||second)", "neither"), "()");
+        let flags_later = "first|(?i)second|third";
+        assert_eq!(trim(flags_later, "third"), "(?i)second|third");
         assert_eq!(trim("(fir(st))|(second)", "second"), "[a&&b]()()|(second)");
         assert_eq!(trim(r"first|\w+", "neither"), r"\w+");
     }

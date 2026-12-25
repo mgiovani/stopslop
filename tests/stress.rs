@@ -60,6 +60,19 @@ fn one_line_file_stays_linear() {
 
 #[test]
 #[ignore]
+fn text_without_spaces_stays_linear() {
+    let units = [
+        "__", "**a", "](", "http://", "<http://", "delve.", "?a", "<!--",
+    ];
+    for (i, unit) in units.iter().enumerate() {
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("unbroken_{i}.md"));
+        std::fs::write(&path, unit.repeat(200_000 / unit.len())).unwrap();
+        assert_finishes_within(path.to_str().unwrap(), Duration::from_secs(3));
+    }
+}
+
+#[test]
+#[ignore]
 fn code_file_stays_fast() {
     assert_finishes_within("code_2mb.ts", Duration::from_secs(3));
 }
