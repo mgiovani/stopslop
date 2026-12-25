@@ -68,7 +68,30 @@ pub(super) fn declaration(
     Some((property, value, base + value_start, base + seg_start + lead))
 }
 
-pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
+// carries the ancestors: Node::parent searches from the root
+pub(super) fn push_css_decls<'a>(root: Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
+    let declaration = root.language().id_for_node_kind("declaration", true);
+    let mut cursor = root.walk();
+    let mut ancestors = Vec::new();
+    loop {
+        let node = cursor.node();
+        if node.kind_id() == declaration {
+            push_css_decl(&node, &ancestors, source, out);
+        }
+        if cursor.goto_first_child() {
+            ancestors.push(node);
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return;
+            }
+            ancestors.pop();
+        }
+    }
+}
+
+fn push_css_decl<'a>(node: &Node, ancestors: &[Node], source: &'a str, out: &mut Vec<Decl<'a>>) {
     let Some(name) = node.named_child(0).filter(|n| n.kind() == "property_name") else {
         return;
     };
@@ -90,15 +113,17 @@ pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl
         normalized: normalize(value),
         value_start,
         start: node.start_byte(),
-        block: node.parent().map_or(0, |p| p.start_byte()),
-        selector: selector(node).map_or("", |s| &source[s.byte_range()]),
+        block: ancestors.last().map_or(0, |p| p.start_byte()),
+        selector: selector(ancestors).map_or("", |s| &source[s.byte_range()]),
     });
 }
 
 // a nested @media keeps its rule's selector
-fn selector<'t>(declaration: &Node<'t>) -> Option<Node<'t>> {
-    // shortcut: 16 levels, parent() costs its depth
-    std::iter::successors(declaration.parent(), Node::parent)
+fn selector<'t>(ancestors: &[Node<'t>]) -> Option<Node<'t>> {
+    // shortcut: 16 levels, deeper nesting has no selector
+    ancestors
+        .iter()
+        .rev()
         .take(16)
         .find(|n| n.kind() == "rule_set")?
         .named_child(0)

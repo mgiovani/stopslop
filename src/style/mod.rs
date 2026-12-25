@@ -2,11 +2,11 @@ mod classes;
 mod css;
 mod jsx;
 
-use crate::context::{walk_tree, NodeIndex, TextNode};
+use crate::context::{NodeIndex, TextNode};
 use crate::lang::Lang;
 use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
 use classes::{class_tokens, has_template_syntax, strings_within, unquote};
-use css::{css_trees, html_attribute, push_css_decl};
+use css::{css_trees, html_attribute, push_css_decls};
 use jsx::jsx_style_object;
 use std::borrow::Cow;
 use tree_sitter::{Point, Range};
@@ -44,8 +44,9 @@ impl<'a> StyleDoc<'a> {
     // shortcut: SCSS can swallow declarations; needs grammar
     pub fn from_css(index: &NodeIndex<'_>, source: &'a str) -> Self {
         let mut decls = Vec::new();
-        for node in index.nodes(&["declaration"]) {
-            push_css_decl(&node, source, &mut decls);
+        // an unparsable file has an ERROR root
+        if let Some(root) = index.nodes(&["stylesheet", "ERROR"]).first() {
+            push_css_decls(*root, source, &mut decls);
         }
         Self::finish(source, decls, Vec::new(), compute_line_starts(source))
     }
@@ -79,12 +80,7 @@ impl<'a> StyleDoc<'a> {
                 })
                 .collect();
             for tree in css_trees(source, &ranges) {
-                walk_tree(&mut tree.walk(), &mut |node| {
-                    if node.kind() == "declaration" {
-                        push_css_decl(&node, source, &mut decls);
-                    }
-                    true
-                });
+                push_css_decls(tree.root_node(), source, &mut decls);
             }
         }
         let mut class_lists = Vec::new();
@@ -182,7 +178,7 @@ mod tests {
     use super::*;
     use crate::context::extract;
     use crate::lang::ts_language;
-    use tree_sitter::Parser;
+    use tree_sitter::{Node, Parser};
 
     fn css(src: &str) -> StyleDoc<'_> {
         let mut p = Parser::new();
@@ -220,6 +216,48 @@ mod tests {
             ]
         );
         assert_eq!(doc.blocks().count(), 2);
+    }
+
+    #[test]
+    fn declarations_keep_the_block_and_selector_a_root_search_finds() {
+        let nested = format!(
+            "{}a {{ color: red }}{}",
+            "@media x { ".repeat(18),
+            "}".repeat(18)
+        );
+        for src in [
+            "a { color: red; b { margin: 0 } top: 1px }\n@media print { c, d { left: 0 } }\n",
+            "e { @supports (x: y) { f: g } }\n} } color: red; { h { i: j",
+            "color: red;\n@font-face { font-family: x }\n<<< a { b: c }",
+            "a { color: red;",
+            &nested,
+        ] {
+            let mut p = Parser::new();
+            p.set_language(&ts_language(Lang::Css)).unwrap();
+            let tree = p.parse(src, None).unwrap();
+            let (_, _, index) = extract(&tree, src, Lang::Css);
+            let mut searched: Vec<(usize, usize, &str)> = Vec::new();
+            for node in index.nodes(&["declaration"]) {
+                let rule = std::iter::successors(node.parent(), Node::parent)
+                    .take(16)
+                    .find(|n| n.kind() == "rule_set");
+                let selector = rule
+                    .and_then(|r| r.named_child(0))
+                    .filter(|n| n.kind() == "selectors")
+                    .map_or("", |n| &src[n.byte_range()]);
+                let block = node.parent().map_or(0, |p| p.start_byte());
+                searched.push((block, node.start_byte(), selector));
+            }
+            searched.sort_by_key(|d| d.0);
+            let doc = StyleDoc::from_css(&index, src);
+            let carried: Vec<_> = doc
+                .decls
+                .iter()
+                .map(|d| (d.block, d.start, d.selector))
+                .collect();
+            assert_eq!(carried, searched, "{src}");
+            assert!(!carried.is_empty(), "{src}");
+        }
     }
 
     #[test]
