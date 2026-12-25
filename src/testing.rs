@@ -20,6 +20,10 @@ pub(crate) fn lint_natlangs(
     with_context(lang, src, |ctx| run(rule, &LintContext { natlangs, ..ctx }))
 }
 
+pub(crate) fn flagged_lines(rule: &'static RuleDef, lang: Lang, src: &str) -> Vec<usize> {
+    lint(rule, lang, src).iter().map(|d| d.line).collect()
+}
+
 pub(crate) fn lint_image(rule: &'static RuleDef, bytes: &[u8]) -> Vec<Diagnostic> {
     let doc = ImageDoc::parse(bytes).unwrap();
     let ctx = LintContext {

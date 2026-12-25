@@ -48,11 +48,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint as run;
+    use crate::testing::lint;
 
     fn html(class: &str) -> usize {
         let src = format!("<p class=\"{class}\">x</p>\n");
-        run(&RULE, Lang::Html, &src).len()
+        lint(&RULE, Lang::Html, &src).len()
     }
 
     #[test]
@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn reads_tsx_and_keeps_lists_apart() {
-        let tsx = |src| run(&RULE, Lang::Tsx, src).len();
+        let tsx = |src| lint(&RULE, Lang::Tsx, src).len();
         assert_eq!(
             tsx("const a = <p className=\"uppercase tracking-widest\" />;\n"),
             1

@@ -80,10 +80,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint as run;
+    use crate::testing::lint;
 
     fn html(classes: &str) -> Vec<Diagnostic> {
-        run(
+        lint(
             &RULE,
             Lang::Html,
             &format!("<a class=\"{classes}\">x</a>\n"),

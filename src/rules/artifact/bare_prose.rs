@@ -65,13 +65,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-
-    fn lines_flagged(src: &str, lang: Lang) -> Vec<usize> {
-        crate::testing::lint(&RULE, lang, src)
-            .iter()
-            .map(|d| d.line)
-            .collect()
-    }
+    use crate::testing::flagged_lines;
 
     #[test]
     fn flags_a_chat_sentence_in_every_code_lang() {
@@ -83,22 +77,30 @@ mod tests {
             (Lang::Rust, "fn main() {}\n"),
         ] {
             let lead_in = format!("Here is the fixed code:\n{code}");
-            assert_eq!(lines_flagged(&lead_in, lang), [1], "{lang:?} lead-in");
+            assert_eq!(
+                flagged_lines(&RULE, lang, &lead_in),
+                [1],
+                "{lang:?} lead-in"
+            );
             let sign_off = format!("{code}\nThis code reads the file, then prints it.\n");
-            assert_eq!(lines_flagged(&sign_off, lang), [3], "{lang:?} sign-off");
+            assert_eq!(
+                flagged_lines(&RULE, lang, &sign_off),
+                [3],
+                "{lang:?} sign-off"
+            );
         }
     }
 
     #[test]
     fn flags_a_portuguese_sentence() {
         let src = "x = 1\n\nEste código lê o arquivo e imprime o resultado.\n";
-        assert_eq!(lines_flagged(src, Lang::Python), [3]);
+        assert_eq!(flagged_lines(&RULE, Lang::Python, src), [3]);
     }
 
     #[test]
     fn consecutive_prose_lines_give_one_finding() {
         let src = "x = 1\n\nThis code reads the file.\nIt then prints every line.\n";
-        assert_eq!(lines_flagged(src, Lang::Python), [3]);
+        assert_eq!(flagged_lines(&RULE, Lang::Python, src), [3]);
     }
 
     #[test]
@@ -110,27 +112,27 @@ mod tests {
             ),
             (Lang::Ts, "f(\n/*\nThis code reads the file.\n*/\n"),
         ] {
-            assert!(lines_flagged(src, lang).is_empty(), "{lang:?}");
+            assert!(flagged_lines(&RULE, lang, src).is_empty(), "{lang:?}");
         }
     }
 
     #[test]
     fn flags_a_sentence_that_quotes_code() {
         let src = "const x = 1;\n\nThis function calls `add` and returns the sum.\n";
-        assert_eq!(lines_flagged(src, Lang::Ts), [3]);
+        assert_eq!(flagged_lines(&RULE, Lang::Ts, src), [3]);
     }
 
     #[test]
     fn ignores_prose_on_lines_the_parser_understood() {
         let src =
             "const a = (\n<p>\nPlease check the address and try again.\n</p>\n);\n\nlet = = 2;\n";
-        assert!(lines_flagged(src, Lang::Tsx).is_empty());
+        assert!(flagged_lines(&RULE, Lang::Tsx, src).is_empty());
     }
 
     #[test]
     fn ignores_indented_jsx_text_in_a_ts_file() {
         let src = "const a = (\n  <p>\n    Please check the address and try again.\n  </p>\n);\n";
-        assert!(lines_flagged(src, Lang::Ts).is_empty());
+        assert!(flagged_lines(&RULE, Lang::Ts, src).is_empty());
     }
 
     #[test]
@@ -143,7 +145,7 @@ mod tests {
             "This works well.\n",
             "this code reads the file.\n",
         ] {
-            assert!(lines_flagged(src, Lang::Python).is_empty(), "{src}");
+            assert!(flagged_lines(&RULE, Lang::Python, src).is_empty(), "{src}");
         }
     }
 }

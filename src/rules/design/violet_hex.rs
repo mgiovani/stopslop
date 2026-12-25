@@ -53,10 +53,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use crate::testing::lint as run;
+    use crate::testing::lint;
 
     fn diagnostics_for(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        run(&RULE, lang, src)
+        lint(&RULE, lang, src)
     }
 
     #[test]

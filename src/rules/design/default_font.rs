@@ -64,10 +64,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint as run;
+    use crate::testing::lint;
 
     fn css(src: &str) -> usize {
-        run(&RULE, Lang::Css, src).len()
+        lint(&RULE, Lang::Css, src).len()
     }
 
     #[test]
@@ -111,6 +111,6 @@ mod tests {
             1
         );
         let src = "<p style=\"font-family: Manrope\">x</p>\n";
-        assert_eq!(run(&RULE, Lang::Html, src).len(), 1);
+        assert_eq!(lint(&RULE, Lang::Html, src).len(), 1);
     }
 }

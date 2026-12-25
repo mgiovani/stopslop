@@ -54,7 +54,7 @@ fn inline_test_lines(ctx: &LintContext) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::opinionated::flagged_lines;
+    use crate::testing::flagged_lines;
     use crate::Lang;
 
     #[test]

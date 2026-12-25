@@ -99,10 +99,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint as run;
+    use crate::testing::lint;
 
     fn css(value: &str) -> usize {
-        run(&RULE, Lang::Css, &format!(".a {{ background: {value}; }}")).len()
+        lint(&RULE, Lang::Css, &format!(".a {{ background: {value}; }}")).len()
     }
 
     #[test]
@@ -151,7 +151,7 @@ mod tests {
             0
         );
         let mask = ".a { -webkit-mask-image: radial-gradient(#000 40%, transparent 80%); }";
-        assert!(run(&RULE, Lang::Css, mask).is_empty());
+        assert!(lint(&RULE, Lang::Css, mask).is_empty());
     }
 
     #[test]
@@ -168,6 +168,6 @@ mod tests {
     #[test]
     fn flags_a_style_element_in_html() {
         let src = "<style>body { background: radial-gradient(#7c3aed, transparent); }</style>\n";
-        assert_eq!(run(&RULE, Lang::Html, src).len(), 1);
+        assert_eq!(lint(&RULE, Lang::Html, src).len(), 1);
     }
 }

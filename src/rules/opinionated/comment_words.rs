@@ -57,7 +57,7 @@ fn is_required(c: &TextNode, lang: Lang) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::opinionated::flagged_lines;
+    use crate::testing::flagged_lines;
 
     const NINE: &str = "a b c d e f g h i";
 

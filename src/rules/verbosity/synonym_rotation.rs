@@ -264,7 +264,7 @@ mod tests {
     }
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        diagnostics_for_natlangs(src, crate::lang::ALL_NATLANGS)
+        crate::testing::lint(&RULE, Lang::Md, src)
     }
 
     fn diagnostics_for_natlangs(src: &str, natlangs: &[NatLang]) -> Vec<Diagnostic> {
