@@ -95,6 +95,28 @@ fn ack_loop_bytes(doc: &ProseDoc, re: &Regex) -> Vec<usize> {
     }
 }
 
+fn match_starts<'a>(
+    doc: &'a ProseDoc,
+    panel: [&'static LazyLock<Regex>; 4],
+) -> impl Iterator<Item = usize> + 'a {
+    panel
+        .into_iter()
+        .flat_map(|re| re.find_iter(&doc.masked).map(|m| m.start()))
+}
+
+// "step N:" inside a sentence, not structure
+fn midline_step_bytes(doc: &ProseDoc) -> Vec<usize> {
+    let structural_ends: std::collections::HashSet<usize> = RE_NUMBERED_STEP
+        .find_iter(&doc.masked)
+        .map(|m| m.end())
+        .collect();
+    RE_MIDLINE_STEP
+        .find_iter(&doc.masked)
+        .filter(|m| !structural_ends.contains(&m.end()) && !doc.block_initial(m.start()))
+        .map(|m| m.start())
+        .collect()
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let en = ctx.natlangs.contains(&NatLang::En);
@@ -102,43 +124,28 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
     let mut anywhere_bytes: Vec<usize> = Vec::new();
     if en {
-        anywhere_bytes.extend(
-            [
-                &*RE_ANYWHERE,
-                &*RE_REASONING_CHAIN,
-                &*RE_OPENER,
-                &*RE_CLOSER,
-            ]
-            .into_iter()
-            .flat_map(|re| re.find_iter(&doc.masked).map(|m| m.start())),
-        );
+        anywhere_bytes.extend(match_starts(
+            doc,
+            [&RE_ANYWHERE, &RE_REASONING_CHAIN, &RE_OPENER, &RE_CLOSER],
+        ));
     }
     if pt {
-        anywhere_bytes.extend(
+        anywhere_bytes.extend(match_starts(
+            doc,
             [
-                &*RE_ANYWHERE_PT_BR,
-                &*RE_REASONING_CHAIN_PT_BR,
-                &*RE_OPENER_PT_BR,
-                &*RE_CLOSER_PT_BR,
-            ]
-            .into_iter()
-            .flat_map(|re| re.find_iter(&doc.masked).map(|m| m.start())),
-        );
+                &RE_ANYWHERE_PT_BR,
+                &RE_REASONING_CHAIN_PT_BR,
+                &RE_OPENER_PT_BR,
+                &RE_CLOSER_PT_BR,
+            ],
+        ));
     }
 
-    let mut step_bytes = Vec::new();
-    if en {
-        let structural_ends: std::collections::HashSet<usize> = RE_NUMBERED_STEP
-            .find_iter(&doc.masked)
-            .map(|m| m.end())
-            .collect();
-        step_bytes.extend(
-            RE_MIDLINE_STEP
-                .find_iter(&doc.masked)
-                .filter(|m| !structural_ends.contains(&m.end()) && !doc.block_initial(m.start()))
-                .map(|m| m.start()),
-        );
-    }
+    let step_bytes = if en {
+        midline_step_bytes(doc)
+    } else {
+        Vec::new()
+    };
 
     let mut ack_bytes = Vec::new();
     if en {
