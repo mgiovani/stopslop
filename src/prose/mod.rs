@@ -50,7 +50,6 @@ pub struct CodeSpan {
     pub words: usize,
 }
 
-#[derive(Default)]
 pub struct ProseDoc<'a> {
     pub masked: String,
     // not blanked in masked; rules opt out
@@ -81,6 +80,33 @@ pub struct ProseDoc<'a> {
 }
 
 impl<'a> ProseDoc<'a> {
+    fn empty(source: &'a str, line_starts: Vec<usize>) -> ProseDoc<'a> {
+        ProseDoc {
+            masked: String::new(),
+            frontmatter: None,
+            headings: Vec::new(),
+            list_blocks: Vec::new(),
+            url_spans: Vec::new(),
+            code_spans: Vec::new(),
+            words: 0,
+            comments: Vec::new(),
+            line_spans: Vec::new(),
+            block_starts: Vec::new(),
+            attr_values: Vec::new(),
+            paragraphs: None,
+            entities: Vec::new(),
+            bold_spans: Vec::new(),
+            footers: Vec::new(),
+            html_lang: None,
+            style_ranges: Vec::new(),
+            hidden_style_attrs: Vec::new(),
+            blocks: OnceCell::new(),
+            line_starts,
+            col_memo: ColumnMemo::default(),
+            source,
+        }
+    }
+
     pub fn parse(source: &'a str) -> ProseDoc<'a> {
         let line_starts = compute_line_starts(source);
         let line_spans = compute_line_spans(source, &line_starts);
@@ -136,9 +162,7 @@ impl<'a> ProseDoc<'a> {
             words,
             comments,
             line_spans,
-            line_starts,
-            source,
-            ..ProseDoc::default()
+            ..ProseDoc::empty(source, line_starts)
         }
     }
 
@@ -207,9 +231,7 @@ impl<'a> ProseDoc<'a> {
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
             style_ranges: scan.style_ranges,
             hidden_style_attrs: scan.hidden_style_attrs,
-            line_starts,
-            source,
-            ..ProseDoc::default()
+            ..ProseDoc::empty(source, line_starts)
         }
     }
 
@@ -277,6 +299,14 @@ mod tests {
 
     fn list_item_count(doc: &ProseDoc) -> usize {
         doc.list_blocks.iter().map(|b| b.items.len()).sum()
+    }
+
+    #[test]
+    fn prose_lines_and_fences_split_lists() {
+        for between in ["plain\nplain", "```\nx\n```"] {
+            let src = format!("- a\n\n{between}\n\n- b\n");
+            assert_eq!(ProseDoc::parse(&src).list_blocks.len(), 2, "{between}");
+        }
     }
 
     #[test]

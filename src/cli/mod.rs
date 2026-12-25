@@ -446,6 +446,36 @@ mod tests {
     }
 
     #[test]
+    fn a_flag_replaces_the_config_list() {
+        let (flag, config) = (["A".to_string()], ["B".to_string()]);
+        assert_eq!(flag_or_config(&flag, &config), flag);
+        assert_eq!(flag_or_config(&[], &config), config);
+    }
+
+    #[test]
+    fn a_baseline_flag_wins_and_an_empty_config_baseline_is_ignored() {
+        let dir = fixture_dir();
+        let config_path = dir.path().join("stopslop.toml");
+        let cli = |baseline: &str| {
+            std::fs::write(&config_path, format!("baseline = {baseline:?}\n")).unwrap();
+            let mut cli = default_cli(vec![dir.path().to_path_buf()]);
+            cli.config = Some(config_path.clone());
+            cli.no_config = false;
+            cli
+        };
+        assert_eq!(run(cli("")).unwrap(), 1);
+        assert!(run(cli("missing.json")).is_err());
+
+        let recorded = dir.path().join("baseline.json");
+        let mut write = cli("");
+        write.write_baseline = Some(recorded.clone());
+        run(write).unwrap();
+        let mut flagged = cli("missing.json");
+        flagged.baseline = Some(recorded);
+        assert_eq!(run(flagged).unwrap(), 0);
+    }
+
+    #[test]
     fn run_no_config_bypasses_an_explicit_config_file() {
         let dir = fixture_dir();
         let config_path = dir.path().join("stopslop.toml");

@@ -64,7 +64,6 @@ pub(super) fn code_words(element: Node, src: &str) -> usize {
     }
 }
 
-// text under ERROR is re-lexed markup; skip
 pub(super) fn html_paragraphs(
     blocks: &[(usize, usize, bool)],
     masked: &str,
@@ -83,6 +82,7 @@ pub(super) fn html_paragraphs(
         .collect()
 }
 
+// text under ERROR is re-lexed markup; skip
 pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlScan) {
     let src = prepared.as_bytes();
     let mut cursor = root.walk();
