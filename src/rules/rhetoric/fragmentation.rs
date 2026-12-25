@@ -2,6 +2,7 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
 use crate::prose::hits::earliest_qualifying;
+use crate::prose::Block;
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::collections::HashMap;
@@ -22,8 +23,7 @@ static STOCK_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:that'?s it|that'?s the whole thing|simple as that|full stop|period|end of story)[.!]?$")
         .unwrap()
 });
-static CONJ_OPENER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(and|but|or)(?-u:\b)").unwrap());
+const STOCK_FRAGMENT_WORDS: usize = 4;
 
 const RHYTHM_SPREAD: usize = 2;
 
@@ -63,8 +63,11 @@ fn preceding_token(text: &str, i: usize) -> &str {
     text[start..i].trim_start_matches(|c: char| !c.is_alphanumeric())
 }
 
+const LONGEST_ABBREVIATION: usize = 6;
+
 fn is_abbreviation(token: &str) -> bool {
-    !token.is_empty() && ABBREVIATIONS.contains(&token.to_lowercase().as_str())
+    (1..=LONGEST_ABBREVIATION).contains(&token.len())
+        && ABBREVIATIONS.contains(&token.to_lowercase().as_str())
 }
 
 pub(crate) fn split_sentences(text: &str) -> Vec<&str> {
@@ -104,18 +107,38 @@ pub(crate) fn word_count(s: &str) -> usize {
     s.split_whitespace().count()
 }
 
-fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
-    for s in sentences {
-        if STOCK_FRAGMENT.is_match(s.trim()) {
+// sentences of a block with word counts
+pub(crate) fn sentences(block: &Block) -> impl Iterator<Item = (&str, usize)> {
+    let ranges = block.sentences.get_or_init(|| {
+        let from = |s: &str| s.as_ptr() as usize - block.text.as_ptr() as usize;
+        let split = split_sentences(&block.text).into_iter();
+        split
+            .map(|s| (from(s)..from(s) + s.len(), word_count(s)))
+            .collect()
+    });
+    ranges.iter().map(|(r, n)| (&block.text[r.clone()], *n))
+}
+
+fn opens_with_conjunction(s: &str) -> bool {
+    ["and", "but", "or"].iter().any(|word| {
+        let opening = s.as_bytes().get(..word.len());
+        opening.is_some_and(|o| o.eq_ignore_ascii_case(word.as_bytes()))
+            && !s[word.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+fn dramatic_fragmentation(sentences: &[(&str, usize)]) -> Option<&'static str> {
+    for (s, words) in sentences {
+        if *words <= STOCK_FRAGMENT_WORDS && STOCK_FRAGMENT.is_match(s) {
             return Some("dramatic fragmentation: stock mic-drop fragment");
         }
     }
     let mut run = 0usize;
-    for s in sentences {
+    for (s, words) in sentences {
         if is_lone_initial(s) || is_dialogue_turn(s) {
             continue;
         }
-        if word_count(s) <= 5 {
+        if *words <= 5 {
             run += 1;
             if run >= 3 {
                 return Some(
@@ -127,8 +150,8 @@ fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
         }
     }
     let mut conj_run = 0usize;
-    for s in sentences {
-        if CONJ_OPENER.is_match(s.trim()) {
+    for (s, _) in sentences {
+        if opens_with_conjunction(s) {
             conj_run += 1;
             if conj_run >= 2 {
                 return Some(
@@ -142,9 +165,12 @@ fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
     None
 }
 
-fn robotic_rhythm(sentences: &[&str]) -> Option<String> {
+fn robotic_rhythm(sentences: &[(&str, usize)]) -> Option<String> {
+    if sentences.len() < 3 {
+        return None;
+    }
     let mut openers: HashMap<String, (usize, usize)> = HashMap::new();
-    for (idx, s) in sentences.iter().enumerate() {
+    for (idx, (s, _)) in sentences.iter().enumerate() {
         if let Some(w) = s.split_whitespace().next() {
             let key = w
                 .trim_matches(|c: char| !c.is_alphanumeric())
@@ -161,9 +187,9 @@ fn robotic_rhythm(sentences: &[&str]) -> Option<String> {
     }
 
     if sentences.len() >= 4 {
-        let counts: Vec<usize> = sentences.iter().map(|s| word_count(s)).collect();
-        let max = *counts.iter().max().unwrap();
-        let min = *counts.iter().min().unwrap();
+        let counts = sentences.iter().map(|&(_, words)| words);
+        let max = counts.clone().max().unwrap();
+        let min = counts.min().unwrap();
         if max - min <= RHYTHM_SPREAD {
             return Some(
                 "robotic rhythm: sentence lengths in this paragraph barely vary".to_string(),
@@ -176,7 +202,7 @@ fn robotic_rhythm(sentences: &[&str]) -> Option<String> {
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     for block in doc.paragraph_blocks() {
-        let sentences = split_sentences(&block.text);
+        let sentences: Vec<_> = sentences(block).collect();
         if sentences.is_empty() {
             continue;
         }
@@ -198,6 +224,33 @@ mod tests {
     use crate::lang::Lang;
     use crate::prose::ProseDoc;
     use crate::testing::lint;
+
+    fn counted<'s>(sentences: &[&'s str]) -> Vec<(&'s str, usize)> {
+        sentences.iter().map(|s| (*s, word_count(s))).collect()
+    }
+
+    #[test]
+    fn conjunction_openers_match_their_plain_regex() {
+        let plain = Regex::new(r"(?i)^(and|but|or)(?-u:\b)").unwrap();
+        for s in [
+            "And",
+            "and so",
+            "BUT, no",
+            "Or\u{E9}al",
+            "or_",
+            "Order",
+            "or-else",
+            "an",
+            "",
+            "\u{E9}or",
+            "b\u{E9}",
+            "but1",
+            "Butter",
+            "or\u{201D}",
+        ] {
+            assert_eq!(opens_with_conjunction(s), plain.is_match(s), "{s:?}");
+        }
+    }
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
         lint(&RULE, Lang::Md, src)
@@ -425,7 +478,7 @@ mod tests {
             "Firstly the team merged the change after final approval.",
             "Meanwhile the client confirmed the rollout plan for release.",
         ];
-        let msg = robotic_rhythm(&sentences).unwrap();
+        let msg = robotic_rhythm(&counted(&sentences)).unwrap();
         assert!(msg.contains("\"firstly\""), "message was: {msg}");
     }
 
@@ -439,9 +492,9 @@ mod tests {
             "Firstly the team merged the change after final approval.",
             "Meanwhile the client confirmed the rollout plan for release.",
         ];
-        let first = robotic_rhythm(&sentences);
+        let first = robotic_rhythm(&counted(&sentences));
         for _ in 0..50 {
-            assert_eq!(robotic_rhythm(&sentences), first);
+            assert_eq!(robotic_rhythm(&counted(&sentences)), first);
         }
     }
 }

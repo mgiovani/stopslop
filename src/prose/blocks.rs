@@ -1,5 +1,7 @@
 use super::{CodeSpan, ProseDoc};
 use regex::Regex;
+use std::cell::OnceCell;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 impl<'a> ProseDoc<'a> {
@@ -61,6 +63,8 @@ pub(crate) struct Block {
     pub(crate) first_byte: usize,
     // text is joined, so length misses source span
     pub(crate) end_byte: usize,
+    // ranges in text, with word counts
+    pub(crate) sentences: OnceCell<Vec<(Range<usize>, usize)>>,
 }
 
 fn build_blocks(doc: &ProseDoc) -> Vec<Block> {
@@ -113,6 +117,7 @@ fn build_blocks(doc: &ProseDoc) -> Vec<Block> {
             text,
             first_byte,
             end_byte: spans[end - 1].1,
+            sentences: OnceCell::new(),
         });
     }
     blocks
@@ -144,6 +149,7 @@ fn html_blocks(doc: &ProseDoc, ranges: &[(usize, usize)]) -> Vec<Block> {
                 text,
                 first_byte,
                 end_byte: e,
+                sentences: OnceCell::new(),
             })
         })
         .collect()
