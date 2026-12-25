@@ -1,6 +1,5 @@
 use regex::Regex;
 use regex_syntax::hir::literal::Extractor;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub(super) struct Member {
@@ -104,25 +103,28 @@ pub(super) const SETS_PT_BR: &[Set] = &[
 
 // spelled out, so a lookup replaces 46 regexes
 struct Lexicon {
-    // set index, then member index
-    words: HashMap<String, Vec<(usize, usize)>>,
-    openings: [bool; 1 << 12],
+    by_opening: Vec<Vec<Entry>>,
 }
 
+struct Entry {
+    word: String,
+    set: usize,
+    member: usize,
+}
+
+const OPENINGS: usize = 1 << 12;
+
 static LEXICON: LazyLock<Lexicon> = LazyLock::new(|| {
-    let mut lexicon = Lexicon {
-        words: HashMap::new(),
-        openings: [false; 1 << 12],
-    };
-    for (s, set) in SETS.iter().chain(SETS_PT_BR).enumerate() {
-        for (m, member) in set.iter().enumerate() {
-            for word in spellings(member.pattern) {
-                lexicon.openings[opening(&word).unwrap_or(0)] = true;
-                lexicon.words.entry(word).or_default().push((s, m));
+    let mut by_opening: Vec<Vec<Entry>> = Vec::new();
+    by_opening.resize_with(OPENINGS, Vec::new);
+    for (set, members) in SETS.iter().chain(SETS_PT_BR).enumerate() {
+        for (member, Member { pattern, .. }) in members.iter().enumerate() {
+            for word in spellings(pattern) {
+                by_opening[opening(&word)].push(Entry { word, set, member });
             }
         }
     }
-    lexicon
+    Lexicon { by_opening }
 });
 
 pub(super) fn spellings(pattern: &str) -> Vec<String> {
@@ -135,23 +137,29 @@ pub(super) fn spellings(pattern: &str) -> Vec<String> {
         .collect()
 }
 
-// none when a non-ASCII letter hides the fold
-fn opening(word: &str) -> Option<usize> {
-    let bytes = word.as_bytes().first_chunk::<3>()?;
-    let key = |b: u8| usize::from(b.to_ascii_lowercase());
-    bytes
-        .is_ascii()
-        .then(|| (key(bytes[0]) ^ key(bytes[1]) << 3 ^ key(bytes[2]) << 5) & 0xFFF)
+// one bucket for every letter case
+fn opening(word: &str) -> usize {
+    match word.as_bytes().first_chunk::<3>() {
+        Some(bytes) if bytes.is_ascii() => {
+            let [a, b, c] = bytes.map(|b| usize::from(b.to_ascii_lowercase()));
+            (a ^ b << 3 ^ c << 5) % OPENINGS
+        }
+        _ => 0,
+    }
 }
 
 impl Lexicon {
-    fn members(&self, word: &str) -> &[(usize, usize)] {
-        if word.len() < 3 || opening(word).is_some_and(|o| !self.openings[o]) {
-            return &[];
+    fn members(&self, word: &str) -> Vec<(usize, usize, usize)> {
+        let bucket = &self.by_opening[opening(word)];
+        if bucket.is_empty() {
+            return Vec::new();
         }
-        self.words
-            .get(&word.to_lowercase())
-            .map_or(&[], Vec::as_slice)
+        let folded = (!word.is_ascii()).then(|| word.to_lowercase());
+        let folded = folded.as_deref().unwrap_or(word);
+        let found = bucket
+            .iter()
+            .filter(|e| e.word.eq_ignore_ascii_case(folded));
+        found.map(|e| (0, e.set, e.member)).collect()
     }
 }
 
@@ -175,8 +183,7 @@ static MEMBER_REGEXES: LazyLock<Vec<(usize, usize, Regex)>> = LazyLock::new(|| {
 // (offset in word, set, member)
 pub(super) fn members_in(word: &str) -> Vec<(usize, usize, usize)> {
     if word.is_ascii() || !word.contains(FOLDING_LETTERS) {
-        let found = LEXICON.members(word).iter();
-        return found.map(|&(set, member)| (0, set, member)).collect();
+        return LEXICON.members(word);
     }
     let mut found = Vec::new();
     for (set, member, re) in MEMBER_REGEXES.iter() {

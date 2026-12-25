@@ -4,7 +4,7 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::is_prose;
-use crate::prose::ProseDoc;
+use crate::prose::{count_words, ProseDoc};
 use crate::registry::RuleDef;
 use std::collections::VecDeque;
 
@@ -74,9 +74,9 @@ fn may_rotate(hits: &[Hit], members_in_set: usize) -> bool {
 fn word_positions(hits: &[Hit], masked: &str) -> Vec<usize> {
     let mut positions = Vec::with_capacity(hits.len());
     let mut pos = 0usize;
-    let mut prev = 0usize;
+    let mut prev = hits[0].byte;
     for &Hit { byte, .. } in hits {
-        pos += masked[prev..byte].split_whitespace().count();
+        pos += count_words(&masked[prev..byte]);
         positions.push(pos);
         prev = byte;
     }
@@ -89,9 +89,7 @@ fn first_rotation(hits: &[Hit], masked: &str, members_in_set: usize) -> Option<V
     let mut left = 0usize;
     for (right, hit) in hits.iter().enumerate() {
         member_window[hit.member].push_back(right);
-        while positions[right] - positions[left] >= WINDOW_WORDS
-            || hits[left].section != hit.section
-        {
+        while positions[right] - positions[left] >= WINDOW_WORDS {
             let leaving = &mut member_window[hits[left].member];
             if leaving.front() == Some(&left) {
                 leaving.pop_front();
@@ -120,10 +118,14 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
     let hits = member_hits(doc, SETS.len() + SETS_PT_BR.len());
     for ((on, set), hits) in sets.zip(hits) {
-        if !on || !may_rotate(&hits, set.len()) {
+        if !on {
             continue;
         }
-        let Some(mut qualifying) = first_rotation(&hits, &doc.masked, set.len()) else {
+        let mut sections = hits
+            .chunk_by(|a, b| a.section == b.section)
+            .filter(|hits| may_rotate(hits, set.len()));
+        let rotation = sections.find_map(|hits| first_rotation(hits, &doc.masked, set.len()));
+        let Some(mut qualifying) = rotation else {
             continue;
         };
         qualifying.sort_by_key(|h| h.byte);
