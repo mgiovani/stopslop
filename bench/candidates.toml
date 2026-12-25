@@ -338,7 +338,7 @@ regex = '''^\s*(?://|/\*)\s*[A-Za-z0-9_.\-/]+\.(?:js|jsx|ts|tsx|mjs|cjs)\s*(?:\*
 relation = "new, artifact group; sibling of the measured 'Bare fence language tag' candidate on the same scope."
 tier = "B"
 shipped = "SLOP061"
-notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 96/1000 (9.60%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/500 vs 13/500 (2.60%, SemEval-2026 only). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
+notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 96/1500 = 6.40%, lift inf (separates). Compiled rule (first comment of the file only, license headers and generated files exempt), verified human vs plain AI: TypeScript 0/209 vs 96/1000 (9.60%), TSX 0/1000 vs 5/1326 (0.38%), Go 0/1017 vs 25/1500 (1.67%, DroidCollection 12 and SemEval-2026 13). Ships for TS, TSX and Go; TSX is included because .js maps to it and the TypeScript cells are mostly JavaScript. Left out: Python (cpython-lib 1/499 vs 12/3000, 0.40%) and Rust (no plain AI cell)."
 
 [[candidate]]
 name = "Definitional \"Function to VERB\" comment over a declaration"
@@ -363,7 +363,7 @@ regex = '''^(?:import|load|require|include)\s+(?:the\s+|all\s+)?(?:necessary|req
 relation = "new; distinct from SLOP042, SLOP002, and the measured 'Narrated stand-in comment' candidate."
 tier = "B"
 shipped = "SLOP062"
-notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 39/1500 = 2.60%, lift inf (separates). Compiled rule (also 'importing' and 'loading'), verified human vs plain AI: TypeScript 0/209 vs 37/1000 (3.70%), TSX 0/1000 vs 0/1326. Ships for TS and TSX, since .js maps to TSX and the TypeScript cells are mostly JavaScript. Left out: Python (4/3000, 0.13% AI) and Go (0/500 AI)."
+notes = "Measured on the fixed analyzer: verified human 0/709 (two pinned-2019 corpora: typescript-src [209 .ts files] + antd-tsx [500 .tsx files] -- one stdlib and one component library, not a broad human sample), plain AI 39/1500 = 2.60%, lift inf (separates). Compiled rule (also 'importing' and 'loading'), verified human vs plain AI: TypeScript 0/209 vs 35/1000 (3.50%), TSX 0/1000 vs 0/1326. The next line must hold an import or require. Ships for TS and TSX, since .js maps to TSX and the TypeScript cells are mostly JavaScript. Left out: Python (4/3000, 0.13% AI) and Go (0/500 AI)."
 
 [[candidate]]
 name = "Predicted-output comment instead of an assertion"
@@ -553,7 +553,7 @@ shipped = "SLOP063"
 regex = '''(?:text|bg|border|ring|from|via|to)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+'''
 relation = "SLOP063"
 tier = "B"
-notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. TSX: bolt.new 33/499, Lovable 9/500, Replit Agent 10/159, Same.new 13/168, pooled AI 65/1326 (4.9%) from 11 repos; verified human 0/1000 (only the 500 Tailwind files can hit, Ant Design uses no utilities); Design2Code (unverified html) 0/484. The regex column is a line proxy that sees one hue at a time. A script run also showed a cap of three separating (human 0/1000), so four is the conservative choice. Counting literal colors instead does not separate: more than eight distinct non-neutral values hits 19.6% of verified human CSS (syntax themes) against 32% AI, and 54% of Design2Code."
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. TSX: bolt.new 33/499, Lovable 9/500, Replit Agent 10/159, Same.new 14/168, pooled AI 66/1326 (5.0%) from 11 repos; verified human 0/1000 (only the 500 Tailwind files can hit, Ant Design uses no utilities); Design2Code (unverified html) 0/484. The regex column is a line proxy that sees one hue at a time. A script run also showed a cap of three separating (human 0/1000), so four is the conservative choice. Counting literal colors instead does not separate: more than eight distinct non-neutral values hits 19.6% of verified human CSS (syntax themes) against 32% AI, and 54% of Design2Code."
 
 [[candidate]]
 name = "Cream or warm off-white page background"
@@ -586,7 +586,7 @@ shipped = "SLOP066"
 regex = '''radial-gradient\(.*(?:transparent|,\s*0(?:\.0)?\))'''
 relation = "SLOP066"
 tier = "B"
-notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: Lovable 10/45, bolt.new 1/17, pooled AI 11/97 (11.3%) from 8 repos; verified human 0/275; Design2Code (unverified) 3/484 (0.6%). The issue's first-stop alpha of 0.7 or more matched 2/97, because generated halos are faint tints, so any colored first stop counts. Requiring a dark background cut AI hits to 4/97 without changing the human side. TSX arbitrary values hit 2/1326, so TSX is not read."
+notes = "Compiled rule, 2026-12-23, per file, on the pinned AI app-builder repos against verified human files. CSS: Lovable 10/45, bolt.new 0/17, pooled AI 10/97 (10.3%) from 7 repos; verified human 0/275; Design2Code (unverified) 3/484 (0.6%). The issue's first-stop alpha of 0.7 or more matched 2/97, because generated halos are faint tints, so any colored first stop counts. Requiring a dark background cut AI hits to 4/97 without changing the human side. TSX arbitrary values hit 2/1326, so TSX is not read."
 
 [[candidate]]
 name = "Repeating-gradient stripes or crossed hairline grid lines"
