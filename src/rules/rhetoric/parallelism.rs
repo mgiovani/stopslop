@@ -1,10 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::matches;
 use crate::prose::ProseDoc;
 use crate::prose_words::{CLAUSE_MARKER, NEGATIVE_PARALLELISM, RULE_OF_THREE, TRAILING_PARTICIPLE};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::is_prose;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -59,25 +59,24 @@ static TRAILING_PARTICIPLE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-// tricolons, negative parallelisms, trailing participles
 fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usize>); 3] {
-    let mut a = (0usize, None);
-    let mut b = (0usize, None);
-    let mut c = (0usize, None);
+    let mut tricolons = (0usize, None);
+    let mut negatives = (0usize, None);
+    let mut participles = (0usize, None);
 
     if natlangs.contains(&NatLang::En) {
-        a = merge_counts(
-            a,
+        tricolons = merge_counts(
+            tricolons,
             count_scoped_filtered(doc, &RULE_OF_THREE, |m, r| {
                 is_rhetorical_tricolon(m, r, &CLAUSE_MARKER)
             }),
         );
-        b = merge_counts(b, count_scoped(doc, &NEGATIVE_PARALLELISM));
-        c = merge_counts(c, count_scoped(doc, &TRAILING_PARTICIPLE));
+        negatives = merge_counts(negatives, count_scoped(doc, &NEGATIVE_PARALLELISM));
+        participles = merge_counts(participles, count_scoped(doc, &TRAILING_PARTICIPLE));
     }
     if natlangs.contains(&NatLang::PtBr) {
-        a = merge_counts(
-            a,
+        tricolons = merge_counts(
+            tricolons,
             count_scoped_filtered(doc, &RULE_OF_THREE_PT_BR, |m, r| {
                 let middle = m[r.clone()].split(',').nth(1).unwrap_or("");
                 is_rhetorical_tricolon(m, r, &CLAUSE_MARKER_PT_BR)
@@ -85,39 +84,38 @@ fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usi
                     && !is_single_letter_item(middle)
             }),
         );
-        a = merge_counts(
-            a,
+        tricolons = merge_counts(
+            tricolons,
             count_scoped_filtered(doc, &TRIAD_PT_BR, |m, r| {
                 led_by_punctuation(m, r.start) && !CLAUSE_MARKER_PT_BR.is_match(&m[r])
             }),
         );
-        b = merge_counts(b, count_scoped(doc, &NEGATIVE_PARALLELISM_PT_BR));
-        c = merge_counts(c, count_scoped(doc, &TRAILING_PARTICIPLE_PT_BR));
+        negatives = merge_counts(negatives, count_scoped(doc, &NEGATIVE_PARALLELISM_PT_BR));
+        participles = merge_counts(participles, count_scoped(doc, &TRAILING_PARTICIPLE_PT_BR));
     }
-    [a, b, c]
+    [tricolons, negatives, participles]
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
-    let [(a, a_first), (b, b_first), (c, c_first)] = count_shapes(doc, ctx.natlangs);
+    let [tricolons, negatives, participles] = count_shapes(doc, ctx.natlangs);
+    let scaffolds = merge_counts(negatives, participles);
+    let t = tricolons.0 + scaffolds.0;
 
-    let t = a + b + c;
-    let s = b + c;
-
-    let flagged = s >= 2 || a >= 3;
+    let flagged = scaffolds.0 >= 2 || tricolons.0 >= 3;
     if !flagged {
         return;
     }
 
-    let (first_byte, fix) = if s >= 2 {
+    let (first_byte, fix) = if scaffolds.0 >= 2 {
         (
-            [b_first, c_first].into_iter().flatten().min().unwrap(),
+            scaffolds.1.unwrap(),
             "cut the participial tail or make it its own sentence",
         )
     } else {
         (
-            a_first.unwrap(),
+            tricolons.1.unwrap(),
             "three-item lists used as rhetorical scaffolding; drop one or write them out",
         )
     };
@@ -148,22 +146,11 @@ fn count_scoped_filtered(
     re: &Regex,
     keep: impl Fn(&str, std::ops::Range<usize>) -> bool,
 ) -> (usize, Option<usize>) {
-    let mut n = 0usize;
-    let mut first = None;
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if !is_prose(doc, byte) || doc.in_heading(byte) {
-            continue;
-        }
-        if !keep(&doc.masked, m.range()) {
-            continue;
-        }
-        n += 1;
-        if first.is_none() {
-            first = Some(byte);
-        }
-    }
-    (n, first)
+    let mut hits = matches(doc, re)
+        .filter(|m| !doc.in_heading(m.start()) && keep(&doc.masked, m.range()))
+        .map(|m| m.start());
+    let first = hits.next();
+    (usize::from(first.is_some()) + hits.count(), first)
 }
 
 // list tails look like triads; reject them

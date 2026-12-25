@@ -1,5 +1,6 @@
 mod blocks;
 mod code;
+pub(crate) mod hits;
 mod html;
 mod lines;
 mod structure;

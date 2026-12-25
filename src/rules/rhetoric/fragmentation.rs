@@ -1,8 +1,8 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
+use crate::prose::hits::earliest_qualifying;
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::earliest_qualifying;
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;

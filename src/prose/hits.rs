@@ -1,4 +1,4 @@
-use crate::prose::ProseDoc;
+use super::ProseDoc;
 use regex::{Match, Regex};
 use std::collections::HashMap;
 
@@ -38,7 +38,7 @@ pub(crate) fn earliest_qualifying(
 pub(crate) struct Tally {
     pub total: usize,
     // min byte: separate passes arrive out of order
-    pub first: Option<(usize, String)>,
+    first: Option<(usize, String)>,
     per_phrase: HashMap<String, (usize, usize)>,
 }
 
@@ -59,6 +59,14 @@ impl Tally {
             .or_insert((0, m.start()));
         entry.0 += 1;
         entry.1 = entry.1.min(m.start());
+    }
+
+    pub fn first_byte(&self) -> Option<usize> {
+        self.first.as_ref().map(|&(byte, _)| byte)
+    }
+
+    pub fn first_phrase(&self) -> Option<&str> {
+        self.first.as_ref().map(|(_, phrase)| phrase.as_str())
     }
 
     pub fn repeated(&self, min_count: usize) -> Option<&str> {

@@ -2,9 +2,9 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::first_byte_per_line;
+use crate::prose::hits::starts;
 use crate::prose_words::CLICHE_PHRASES;
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::starts;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP014",

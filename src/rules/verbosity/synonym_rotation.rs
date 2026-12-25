@@ -1,9 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::matches;
 use crate::prose::{Block, ProseDoc};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::matches;
 use regex::Regex;
 use std::collections::VecDeque;
 use std::sync::LazyLock;
@@ -139,34 +139,44 @@ fn in_prose_blocks(blocks: &[Block], byte: usize) -> bool {
 // headingless rst needs a window to bound pooling
 const WINDOW_WORDS: usize = 200;
 
-// (byte, member index, section), ascending by byte
+#[derive(Clone, Copy)]
+struct Hit {
+    byte: usize,
+    member: usize,
+    section: usize,
+}
+
 fn member_hits(
     set: &[Member],
     doc: &ProseDoc,
     blocks: &[Block],
     heading_starts: &[usize],
-) -> Vec<(usize, usize, usize)> {
+) -> Vec<Hit> {
     let mut hits = Vec::new();
-    for (idx, member) in set.iter().enumerate() {
-        for m in matches(doc, &member.re) {
+    for (member, Member { re, .. }) in set.iter().enumerate() {
+        for m in matches(doc, re) {
             let byte = m.start();
             if !in_prose_blocks(blocks, byte) || touches_letter(&doc.masked, byte, m.end()) {
                 continue;
             }
             let section = heading_starts.partition_point(|&s| s <= byte);
-            hits.push((byte, idx, section));
+            hits.push(Hit {
+                byte,
+                member,
+                section,
+            });
         }
     }
-    hits.sort_unstable_by_key(|&(byte, _, _)| byte);
+    hits.sort_unstable_by_key(|h| h.byte);
     hits
 }
 
 // never index every word: O(words) memory
-fn word_positions(hits: &[(usize, usize, usize)], masked: &str) -> Vec<usize> {
+fn word_positions(hits: &[Hit], masked: &str) -> Vec<usize> {
     let mut positions = Vec::with_capacity(hits.len());
     let mut pos = 0usize;
     let mut prev = 0usize;
-    for &(byte, _, _) in hits {
+    for &Hit { byte, .. } in hits {
         pos += masked[prev..byte].split_whitespace().count();
         positions.push(pos);
         prev = byte;
@@ -174,30 +184,25 @@ fn word_positions(hits: &[(usize, usize, usize)], masked: &str) -> Vec<usize> {
     positions
 }
 
-// (member index, first byte) of each rotated member
-fn first_rotation(
-    hits: &[(usize, usize, usize)],
-    masked: &str,
-    members_in_set: usize,
-) -> Option<Vec<(usize, usize)>> {
+fn first_rotation(hits: &[Hit], masked: &str, members_in_set: usize) -> Option<Vec<Hit>> {
     let positions = word_positions(hits, masked);
     let mut member_window: Vec<VecDeque<usize>> = vec![VecDeque::new(); members_in_set];
     let mut left = 0usize;
-    for right in 0..hits.len() {
-        let (_, ridx, rsection) = hits[right];
-        member_window[ridx].push_back(right);
-        while positions[right] - positions[left] >= WINDOW_WORDS || hits[left].2 != rsection {
-            let (_, lidx, _) = hits[left];
-            if member_window[lidx].front() == Some(&left) {
-                member_window[lidx].pop_front();
+    for (right, hit) in hits.iter().enumerate() {
+        member_window[hit.member].push_back(right);
+        while positions[right] - positions[left] >= WINDOW_WORDS
+            || hits[left].section != hit.section
+        {
+            let leaving = &mut member_window[hits[left].member];
+            if leaving.front() == Some(&left) {
+                leaving.pop_front();
             }
             left += 1;
         }
-        let members: Vec<(usize, usize)> = member_window
+        let members: Vec<Hit> = member_window
             .iter()
-            .enumerate()
-            .filter(|(_, w)| w.len() >= 2)
-            .map(|(idx, w)| (idx, hits[*w.front().unwrap()].0))
+            .filter(|w| w.len() >= 2)
+            .map(|w| hits[w[0]])
             .collect();
         if members.len() >= 2 {
             return Some(members);
@@ -230,10 +235,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         let Some(mut qualifying) = first_rotation(&hits, &doc.masked, set.len()) else {
             continue;
         };
-        qualifying.sort_by_key(|&(_, byte)| byte);
-        let first_member = set[qualifying[0].0].name;
-        let anchor_byte = qualifying[1].1;
-        let names: Vec<&str> = qualifying.iter().map(|&(idx, _)| set[idx].name).collect();
+        qualifying.sort_by_key(|h| h.byte);
+        let first_member = set[qualifying[0].member].name;
+        let anchor_byte = qualifying[1].byte;
+        let names: Vec<&str> = qualifying.iter().map(|h| set[h.member].name).collect();
         let (line, col) = doc.line_col(anchor_byte);
         out.push(Diagnostic::at_fix(
             rule,

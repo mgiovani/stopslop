@@ -459,4 +459,10 @@ mod tests {
             "Alguma introdução comum antes do fechamento do documento por aqui.\n\n## Resumindo\n";
         assert!(diagnostics_for(src).is_empty());
     }
+
+    #[test]
+    fn frontmatter_alone_is_not_an_ending() {
+        let src = "---\ntitle: That's the whole game.\n---\n";
+        assert!(diagnostics_for(src).is_empty());
+    }
 }

@@ -1,8 +1,8 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::{matches, Tally};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::{matches, Tally};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -31,7 +31,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let total = tally.total;
     let repeated_phrase = tally.repeated(3);
     if total >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(tally.first.as_ref().unwrap().0);
+        let (line, col) = doc.line_col(tally.first_byte().unwrap());
         let message = if total >= threshold {
             format!(
                 "high density of hyphenated-compound modifiers ({total} occurrences vs threshold {threshold})"

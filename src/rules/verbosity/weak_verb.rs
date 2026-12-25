@@ -1,9 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::{matches, Tally};
 use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::{matches, Tally};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -133,7 +133,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let total = tally.total;
     let repeated_phrase = tally.repeated(2);
     if total >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(tally.first.as_ref().unwrap().0);
+        let (line, col) = doc.line_col(tally.first_byte().unwrap());
         let message = if total >= threshold {
             format!(
                 "high density of weak-verb/vague-quantifier phrases ({total} occurrences vs threshold {threshold})"
@@ -144,8 +144,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
                 "weak-verb/vague-quantifier phrase repeated: \"{phrase}\" appears multiple times"
             )
         };
-        let anchor_phrase: &str =
-            repeated_phrase.unwrap_or_else(|| &tally.first.as_ref().unwrap().1);
+        let anchor_phrase: &str = repeated_phrase.unwrap_or_else(|| tally.first_phrase().unwrap());
         let fix = weak_verb_phrase_fix(anchor_phrase)
             .or_else(|| weak_verb_phrase_fix_pt_br(anchor_phrase))
             .unwrap_or("give the measured number");

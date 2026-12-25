@@ -1,9 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::is_prose;
 use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::is_prose;
 use regex::Regex;
 use std::sync::LazyLock;
 

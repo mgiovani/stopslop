@@ -62,18 +62,25 @@ impl Sentence {
         self.last_url_span = url_span;
     }
 
-    fn close(&mut self, cap: usize, long: &mut Vec<(usize, usize)>) {
+    fn close(&mut self, cap: usize, long: &mut Vec<Overlong>) {
         let done = std::mem::take(self);
         if let Some(start) = done.start {
             if done.words > cap {
-                long.push((start, done.words));
+                long.push(Overlong {
+                    start,
+                    words: done.words,
+                });
             }
         }
     }
 }
 
-// (start byte, word count) of each overlong sentence
-fn overlong_sentences(doc: &ProseDoc, cap: usize) -> Vec<(usize, usize)> {
+struct Overlong {
+    start: usize,
+    words: usize,
+}
+
+fn overlong_sentences(doc: &ProseDoc, cap: usize) -> Vec<Overlong> {
     let skip = skip_lines(doc, &doc.line_spans);
     let markers = marker_bytes(doc);
     let mut long = Vec::new();
@@ -129,7 +136,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     } else {
         OVERLONG_WORDS
     };
-    for (start, words) in overlong_sentences(doc, cap) {
+    for Overlong { start, words } in overlong_sentences(doc, cap) {
         let (line, col) = doc.line_col(start);
         out.push(Diagnostic::at_fix(
             rule,

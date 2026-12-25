@@ -1,10 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::matches;
 use crate::prose::ProseDoc;
 use crate::prose_words::{VOCAB_TIER1, VOCAB_TIER2};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::hits::is_prose;
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -50,15 +50,11 @@ fn finding(
     let mut lemmas: HashMap<String, (usize, usize)> = HashMap::new();
     let mut weighted = 0;
     for &(panel, weight) in panels {
-        for m in panel.find_iter(&doc.masked) {
-            let byte = m.start();
-            if !is_prose(doc, byte) || doc.in_heading(byte) {
-                continue;
-            }
+        for m in matches(doc, panel).filter(|m| !doc.in_heading(m.start())) {
             weighted += weight;
             lemmas
                 .entry(m.as_str().to_lowercase())
-                .or_insert((0, byte))
+                .or_insert((0, m.start()))
                 .0 += 1;
         }
     }
