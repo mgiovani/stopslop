@@ -89,10 +89,15 @@ pub(super) fn should_skip(body: &str, anchor: &str, raw_head: &str, pt_br: bool)
     {
         return true;
     }
-    if body.contains("n't") || body.contains("n\u{2019}t") || URL_OR_ISSUE_RE.is_match(body) {
+    if body.contains("n't") || body.contains("n\u{2019}t") || names_url_or_issue(body) {
         return true;
     }
     is_symbol_dense(anchor) || REGEX_MARKERS.iter().any(|m| anchor.contains(m))
+}
+
+// the literals spare most files the regex compile
+fn names_url_or_issue(body: &str) -> bool {
+    ["://", "www.", "#"].iter().any(|l| body.contains(l)) && URL_OR_ISSUE_RE.is_match(body)
 }
 
 fn has_quote_apostrophe(s: &str) -> bool {
@@ -132,4 +137,30 @@ pub(super) fn is_symbol_dense(line: &str) -> bool {
         .filter(|c| !(c.is_ascii_alphanumeric() || **c == '_'))
         .count();
     symbols * 2 > non_ws.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn url_guard_agrees_with_the_bare_regex() {
+        for body in [
+            "see http://a.b",
+            "see https://a.b",
+            "ftp://a.b",
+            "www.a.b",
+            "www a",
+            "fixes #12",
+            "fixes #\u{0663}",
+            "issue # 12",
+            "plain words",
+        ] {
+            assert_eq!(
+                names_url_or_issue(body),
+                URL_OR_ISSUE_RE.is_match(body),
+                "{body}"
+            );
+        }
+    }
 }

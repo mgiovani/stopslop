@@ -75,6 +75,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         if ctx.lang == Lang::Go && parent.kind() == "source_file" {
             continue;
         }
+        if !ctx.index.is_some_and(|x| x.has_comment_child(&parent)) {
+            continue;
+        }
         let scope = Scope {
             kind: parent.kind(),
             python_class_body: ctx.lang == Lang::Python
@@ -141,12 +144,7 @@ fn evaluate_block(
         .iter()
         .map(|k| normalize_body(ctx.node_text(k)))
         .collect();
-    if kids[i..=j]
-        .iter()
-        .enumerate()
-        .any(|(n, k)| has_owner(ctx, k, n == 0))
-        || lines.iter().any(String::is_empty)
-    {
+    if lines.iter().any(String::is_empty) {
         return None;
     }
     let body_raw = lines.join(" ");
@@ -194,7 +192,14 @@ fn evaluate_block(
         .count();
     let coherent = matched * 2 > denominator;
 
-    (all_explained && coherent).then(|| ctx.pos(&kids[i]))
+    // owner regexes cost the most, so ask last
+    let owned = || {
+        kids[i..=j]
+            .iter()
+            .enumerate()
+            .any(|(n, k)| has_owner(ctx, k, n == 0))
+    };
+    (all_explained && coherent && !owned()).then(|| ctx.pos(&kids[i]))
 }
 
 #[cfg(test)]
