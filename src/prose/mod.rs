@@ -11,7 +11,7 @@ pub(crate) use blocks::{
 };
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
 pub(crate) use html::decode_entity;
-use html::{html_headings, restore_html, HtmlScan};
+use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{compute_line_col, compute_line_starts, span_contains, ColumnMemo};
 use lines::{compute_line_spans, line_index};
@@ -50,6 +50,7 @@ pub struct CodeSpan {
     pub words: usize,
 }
 
+#[derive(Default)]
 pub struct ProseDoc<'a> {
     pub masked: String,
     // not blanked in masked; rules opt out
@@ -135,19 +136,9 @@ impl<'a> ProseDoc<'a> {
             words,
             comments,
             line_spans,
-            block_starts: Vec::new(),
-            attr_values: Vec::new(),
-            paragraphs: None,
-            entities: Vec::new(),
-            bold_spans: Vec::new(),
-            footers: Vec::new(),
-            html_lang: None,
-            style_ranges: Vec::new(),
-            hidden_style_attrs: Vec::new(),
             line_starts,
-            blocks: OnceCell::new(),
-            col_memo: ColumnMemo::default(),
             source,
+            ..ProseDoc::default()
         }
     }
 
@@ -195,25 +186,11 @@ impl<'a> ProseDoc<'a> {
         comments.extend(scan.hidden_directives.iter().map(text_node));
         let attr_values = scan.attrs.iter().map(text_node).collect();
 
-        // tree-sitter-html leaves an unclosed <p> open
-        let paragraphs = scan
-            .blocks
-            .iter()
-            .enumerate()
-            .filter(|&(_, &(_, _, is_para))| is_para)
-            .filter_map(|(i, &(start, end, _))| match scan.blocks.get(i + 1) {
-                Some(&(child, _, _)) if child < end => {
-                    (!masked[start..child].trim().is_empty()).then_some((start, child))
-                }
-                _ => Some((start, end)),
-            })
-            .collect();
+        let paragraphs = html_paragraphs(&scan.blocks, &masked);
 
         ProseDoc {
             masked,
-            frontmatter: None,
             headings,
-            list_blocks: Vec::new(),
             url_spans,
             code_spans: scan.code_spans,
             words,
@@ -231,9 +208,8 @@ impl<'a> ProseDoc<'a> {
             style_ranges: scan.style_ranges,
             hidden_style_attrs: scan.hidden_style_attrs,
             line_starts,
-            blocks: OnceCell::new(),
-            col_memo: ColumnMemo::default(),
             source,
+            ..ProseDoc::default()
         }
     }
 
