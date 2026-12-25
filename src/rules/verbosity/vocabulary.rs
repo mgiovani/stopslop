@@ -4,6 +4,7 @@ use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::ProseDoc;
 use crate::prose_words::{VOCAB_TIER1, VOCAB_TIER2};
 use crate::registry::RuleDef;
+use crate::rules::rhetoric::hits::is_prose;
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -51,7 +52,7 @@ fn finding(
     for &(panel, weight) in panels {
         for m in panel.find_iter(&doc.masked) {
             let byte = m.start();
-            if doc.in_frontmatter(byte) || doc.in_heading(byte) || doc.in_url(byte) {
+            if !is_prose(doc, byte) || doc.in_heading(byte) {
                 continue;
             }
             weighted += weight;
@@ -73,17 +74,7 @@ fn finding(
     }
 
     let first_byte = lemmas.values().map(|&(_, b)| b).min().unwrap();
-    let mut ranked: Vec<(&str, usize, usize)> = lemmas
-        .iter()
-        .map(|(lemma, &(count, byte))| (lemma.as_str(), count, byte))
-        .collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
-    let top = ranked
-        .into_iter()
-        .take(5)
-        .map(|(lemma, _, _)| lemma)
-        .collect::<Vec<_>>()
-        .join(", ");
+    let top = top_markers(&lemmas);
 
     let (line, col) = doc.line_col(first_byte);
     let message = format!("overused-vocabulary density high (top markers: {top})");
@@ -95,6 +86,20 @@ fn finding(
         Some(fix) => Diagnostic::at_fix(rule, ctx, line, col, message, fix),
         None => Diagnostic::at(rule, ctx, line, col, message),
     })
+}
+
+fn top_markers(lemmas: &HashMap<String, (usize, usize)>) -> String {
+    let mut ranked: Vec<(&str, usize, usize)> = lemmas
+        .iter()
+        .map(|(lemma, &(count, byte))| (lemma.as_str(), count, byte))
+        .collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
+    ranked
+        .into_iter()
+        .take(5)
+        .map(|(lemma, _, _)| lemma)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn lemma_replacement(lemma: &str) -> Option<&'static str> {

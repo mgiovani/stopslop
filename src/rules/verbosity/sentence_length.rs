@@ -46,46 +46,40 @@ fn marker_bytes(doc: &ProseDoc) -> HashSet<usize> {
         .collect()
 }
 
-// only the final macro reset goes unread
-#[allow(unused_assignments)]
-fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    let Some(doc) = ctx.prose else { return };
-    let spans = &doc.line_spans;
-    let skip = skip_lines(doc, spans);
-    let markers = marker_bytes(doc);
-    // mixed-language runs keep the English cap
-    let overlong_words = if ctx.natlangs.len() == 1 && ctx.natlangs[0] == NatLang::PtBr {
-        OVERLONG_WORDS_PT_BR
-    } else {
-        OVERLONG_WORDS
-    };
+#[derive(Default)]
+struct Sentence {
+    start: Option<usize>,
+    words: usize,
+    last_url_span: Option<(usize, usize)>,
+}
 
-    let mut prev_line: Option<usize> = None;
-    let mut sentence_start: Option<usize> = None;
-    let mut word_count = 0usize;
-    let mut last_url_span: Option<(usize, usize)> = None;
-    let mut next_block = 0usize;
-
-    macro_rules! close_sentence {
-        () => {
-            if let Some(start) = sentence_start {
-                if word_count > overlong_words {
-                    let (line, col) = doc.line_col(start);
-                    out.push(Diagnostic::at_fix(
-                        rule,
-                        ctx,
-                        line,
-                        col,
-                        format!("sentence runs {word_count} words; split it"),
-                        "split into two sentences at the first clause boundary",
-                    ));
-                }
-            }
-            sentence_start = None;
-            word_count = 0;
-            last_url_span = None;
-        };
+impl Sentence {
+    fn push(&mut self, byte: usize, url_span: Option<(usize, usize)>) {
+        self.start.get_or_insert(byte);
+        if url_span.is_none() || url_span != self.last_url_span {
+            self.words += 1;
+        }
+        self.last_url_span = url_span;
     }
+
+    fn close(&mut self, cap: usize, long: &mut Vec<(usize, usize)>) {
+        let done = std::mem::take(self);
+        if let Some(start) = done.start {
+            if done.words > cap {
+                long.push((start, done.words));
+            }
+        }
+    }
+}
+
+// (start byte, word count) of each overlong sentence
+fn overlong_sentences(doc: &ProseDoc, cap: usize) -> Vec<(usize, usize)> {
+    let skip = skip_lines(doc, &doc.line_spans);
+    let markers = marker_bytes(doc);
+    let mut long = Vec::new();
+    let mut sentence = Sentence::default();
+    let mut prev_line: Option<usize> = None;
+    let mut next_block = 0usize;
 
     for m in WORD_RE.find_iter(&doc.masked) {
         let byte = m.start();
@@ -93,44 +87,59 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
         let crossed = doc.block_starts[next_block..].partition_point(|&b| b <= byte);
         if crossed > 0 {
-            close_sentence!();
+            sentence.close(cap, &mut long);
             next_block += crossed;
         }
         if skip.contains(&line) {
-            close_sentence!();
+            sentence.close(cap, &mut long);
             prev_line = None;
             continue;
         }
         if let Some(pl) = prev_line {
             if line > pl + 1 {
-                close_sentence!();
+                sentence.close(cap, &mut long);
             }
         }
         if markers.contains(&byte) {
             // marker is a boundary, not a word
-            close_sentence!();
+            sentence.close(cap, &mut long);
             prev_line = Some(line);
             continue;
         }
 
-        sentence_start.get_or_insert(byte);
-
-        let url_span = doc.url_span_at(byte);
-        let already_counted = url_span.is_some() && url_span == last_url_span;
-        if !already_counted {
-            word_count += 1;
-        }
-        last_url_span = url_span;
+        sentence.push(byte, doc.url_span_at(byte));
         prev_line = Some(line);
 
         if m.as_str()
             .trim_end_matches(TRAILING_CLOSERS)
             .ends_with(['.', '!', '?'])
         {
-            close_sentence!();
+            sentence.close(cap, &mut long);
         }
     }
-    close_sentence!();
+    sentence.close(cap, &mut long);
+    long
+}
+
+fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
+    let Some(doc) = ctx.prose else { return };
+    // mixed-language runs keep the English cap
+    let cap = if ctx.natlangs.len() == 1 && ctx.natlangs[0] == NatLang::PtBr {
+        OVERLONG_WORDS_PT_BR
+    } else {
+        OVERLONG_WORDS
+    };
+    for (start, words) in overlong_sentences(doc, cap) {
+        let (line, col) = doc.line_col(start);
+        out.push(Diagnostic::at_fix(
+            rule,
+            ctx,
+            line,
+            col,
+            format!("sentence runs {words} words; split it"),
+            "split into two sentences at the first clause boundary",
+        ));
+    }
 }
 
 #[cfg(test)]
