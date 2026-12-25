@@ -4,6 +4,7 @@ use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::ProseDoc;
 use crate::prose_words::{CLAUSE_MARKER, NEGATIVE_PARALLELISM, RULE_OF_THREE, TRAILING_PARTICIPLE};
 use crate::registry::RuleDef;
+use crate::rules::rhetoric::hits::is_prose;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -58,14 +59,13 @@ static TRAILING_PARTICIPLE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    let Some(doc) = ctx.prose else { return };
-
+// tricolons, negative parallelisms, trailing participles
+fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usize>); 3] {
     let mut a = (0usize, None);
     let mut b = (0usize, None);
     let mut c = (0usize, None);
 
-    if ctx.natlangs.contains(&NatLang::En) {
+    if natlangs.contains(&NatLang::En) {
         a = merge_counts(
             a,
             count_scoped_filtered(doc, &RULE_OF_THREE, |m, r| {
@@ -75,7 +75,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         b = merge_counts(b, count_scoped(doc, &NEGATIVE_PARALLELISM));
         c = merge_counts(c, count_scoped(doc, &TRAILING_PARTICIPLE));
     }
-    if ctx.natlangs.contains(&NatLang::PtBr) {
+    if natlangs.contains(&NatLang::PtBr) {
         a = merge_counts(
             a,
             count_scoped_filtered(doc, &RULE_OF_THREE_PT_BR, |m, r| {
@@ -94,9 +94,13 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         b = merge_counts(b, count_scoped(doc, &NEGATIVE_PARALLELISM_PT_BR));
         c = merge_counts(c, count_scoped(doc, &TRAILING_PARTICIPLE_PT_BR));
     }
-    let (a, a_first) = a;
-    let (b, b_first) = b;
-    let (c, c_first) = c;
+    [a, b, c]
+}
+
+fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
+    let Some(doc) = ctx.prose else { return };
+
+    let [(a, a_first), (b, b_first), (c, c_first)] = count_shapes(doc, ctx.natlangs);
 
     let t = a + b + c;
     let s = b + c;
@@ -148,7 +152,7 @@ fn count_scoped_filtered(
     let mut first = None;
     for m in re.find_iter(&doc.masked) {
         let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_heading(byte) || doc.in_url(byte) {
+        if !is_prose(doc, byte) || doc.in_heading(byte) {
             continue;
         }
         if !keep(&doc.masked, m.range()) {
