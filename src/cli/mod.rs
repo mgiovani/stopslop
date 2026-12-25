@@ -146,18 +146,19 @@ fn lint(
     std::thread::scope(|warm| {
         let warm_up = || engine::prewarm(warm, settings);
         let Some(scope) = scope else {
-            return walk::lint_paths_from(paths, exclude, settings, threads, base, &warm_up);
+            return walk::lint_paths_from(paths, exclude, settings, threads, base, Some(&warm_up));
         };
         let files = git::changed_files(Path::new("."), &scope, paths)?;
         let staged = matches!(scope, git::Scope::Staged);
-        let read = move |p: &Path| {
+        let index = git::StagedFiles::new(Path::new("."));
+        let read = |p: &Path| {
             if staged {
-                git::staged_bytes(Path::new("."), p)
+                index.read(p)
             } else {
                 std::fs::read(p)
             }
         };
-        walk::lint_files_from(&files, exclude, settings, read, base, &warm_up)
+        walk::lint_files_from(&files, exclude, settings, read, base, Some(&warm_up))
     })
 }
 

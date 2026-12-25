@@ -1,7 +1,9 @@
 use anyhow::Context;
+use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 pub enum Scope {
     Staged,
@@ -15,7 +17,7 @@ pub fn changed_files(
     pathspecs: &[PathBuf],
 ) -> anyhow::Result<Vec<PathBuf>> {
     // outside a repo, diff --cached only prints usage
-    run(dir, &["rev-parse", "--show-toplevel"])?;
+    let toplevel = spawn(dir, &["rev-parse", "--show-toplevel"])?;
 
     let mut args: Vec<OsString> = vec![
         "diff".into(),
@@ -35,7 +37,9 @@ pub fn changed_files(
     args.push("--".into());
     args.extend(pathspecs.iter().map(|p| p.as_os_str().to_os_string()));
 
-    let stdout = run(dir, &args)?;
+    let diff = spawn(dir, &args)?;
+    finish(toplevel)?;
+    let stdout = finish(diff)?;
     Ok(stdout
         .split(|&b| b == 0)
         .filter(|s| !s.is_empty())
@@ -43,8 +47,87 @@ pub fn changed_files(
         .collect())
 }
 
+// one `git cat-file` serves every staged file
+pub struct StagedFiles<'a> {
+    dir: &'a Path,
+    batch: RefCell<Option<Batch>>,
+}
+
+struct Batch {
+    requests: ChildStdin,
+    replies: BufReader<ChildStdout>,
+}
+
+impl<'a> StagedFiles<'a> {
+    pub fn new(dir: &'a Path) -> Self {
+        StagedFiles {
+            dir,
+            batch: RefCell::new(None),
+        }
+    }
+
+    pub fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        match self.read_batched(path) {
+            Ok(Some(bytes)) => Ok(bytes),
+            // `git show` words the error
+            _ => staged_bytes(self.dir, path),
+        }
+    }
+
+    fn read_batched(&self, path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+        let request = format!(":./{}", path.display());
+        if request.contains('\n') {
+            return Ok(None);
+        }
+        // an error drops the batch, never desynchronizes it
+        let mut slot = self.batch.borrow_mut();
+        let mut batch = match slot.take() {
+            Some(batch) => batch,
+            None => Batch::spawn(self.dir)?,
+        };
+        let blob = batch.blob(&request)?;
+        *slot = Some(batch);
+        Ok(blob)
+    }
+}
+
+impl Batch {
+    fn spawn(dir: &Path) -> std::io::Result<Batch> {
+        let mut child = Command::new("git")
+            .current_dir(dir)
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let pipes = child.stdin.take().zip(child.stdout.take());
+        let (requests, replies) = pipes.ok_or(std::io::ErrorKind::BrokenPipe)?;
+        Ok(Batch {
+            requests,
+            replies: BufReader::new(replies),
+        })
+    }
+
+    fn blob(&mut self, request: &str) -> std::io::Result<Option<Vec<u8>>> {
+        writeln!(self.requests, "{request}")?;
+        let mut header = Vec::new();
+        self.replies.read_until(b'\n', &mut header)?;
+        let header = String::from_utf8_lossy(&header);
+        let fields: Vec<&str> = header.trim_end().split(' ').collect();
+        let [_, kind, size] = fields[..] else {
+            return Ok(None);
+        };
+        let Ok(size) = size.parse::<usize>() else {
+            return Ok(None);
+        };
+        let mut bytes = vec![0; size + 1];
+        self.replies.read_exact(&mut bytes)?;
+        bytes.pop();
+        Ok((kind == "blob").then_some(bytes))
+    }
+}
+
 pub fn staged_bytes(dir: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
-    // shortcut: one git show per file; batch later
     let spec = format!(":./{}", path.display());
     let output = Command::new("git")
         .current_dir(dir)
@@ -59,12 +142,19 @@ pub fn staged_bytes(dir: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn run(dir: &Path, args: &[impl AsRef<OsStr>]) -> anyhow::Result<Vec<u8>> {
-    let output = Command::new("git")
+fn spawn(dir: &Path, args: &[impl AsRef<OsStr>]) -> anyhow::Result<Child> {
+    Command::new("git")
         .current_dir(dir)
         .args(args)
-        .output()
-        .context("running git")?;
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("running git")
+}
+
+fn finish(child: Child) -> anyhow::Result<Vec<u8>> {
+    let output = child.wait_with_output().context("running git")?;
     if !output.status.success() {
         anyhow::bail!("git: {}", String::from_utf8_lossy(&output.stderr).trim());
     }
@@ -111,6 +201,38 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "-q", "-b", "main"]);
         dir
+    }
+
+    #[test]
+    fn batched_reads_agree_with_git_show() {
+        let repo = init_repo();
+        let dir = repo.path();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+        let names = ["a b.md", "empty.md", "é.md", "sub/blob 3.md", "nul.md"];
+        for (name, body) in names
+            .iter()
+            .zip(["one\n", "", "no newline", "x\ny\n", "\0\n\0"])
+        {
+            std::fs::write(dir.join(name), body).unwrap();
+        }
+        git(dir, &["add", "-A"]);
+        std::fs::write(dir.join("a b.md"), "changed\n").unwrap();
+        let staged = StagedFiles::new(dir);
+        for name in names
+            .iter()
+            .chain(&["missing.md", "sub", "a b.md", "two\nlines.md", "é.md"])
+        {
+            let path = Path::new(name);
+            let show = |r: std::io::Result<Vec<u8>>| r.map_err(|e| e.to_string());
+            assert_eq!(
+                show(staged.read(path)),
+                show(staged_bytes(dir, path)),
+                "{name}"
+            );
+        }
+        let nested = dir.join("sub");
+        let staged = StagedFiles::new(&nested);
+        assert_eq!(staged.read(Path::new("blob 3.md")).unwrap(), b"x\ny\n");
     }
 
     #[test]

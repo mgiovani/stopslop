@@ -1,5 +1,6 @@
+use crate::paths::{exclude_override, excluded};
 use crate::{diagnostic::Diagnostic, engine, engine::Settings, lang::Lang};
-use ignore::{overrides::Override, overrides::OverrideBuilder, WalkBuilder, WalkState};
+use ignore::{WalkBuilder, WalkState};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -27,8 +28,11 @@ impl Stats {
     }
 }
 
+pub(crate) type WarmUp<'a> = &'a (dyn Fn() + Sync);
+
+#[derive(Default)]
 struct Accumulator<'a> {
-    on_first_prose: &'a (dyn Fn() + Sync),
+    on_first_prose: Option<WarmUp<'a>>,
     prose_seen: AtomicBool,
     diags: Mutex<Vec<Diagnostic>>,
     // atomics are cheaper than the diagnostics lock
@@ -50,19 +54,7 @@ fn isolated<T>(lint: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(lint)).ok()
 }
 
-impl<'a> Accumulator<'a> {
-    fn new(on_first_prose: &'a (dyn Fn() + Sync)) -> Self {
-        Accumulator {
-            on_first_prose,
-            prose_seen: AtomicBool::new(false),
-            diags: Mutex::default(),
-            files: AtomicU64::new(0),
-            skipped: AtomicU64::new(0),
-            panicked: AtomicU64::new(0),
-            lines: AtomicU64::new(0),
-        }
-    }
-
+impl Accumulator<'_> {
     fn lint(
         &self,
         path: &Path,
@@ -77,9 +69,7 @@ impl<'a> Accumulator<'a> {
                 return;
             }
         };
-        if lang.is_prose() && !self.prose_seen.swap(true, Ordering::Relaxed) {
-            (self.on_first_prose)();
-        }
+        self.note_lang(lang);
         let bytes = match read(path) {
             Ok(b) => b,
             Err(e) => {
@@ -116,14 +106,24 @@ impl<'a> Accumulator<'a> {
         let display = display_path(path, cwd);
         match isolated(move || engine::lint_file(display, &source, lang, settings)) {
             Some(mut found) => self.diags.lock().unwrap().append(&mut found),
-            None => {
-                eprintln!(
-                    "stopslop: a rule panicked on {}; skipping the file",
-                    path.display()
-                );
-                self.panicked.fetch_add(1, Ordering::Relaxed);
+            None => self.note_panic(path),
+        }
+    }
+
+    fn note_lang(&self, lang: Lang) {
+        if lang.is_prose() && !self.prose_seen.swap(true, Ordering::Relaxed) {
+            if let Some(warm_up) = self.on_first_prose {
+                warm_up();
             }
         }
+    }
+
+    fn note_panic(&self, path: &Path) {
+        eprintln!(
+            "stopslop: a rule panicked on {}; skipping the file",
+            path.display()
+        );
+        self.panicked.fetch_add(1, Ordering::Relaxed);
     }
 
     fn lint_image(&self, path: &Path, cwd: &Path, bytes: &[u8], settings: &Settings) {
@@ -140,13 +140,7 @@ impl<'a> Accumulator<'a> {
                 );
                 self.skipped.fetch_add(1, Ordering::Relaxed);
             }
-            None => {
-                eprintln!(
-                    "stopslop: a rule panicked on {}; skipping the file",
-                    path.display()
-                );
-                self.panicked.fetch_add(1, Ordering::Relaxed);
-            }
+            None => self.note_panic(path),
         }
     }
 
@@ -164,28 +158,6 @@ impl<'a> Accumulator<'a> {
     }
 }
 
-fn exclude_override(cwd: &Path, exclude: &[String]) -> anyhow::Result<Option<Override>> {
-    if exclude.is_empty() {
-        return Ok(None);
-    }
-    let mut ov = OverrideBuilder::new(cwd);
-    for glob in exclude {
-        // leading slash anchors; bare globs match anywhere
-        let anchored = glob.strip_prefix('.').filter(|g| g.starts_with('/'));
-        ov.add(&format!("!{}", anchored.unwrap_or(glob)))?;
-    }
-    Ok(Some(ov.build()?))
-}
-
-fn excluded(ov: &Override, path: &Path, directory: bool) -> bool {
-    // parent names outside the project mean nothing
-    let depth = if path.is_absolute() { 1 } else { usize::MAX };
-    path.ancestors()
-        .take(depth)
-        .enumerate()
-        .any(|(i, p)| ov.matched(p, directory || i > 0).is_ignore())
-}
-
 pub fn lint_paths(
     roots: &[PathBuf],
     exclude: &[String],
@@ -198,7 +170,7 @@ pub fn lint_paths(
         settings,
         threads,
         &std::env::current_dir()?,
-        &|| {},
+        None,
     )
 }
 
@@ -208,7 +180,7 @@ pub(crate) fn lint_paths_from(
     settings: &Settings,
     threads: usize,
     base: &Path,
-    on_first_prose: &(dyn Fn() + Sync),
+    on_first_prose: Option<WarmUp>,
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
     let cwd = std::env::current_dir()?;
     for root in roots {
@@ -230,6 +202,15 @@ pub(crate) fn lint_paths_from(
     let Some((first, rest)) = roots.split_first() else {
         return Ok((Vec::new(), Stats::default()));
     };
+    let acc = Accumulator {
+        on_first_prose,
+        ..Default::default()
+    };
+    // an editor hook's single file needs no threads
+    if rest.is_empty() && first.is_file() {
+        acc.lint(first, &cwd, settings, |p| std::fs::read(p));
+        return Ok(acc.finish());
+    }
     let mut builder = WalkBuilder::new(first);
     for root in rest {
         builder.add(root);
@@ -246,7 +227,6 @@ pub(crate) fn lint_paths_from(
         });
     }
 
-    let acc = Accumulator::new(on_first_prose);
     builder.build_parallel().run(|| {
         Box::new(|entry| {
             let entry = match entry {
@@ -276,7 +256,7 @@ pub fn lint_files(
         settings,
         read,
         &std::env::current_dir()?,
-        &|| {},
+        None,
     )
 }
 
@@ -286,18 +266,26 @@ pub(crate) fn lint_files_from(
     settings: &Settings,
     read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
     base: &Path,
-    on_first_prose: &(dyn Fn() + Sync),
+    on_first_prose: Option<WarmUp>,
 ) -> anyhow::Result<(Vec<Diagnostic>, Stats)> {
     let cwd = std::env::current_dir()?;
     let ov = exclude_override(Path::new("."), exclude)?;
-    let acc = Accumulator::new(on_first_prose);
-    for path in files {
-        if ov
-            .as_ref()
-            .is_some_and(|ov| excluded(ov, &crate::paths::glob_path(&cwd, base, path), false))
-        {
-            continue;
-        }
+    let acc = Accumulator {
+        on_first_prose,
+        ..Default::default()
+    };
+    let kept: Vec<&PathBuf> = files
+        .iter()
+        .filter(|path| {
+            !ov.as_ref()
+                .is_some_and(|ov| excluded(ov, &crate::paths::glob_path(&cwd, base, path), false))
+        })
+        .collect();
+    // warm up while git reads the first file
+    kept.iter()
+        .filter_map(|path| Lang::from_path(path))
+        .for_each(|lang| acc.note_lang(lang));
+    for path in kept {
         acc.lint(path, &cwd, settings, &read);
     }
     Ok(acc.finish())
@@ -478,7 +466,7 @@ mod tests {
                 &settings,
                 1,
                 &base,
-                &|| {},
+                None,
             )
             .unwrap();
             assert_eq!(stats.files, 0);
@@ -489,7 +477,7 @@ mod tests {
             &settings,
             |_| panic!("excluded file was read"),
             &base,
-            &|| {},
+            None,
         )
         .unwrap();
         assert_eq!(stats.files, 0);
@@ -504,7 +492,15 @@ mod tests {
                 count.fetch_add(1, Ordering::Relaxed);
             };
             let roots = [fixtures.join(dir)];
-            lint_paths_from(&roots, &[], &go_settings(), 2, &fixtures, &on_first_prose).unwrap();
+            lint_paths_from(
+                &roots,
+                &[],
+                &go_settings(),
+                2,
+                &fixtures,
+                Some(&on_first_prose),
+            )
+            .unwrap();
             count.into_inner()
         };
         assert_eq!(warm_ups("go"), 0);
