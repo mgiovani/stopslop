@@ -1,6 +1,5 @@
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
-use crate::lang::Lang;
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -31,10 +30,9 @@ pub(super) fn check_email_regex(
         .iter()
         .filter(|s| !s.is_doc && looks_like_email_regex(s.text))
         .map(|s| (s.line, s.col));
-    let literals = matches!(ctx.lang, Lang::Ts | Lang::Tsx)
-        .then(|| ctx.nodes(&["regex"]))
+    let literals = ctx
+        .nodes(&["regex"])
         .into_iter()
-        .flatten()
         .filter(|node| looks_like_email_regex(ctx.node_text(node)))
         .map(|node| ctx.pos(&node));
     for (line, col) in strings.chain(literals) {

@@ -91,3 +91,25 @@ fn bare_context(lang: Lang, src: &str) -> LintContext<'_> {
         natlangs: ALL_NATLANGS,
     }
 }
+
+// parser skips CRC, so a dummy works
+pub(crate) fn png(chunks: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (chunk_type, data) in chunks {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(chunk_type.as_bytes());
+        out.extend_from_slice(data);
+        out.extend_from_slice(&[0, 0, 0, 0]);
+    }
+    out
+}
+
+pub(crate) fn text_chunk(keyword: &str, value: &str) -> Vec<u8> {
+    [keyword.as_bytes(), &[0], value.as_bytes()].concat()
+}
+
+pub(crate) fn ztxt_chunk(keyword: &str) -> Vec<u8> {
+    let compression_method = 0;
+    let header = [0, compression_method];
+    [keyword.as_bytes(), &header, b"not-real-zlib-data"].concat()
+}

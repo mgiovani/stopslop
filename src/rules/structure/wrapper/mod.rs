@@ -71,7 +71,6 @@ fn non_comment_children<'a>(node: Node<'a>) -> Vec<Node<'a>> {
         .collect()
 }
 
-// (name, parameters, body), shared by every grammar
 fn definition_parts(node: Node) -> Option<(Node, Node, Node)> {
     Some((
         node.child_by_field_name("name")?,

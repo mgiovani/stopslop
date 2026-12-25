@@ -63,7 +63,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::provenance::test_png::{png, text_chunk, ztxt_chunk};
+    use crate::testing::{png, text_chunk, ztxt_chunk};
 
     fn diagnostics_for(bytes: &[u8]) -> Vec<Diagnostic> {
         crate::testing::lint_image(&RULE, bytes)

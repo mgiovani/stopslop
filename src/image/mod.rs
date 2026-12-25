@@ -88,53 +88,9 @@ fn truncate_value(mut s: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::jpeg::{JPEG_C2PA_PREFIX, JPEG_EXIF_PREFIX, JPEG_IPTC_PREFIX, JPEG_XMP_PREFIX};
-    use super::png::PNG_SIGNATURE;
     use super::text::{latin1_lossy, printable, utf8_lossy_bounded};
     use super::*;
-
-    fn crc32(bytes: &[u8]) -> u32 {
-        let mut crc: u32 = 0xFFFF_FFFF;
-        for &b in bytes {
-            crc ^= b as u32;
-            for _ in 0..8 {
-                crc = if crc & 1 != 0 {
-                    (crc >> 1) ^ 0xEDB8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-        crc ^ 0xFFFF_FFFF
-    }
-
-    fn png(chunks: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut out = PNG_SIGNATURE.to_vec();
-        for (chunk_type, data) in chunks {
-            let type_bytes = chunk_type.as_bytes();
-            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-            out.extend_from_slice(type_bytes);
-            out.extend_from_slice(data);
-            let mut crc_input = type_bytes.to_vec();
-            crc_input.extend_from_slice(data);
-            out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
-        }
-        out
-    }
-
-    fn text_chunk(keyword: &str, value: &str) -> Vec<u8> {
-        let mut data = keyword.as_bytes().to_vec();
-        data.push(0);
-        data.extend_from_slice(value.as_bytes());
-        data
-    }
-
-    fn ztxt_chunk(keyword: &str) -> Vec<u8> {
-        let mut data = keyword.as_bytes().to_vec();
-        data.push(0);
-        data.push(0); // compression method
-        data.extend_from_slice(b"not-real-zlib-data");
-        data
-    }
+    use crate::testing::{png, text_chunk, ztxt_chunk};
 
     fn itxt_chunk(keyword: &str, compressed: bool, text: &str) -> Vec<u8> {
         let mut data = keyword.as_bytes().to_vec();
