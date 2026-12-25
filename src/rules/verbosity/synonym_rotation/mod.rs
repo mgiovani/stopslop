@@ -1,12 +1,14 @@
+mod lexicon;
+
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::is_prose;
-use crate::prose::{Block, ProseDoc};
+use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use regex::Regex;
 use std::collections::VecDeque;
-use std::sync::LazyLock;
+
+use lexicon::{members_in, SETS, SETS_PT_BR};
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP034",
@@ -19,121 +21,8 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-struct Member {
-    name: &'static str,
-    re: Regex,
-}
-
-fn set(members: &[(&'static str, &str)]) -> Vec<Member> {
-    members
-        .iter()
-        .map(|&(name, pat)| Member {
-            name,
-            re: Regex::new(&format!(r"(?i)(?-u:\b)(?:{pat})(?-u:\b)")).unwrap(),
-        })
-        .collect()
-}
-
-static SETS: LazyLock<Vec<Vec<Member>>> = LazyLock::new(|| {
-    vec![
-        set(&[
-            ("check", r"check(?:s|ed|ing)?"),
-            ("verify", r"verif(?:y|ies|ied|ying)"),
-            ("confirm", r"confirm(?:s|ed|ing)?"),
-            ("validate", r"validat(?:e|es|ed|ing)"),
-        ]),
-        set(&[
-            ("config", r"config"),
-            ("configuration", r"configurations?"),
-            ("settings", r"settings"),
-        ]),
-        set(&[
-            ("delete", r"delet(?:e|es|ed|ing)"),
-            ("remove", r"remov(?:e|es|ed|ing)"),
-        ]),
-        set(&[
-            ("run", r"run(?:s|ning)?|ran"),
-            ("execute", r"execut(?:e|es|ed|ing)"),
-            ("invoke", r"invok(?:e|es|ed|ing)"),
-            ("launch", r"launch(?:es|ed|ing)?"),
-        ]),
-        set(&[
-            ("show", r"show(?:s|ed|ing|n)?"),
-            ("display", r"display(?:s|ed|ing)?"),
-        ]),
-        // the vocabulary rule owns "utilize" and "leverage"
-        set(&[
-            ("use", r"us(?:e|es|ed|ing)"),
-            ("employ", r"employ(?:s|ed|ing)?"),
-        ]),
-        set(&[
-            ("fast", r"fast"),
-            ("quick", r"quick(?:ly)?"),
-            ("rapid", r"rapid(?:ly)?"),
-            ("speedy", r"speedy"),
-        ]),
-        set(&[
-            ("start", r"start(?:s|ed|ing)?"),
-            ("begin", r"begin(?:s|ning)?|began|begun"),
-            ("commence", r"commenc(?:e|es|ed|ing)"),
-            ("initiate", r"initiat(?:e|es|ed|ing)"),
-        ]),
-        set(&[
-            ("create", r"creat(?:e|es|ed|ing)"),
-            ("generate", r"generat(?:e|es|ed|ing)"),
-            ("produce", r"produc(?:e|es|ed|ing)"),
-        ]),
-        set(&[
-            ("change", r"chang(?:e|es|ed|ing)"),
-            ("modify", r"modif(?:y|ies|ied|ying)"),
-            ("alter", r"alter(?:s|ed|ing)?"),
-            ("adjust", r"adjust(?:s|ed|ing)?"),
-        ]),
-    ]
-});
-
-// agil omitted: ASCII boundary also matched fragil
-static SETS_PT_BR: LazyLock<Vec<Vec<Member>>> = LazyLock::new(|| {
-    vec![
-        set(&[
-            ("verificar", r"verific(?:ar|a|am|ou|ando|ado|ada)"),
-            ("validar", r"valid(?:ar|a|am|ou|ando|ado|ada)"),
-            ("conferir", r"confer(?:ir|e|em|iu|indo|ido|ida)"),
-            ("checar", r"chec(?:ar|a|am|ou|ando|ado|ada)"),
-        ]),
-        set(&[
-            ("configuração", r"configura[çc](?:[ãa]o|[õo]es)"),
-            ("ajustes", r"ajustes?"),
-            ("definições", r"defini[çc][õo]es"),
-        ]),
-        set(&[
-            ("excluir", r"exclu(?:ir|i|em|iu|indo|[íi]do|[íi]da)"),
-            ("remover", r"remov(?:er|e|em|eu|endo|ido|ida)"),
-            ("apagar", r"apag(?:ar|a|am|ou|ando|ado|ada)"),
-            ("deletar", r"delet(?:ar|a|am|ou|ando|ado|ada)"),
-        ]),
-        set(&[
-            ("executar", r"execut(?:ar|a|am|ou|ando|ado|ada)"),
-            // bare a/ada would match roda and rodada
-            ("rodar", r"rod(?:ar|am|ou|ando|ado)"),
-            ("invocar", r"invoc(?:ar|a|am|ou|ando|ado|ada)"),
-            ("disparar", r"dispar(?:ar|a|am|ou|ando|ado|ada)"),
-        ]),
-        set(&[("rápido", r"r[áa]pid[oa]s?"), ("veloz", r"veloz(?:es)?")]),
-    ]
-});
-
-// ASCII boundaries treat accented letters as edges
-fn touches_letter(masked: &str, start: usize, end: usize) -> bool {
-    let before = masked[..start].chars().next_back();
-    let after = masked[end..].chars().next();
-    before.is_some_and(char::is_alphabetic) || after.is_some_and(char::is_alphabetic)
-}
-
-// blocks are sorted and disjoint: binary search
-fn in_prose_blocks(blocks: &[Block], byte: usize) -> bool {
-    let idx = blocks.partition_point(|b| b.first_byte <= byte);
-    idx > 0 && byte < blocks[idx - 1].end_byte
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c.is_alphabetic()
 }
 
 // headingless rst needs a window to bound pooling
@@ -146,32 +35,39 @@ struct Hit {
     section: usize,
 }
 
-fn member_hits(
-    set: &[Member],
-    doc: &ProseDoc,
-    blocks: &[Block],
-    heading_starts: &[usize],
-) -> Vec<Hit> {
-    let mut hits = Vec::new();
-    for (member, Member { re, .. }) in set.iter().enumerate() {
-        for m in re
-            .find_iter(&doc.masked)
-            .filter(|m| is_prose(doc, m.start()))
-        {
-            let byte = m.start();
-            if !in_prose_blocks(blocks, byte) || touches_letter(&doc.masked, byte, m.end()) {
-                continue;
+// by set, each in byte order
+fn member_hits(doc: &ProseDoc, sets: usize) -> Vec<Vec<Hit>> {
+    let mut hits = vec![Vec::new(); sets];
+    let headings: Vec<usize> = doc.headings.iter().map(|h| h.byte_start).collect();
+    for block in doc.paragraph_blocks() {
+        let text = &doc.masked[block.first_byte..block.end_byte];
+        for word in text.split(|c| !is_word_char(c)) {
+            for (offset, set, member) in members_in(word) {
+                let start = block.first_byte + (word.as_ptr() as usize - text.as_ptr() as usize);
+                let byte = start + offset;
+                if !is_prose(doc, byte) || !stands_alone(&doc.masked, start, start + word.len()) {
+                    continue;
+                }
+                hits[set].push(Hit {
+                    byte,
+                    member,
+                    section: headings.partition_point(|&s| s <= byte),
+                });
             }
-            let section = heading_starts.partition_point(|&s| s <= byte);
-            hits.push(Hit {
-                byte,
-                member,
-                section,
-            });
         }
     }
-    hits.sort_unstable_by_key(|h| h.byte);
     hits
+}
+
+// a block may open inside a word
+fn stands_alone(masked: &str, start: usize, end: usize) -> bool {
+    !masked[..start].ends_with(is_word_char) && !masked[end..].starts_with(is_word_char)
+}
+
+fn may_rotate(hits: &[Hit], members_in_set: usize) -> bool {
+    let mut seen = vec![0; members_in_set];
+    hits.iter().for_each(|h| seen[h.member] += 1);
+    seen.iter().filter(|&&n| n >= 2).count() >= 2
 }
 
 // never index every word: O(words) memory
@@ -217,22 +113,14 @@ fn first_rotation(hits: &[Hit], masked: &str, members_in_set: usize) -> Option<V
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
-    let blocks = doc.paragraph_blocks();
-    if blocks.is_empty() {
-        return;
-    }
-    let heading_starts: Vec<usize> = doc.headings.iter().map(|h| h.byte_start).collect();
-
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-    let sets = SETS
-        .iter()
-        .filter(|_| en)
-        .chain(SETS_PT_BR.iter().filter(|_| pt_br));
+    let sets = SETS.iter().map(|set| (en, *set));
+    let sets = sets.chain(SETS_PT_BR.iter().map(|set| (pt_br, *set)));
 
-    for set in sets {
-        let hits = member_hits(set, doc, blocks, &heading_starts);
-        if hits.len() < 2 {
+    let hits = member_hits(doc, SETS.len() + SETS_PT_BR.len());
+    for ((on, set), hits) in sets.zip(hits) {
+        if !on || !may_rotate(&hits, set.len()) {
             continue;
         }
         let Some(mut qualifying) = first_rotation(&hits, &doc.masked, set.len()) else {
@@ -259,32 +147,84 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
+    use super::lexicon::{spellings, Member};
     use super::*;
     use crate::lang::Lang;
-    use crate::prose::ProseDoc;
+    use crate::prose::Block;
+    use regex::Regex;
+
+    // one regex per member over the whole text
+    fn plain_hits(doc: &ProseDoc) -> Vec<Vec<(usize, usize)>> {
+        let letter = |c: Option<char>| c.is_some_and(char::is_alphabetic);
+        let mut sets = Vec::new();
+        for set in SETS.iter().chain(SETS_PT_BR) {
+            let mut hits = Vec::new();
+            for (member, Member { pattern, .. }) in set.iter().enumerate() {
+                let re = Regex::new(&format!(r"(?i)(?-u:\b)(?:{pattern})(?-u:\b)")).unwrap();
+                for m in re.find_iter(&doc.masked) {
+                    let in_block = |b: &Block| (b.first_byte..b.end_byte).contains(&m.start());
+                    let before = doc.masked[..m.start()].chars().next_back();
+                    let after = doc.masked[m.end()..].chars().next();
+                    if is_prose(doc, m.start())
+                        && doc.paragraph_blocks().iter().any(in_block)
+                        && !letter(before)
+                        && !letter(after)
+                    {
+                        hits.push((m.start(), member));
+                    }
+                }
+            }
+            hits.sort_unstable();
+            sets.push(hits);
+        }
+        sets
+    }
 
     #[test]
-    fn in_prose_blocks_matches_brute_force_scan_for_every_byte() {
-        let src = "# Heading\n\nFirst paragraph spans one line.\n\nSecond paragraph\nspans two lines.\n\n- list item one\n- list item two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nTail paragraph after the table.\n";
-        let doc = ProseDoc::parse(src);
-        let blocks = doc.paragraph_blocks();
-        assert!(
-            blocks.len() >= 3,
-            "fixture should contain multiple prose blocks"
-        );
-
-        fn brute(blocks: &[crate::prose::Block], byte: usize) -> bool {
-            blocks
-                .iter()
-                .any(|b| byte >= b.first_byte && byte < b.end_byte)
+    fn hits_equal_one_regex_per_member() {
+        let words: Vec<String> = SETS
+            .iter()
+            .chain(SETS_PT_BR)
+            .flat_map(|set| set.iter().flat_map(|m| spellings(m.pattern)))
+            .collect();
+        let mut text = String::from("---\ntitle: check\n---\n\n# Run it\n\n");
+        let glue = [
+            " ",
+            "\u{2014}",
+            "_",
+            "1",
+            "\u{E9}",
+            "'s ",
+            ". ",
+            "\n",
+            "\n\n",
+            "\u{201D} ",
+            "\n\n- ",
+            "-",
+            " `x` ",
+            " https://run.example/use ",
+            "\u{663} ",
+            "\u{301} ",
+        ];
+        for (i, word) in words.iter().cycle().take(words.len() * 5).enumerate() {
+            let word = match i % 5 {
+                0 => word.to_uppercase(),
+                1 => word.replace('s', "\u{17F}").replace('k', "\u{212A}"),
+                2 => format!("{word}x"),
+                _ => word.clone(),
+            };
+            text.push_str(&word);
+            text.push_str(glue[(i * 7 + i / 16) % glue.len()]);
         }
-
-        for byte in 0..=src.len() {
-            assert_eq!(
-                in_prose_blocks(blocks, byte),
-                brute(blocks, byte),
-                "mismatch at byte {byte}"
-            );
+        let html = format!("<p>{}</p><li>run</li>", text.replace("\n\n", "</p><p>"));
+        for doc in [ProseDoc::parse(&text), ProseDoc::parse_html(&html)] {
+            let hits = member_hits(&doc, SETS.len() + SETS_PT_BR.len());
+            let hits: Vec<Vec<_>> = hits
+                .iter()
+                .map(|set| set.iter().map(|h| (h.byte, h.member)).collect())
+                .collect();
+            assert_eq!(hits, plain_hits(&doc));
+            assert!(hits.iter().all(|set| set.len() > 4));
         }
     }
 
