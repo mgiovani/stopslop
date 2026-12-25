@@ -19,7 +19,9 @@ use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmat
 pub(crate) use html::decode_entity;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
-pub(crate) use lines::{compute_line_col, compute_line_starts, span_contains, ColumnMemo};
+pub(crate) use lines::{
+    compute_line_col, compute_line_starts, count_words, span_contains, ColumnMemo,
+};
 use lines::{compute_line_spans, line_index};
 use panel::PanelHits;
 pub use panel::{prewarm_scan, Panel};
@@ -158,7 +160,7 @@ impl<'a> ProseDoc<'a> {
         let url_spans = scan_url_spans(&masked);
 
         let fm_end = frontmatter.map(|(_, e)| e).unwrap_or(0);
-        let words = masked[fm_end..].split_whitespace().count();
+        let words = count_words(&masked[fm_end..]);
 
         let comments = scan_visible_comments(source, &masked, &line_starts);
 
@@ -202,7 +204,7 @@ impl<'a> ProseDoc<'a> {
         url_spans.extend(scan_url_spans(&masked));
         url_spans.sort_unstable_by_key(|&(s, _)| s);
         let url_spans = merge_overlapping(url_spans);
-        let words = masked.split_whitespace().count();
+        let words = count_words(&masked);
         let columns = ColumnMemo::default();
         let text_node = |&(s, e): &(usize, usize)| {
             let (line, col) = columns.line_col(&line_starts, source, s);

@@ -77,6 +77,34 @@ pub(super) fn compute_line_spans(source: &str, line_starts: &[usize]) -> Vec<(us
         .collect()
 }
 
+// split_whitespace().count(), vectorized where a line is ASCII
+pub(crate) fn count_words(text: &str) -> usize {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if line.is_ascii() {
+                count_ascii_words(line.as_bytes())
+            } else {
+                line.split_whitespace().count()
+            }
+        })
+        .sum()
+}
+
+fn count_ascii_words(text: &[u8]) -> usize {
+    let blank = |b: u8| (b == b' ') | (b.wrapping_sub(b'\t') < 5);
+    let Some((&first, rest)) = text.split_first() else {
+        return 0;
+    };
+    let mut words = usize::from(!blank(first));
+    // a u8 counter holds one chunk
+    for (before, at) in text.chunks(255).zip(rest.chunks(255)) {
+        let openings = before.iter().zip(at);
+        let openings = openings.map(|(&b, &a)| u8::from(blank(b) & !blank(a)));
+        words += usize::from(openings.sum::<u8>());
+    }
+    words
+}
+
 pub(crate) fn span_contains(spans: &[(usize, usize)], byte: usize) -> bool {
     let idx = spans.partition_point(|&(s, _)| s <= byte);
     idx > 0 && byte < spans[idx - 1].1
@@ -95,4 +123,32 @@ pub fn first_byte_per_line(
         }
     }
     by_line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_are_counted_as_split_whitespace_counts_them() {
+        let long = "ab c\t d ".repeat(200);
+        for text in [
+            "",
+            " ",
+            "a",
+            " a ",
+            "a\u{A0}b c\nd  e",
+            "a\u{B}b\u{C}c\r\nd\u{1C}e",
+            "\n\n",
+            "x\u{2003}y\n z",
+            &long,
+            &long[1..],
+        ] {
+            assert_eq!(
+                count_words(text),
+                text.split_whitespace().count(),
+                "{text:?}"
+            );
+        }
+    }
 }

@@ -1,5 +1,6 @@
 use super::{CodeSpan, ProseDoc};
 use regex::Regex;
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -158,11 +159,19 @@ fn html_blocks(doc: &ProseDoc, ranges: &[(usize, usize)]) -> Vec<Block> {
 const CODE_PLACEHOLDER: &str = "code";
 
 // blanked code would skew openers and word counts
-fn with_code_placeholders(masked: &str, ls: usize, le: usize, code_spans: &[CodeSpan]) -> String {
-    let mut out = String::new();
+fn with_code_placeholders<'m>(
+    masked: &'m str,
+    ls: usize,
+    le: usize,
+    code_spans: &[CodeSpan],
+) -> Cow<'m, str> {
     let mut cursor = ls;
     debug_assert!(code_spans.is_sorted_by_key(|s| s.start));
     let first = code_spans.partition_point(|s| s.end <= ls);
+    if code_spans.get(first).is_none_or(|s| s.start >= le) {
+        return Cow::Borrowed(&masked[ls..le]);
+    }
+    let mut out = String::new();
     for span in code_spans[first..].iter().take_while(|s| s.start < le) {
         let (cs, ce) = (span.start.max(ls), span.end.min(le));
         out.push_str(&masked[cursor..cs]);
@@ -175,7 +184,7 @@ fn with_code_placeholders(masked: &str, ls: usize, le: usize, code_spans: &[Code
         cursor = ce;
     }
     out.push_str(&masked[cursor..le]);
-    out
+    Cow::Owned(out)
 }
 
 #[cfg(test)]

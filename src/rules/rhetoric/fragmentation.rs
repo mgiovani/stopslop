@@ -104,7 +104,7 @@ pub(crate) fn split_sentences(text: &str) -> Vec<&str> {
 }
 
 pub(crate) fn word_count(s: &str) -> usize {
-    s.split_whitespace().count()
+    crate::prose::count_words(s)
 }
 
 // sentences of a block with word counts
