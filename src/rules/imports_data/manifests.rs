@@ -20,6 +20,14 @@ fn extract_pep508_name(spec: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
+fn dep_names(list: Option<&toml::Value>) -> impl Iterator<Item = String> + '_ {
+    list.and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d.as_str().and_then(extract_pep508_name))
+        .map(|n| pep503(&n))
+}
+
 pub fn pep723_deps(source: &str) -> HashSet<String> {
     let mut body = String::new();
     let mut inside = false;
@@ -38,13 +46,7 @@ pub fn pep723_deps(source: &str) -> HashSet<String> {
     let Ok(doc) = body.parse::<toml::Value>() else {
         return HashSet::new();
     };
-    doc.get("dependencies")
-        .and_then(|v| v.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|d| d.as_str().and_then(extract_pep508_name))
-        .map(|n| pep503(&n))
-        .collect()
+    dep_names(doc.get("dependencies")).collect()
 }
 
 pub(super) fn parse_pyproject(text: &str) -> HashSet<String> {
@@ -53,27 +55,12 @@ pub(super) fn parse_pyproject(text: &str) -> HashSet<String> {
         return set;
     };
     let project = doc.get("project");
-    if let Some(deps) = project
-        .and_then(|p| p.get("dependencies"))
-        .and_then(|v| v.as_array())
-    {
-        for d in deps {
-            if let Some(name) = d.as_str().and_then(extract_pep508_name) {
-                set.insert(pep503(&name));
-            }
-        }
-    }
+    set.extend(dep_names(project.and_then(|p| p.get("dependencies"))));
     if let Some(groups) = project
         .and_then(|p| p.get("optional-dependencies"))
         .and_then(|v| v.as_table())
     {
-        for arr in groups.values().filter_map(|v| v.as_array()) {
-            for d in arr {
-                if let Some(name) = d.as_str().and_then(extract_pep508_name) {
-                    set.insert(pep503(&name));
-                }
-            }
-        }
+        set.extend(groups.values().flat_map(|group| dep_names(Some(group))));
     }
     set
 }

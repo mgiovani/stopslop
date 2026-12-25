@@ -203,6 +203,15 @@ dependencies = [
     }
 
     #[test]
+    fn pyproject_optional_dependencies_are_declared() {
+        let text = "[project.optional-dependencies]\ndev = [\"Py_Test>=8\"]\ndocs = [\"sphinx\"]\n";
+        assert_eq!(
+            parse_pyproject(text),
+            HashSet::from(["py-test".into(), "sphinx".into()])
+        );
+    }
+
+    #[test]
     fn requirements_txt_parses_lines() {
         let text = "requests==2.28.0\nclick>=8.0,<9.0\nDjango[postgres]\n# a comment\n-r other.txt\ngit+https://github.com/user/repo.git@v1.0#egg=mylib\n";
         let deps = parse_requirements(text);
