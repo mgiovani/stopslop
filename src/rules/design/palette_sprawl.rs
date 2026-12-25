@@ -1,11 +1,9 @@
-use super::{is_gradient_stop, report};
+use super::{hue_utility, is_gradient_stop, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
 use crate::style::ClassToken;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP063",
@@ -18,12 +16,44 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static HUE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^(?:text|bg|border(?:-[xytrblse])?|(?:inset-)?ring(?:-offset)?|inset-shadow|fill|stroke|outline|decoration|accent|caret|divide|shadow|placeholder|from|via|to)-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?-u:\d+)(?:/.*)?$",
+const HUES: [&str; 17] = [
+    "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
+    "indigo", "violet", "purple", "fuchsia", "pink", "rose",
+];
+
+fn takes_a_color(prefix: &str) -> bool {
+    matches!(
+        prefix,
+        "text"
+            | "bg"
+            | "border"
+            | "ring"
+            | "ring-offset"
+            | "inset-ring"
+            | "inset-ring-offset"
+            | "inset-shadow"
+            | "fill"
+            | "stroke"
+            | "outline"
+            | "decoration"
+            | "accent"
+            | "caret"
+            | "divide"
+            | "shadow"
+            | "placeholder"
+            | "from"
+            | "via"
+            | "to"
+            | "border-x"
+            | "border-y"
+            | "border-t"
+            | "border-r"
+            | "border-b"
+            | "border-l"
+            | "border-s"
+            | "border-e"
     )
-    .unwrap()
-});
+}
 
 const MAX_HUES: usize = 4;
 // the violet rules already flag these tokens
@@ -31,9 +61,8 @@ const OWNED: [&str; 3] = ["indigo", "violet", "purple"];
 const FIX: &str = "keep to the brand hues and status colors";
 
 fn hue<'a>(token: &ClassToken<'a>) -> Option<&'a str> {
-    HUE.captures(token.utility)
-        .and_then(|c| c.get(1))
-        .map(|m| m.as_str())
+    let (prefix, name) = hue_utility(token.utility)?;
+    (HUES.contains(&name) && takes_a_color(prefix)).then_some(name)
 }
 
 fn anchor<'t, 'a>(
@@ -91,6 +120,75 @@ mod tests {
     }
 
     const FOUR: &str = "bg-red-500 text-blue-500 border-green-500 ring-amber-500";
+
+    #[test]
+    fn hue_reads_what_the_tailwind_pattern_reads() {
+        let pattern = regex::Regex::new(
+            r"^(?:text|bg|border(?:-[xytrblse])?|(?:inset-)?ring(?:-offset)?|inset-shadow|fill|stroke|outline|decoration|accent|caret|divide|shadow|placeholder|from|via|to)-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?-u:\d+)(?:/.*)?$",
+        )
+        .unwrap();
+        let mut prefixes: Vec<String> = [
+            "text",
+            "bg",
+            "ring",
+            "ring-offset",
+            "inset-ring",
+            "inset-ring-offset",
+            "inset-shadow",
+            "inset",
+            "fill",
+            "stroke",
+            "outline",
+            "decoration",
+            "accent",
+            "caret",
+            "divide",
+            "shadow",
+            "placeholder",
+            "from",
+            "via",
+            "to",
+            "border",
+            "border-",
+            "border-xy",
+            "",
+            "bg-foo",
+            "-bg",
+            "gap",
+            "TEXT",
+        ]
+        .map(String::from)
+        .to_vec();
+        prefixes.extend(('a'..='z').map(|side| format!("border-{side}")));
+        for prefix in &prefixes {
+            for name in HUES.into_iter().chain(["gray", "", "Red"]) {
+                for tail in [
+                    "-500",
+                    "-5",
+                    "-",
+                    "",
+                    "-500/50",
+                    "-/50",
+                    "-500/a-1/b",
+                    "-500-",
+                    "-٣",
+                    "-5a",
+                ] {
+                    let utility = format!("{prefix}-{name}{tail}");
+                    let token = ClassToken {
+                        text: &utility,
+                        start: 0,
+                        variant: "",
+                        utility: &utility,
+                    };
+                    let expected = pattern
+                        .captures(&utility)
+                        .map(|c| c.get(1).unwrap().as_str());
+                    assert_eq!(hue(&token), expected, "{utility}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn flags_the_first_token_of_the_fifth_hue_once() {
