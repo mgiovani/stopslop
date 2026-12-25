@@ -42,27 +42,20 @@ const MAX_FIELD_BYTES: usize = 64 * 1024;
 
 impl ImageDoc {
     pub fn parse(bytes: &[u8]) -> Option<ImageDoc> {
-        if bytes.starts_with(&PNG_SIGNATURE) {
-            Some(ImageDoc {
-                format: ImageFormat::Png,
-                fields: parse_png(bytes),
-                bytes: bytes.to_vec(),
-            })
+        let (format, fields) = if bytes.starts_with(&PNG_SIGNATURE) {
+            (ImageFormat::Png, parse_png(bytes))
         } else if bytes.starts_with(&[0xFF, 0xD8]) {
-            Some(ImageDoc {
-                format: ImageFormat::Jpeg,
-                fields: parse_jpeg(bytes),
-                bytes: bytes.to_vec(),
-            })
+            (ImageFormat::Jpeg, parse_jpeg(bytes))
         } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-            Some(ImageDoc {
-                format: ImageFormat::WebP,
-                fields: parse_webp(bytes),
-                bytes: bytes.to_vec(),
-            })
+            (ImageFormat::WebP, parse_webp(bytes))
         } else {
-            None
-        }
+            return None;
+        };
+        Some(ImageDoc {
+            format,
+            fields,
+            bytes: bytes.to_vec(),
+        })
     }
 }
 
