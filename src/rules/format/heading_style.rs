@@ -1,6 +1,7 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
+use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -125,7 +126,7 @@ fn is_title_case_heading(text: &str, use_pt_br: bool) -> bool {
 }
 
 // masked inline code manufactures false marker positions
-fn marker_run(doc: &crate::prose::ProseDoc, ctx: &LintContext, re: &Regex) -> Option<usize> {
+fn marker_run(doc: &ProseDoc, ctx: &LintContext, re: &Regex) -> Option<usize> {
     let mut lines = 0usize;
     let mut first = None;
     for m in re.find_iter(&doc.masked) {
@@ -139,23 +140,7 @@ fn marker_run(doc: &crate::prose::ProseDoc, ctx: &LintContext, re: &Regex) -> Op
     (lines >= 2).then(|| first.unwrap())
 }
 
-fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    let Some(doc) = ctx.prose else { return };
-    let use_pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-
-    for (re, message) in [
-        (&*EMOJI_MARKER_RE, "emoji used as heading / list marker"),
-        (
-            &*SYMBOL_MARKER_RE,
-            "technical symbol used as heading / list marker",
-        ),
-    ] {
-        if let Some(byte) = marker_run(doc, ctx, re) {
-            let (line, col) = doc.line_col(byte);
-            out.push(Diagnostic::at(rule, ctx, line, col, message.to_string()));
-        }
-    }
-
+fn title_case_run(doc: &ProseDoc, use_pt_br: bool) -> Option<(usize, String)> {
     let eligible: Vec<_> = doc
         .headings
         .iter()
@@ -170,24 +155,19 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         .find_iter(&doc.masked)
         .any(|m| !doc.in_heading(m.start()) && !doc.in_frontmatter(m.start()));
 
-    if h >= 3 && title_cased * 100 >= 75 * h && guard {
-        if let Some(first) = eligible
-            .iter()
-            .find(|h| is_title_case_heading(&h.text, use_pt_br))
-        {
-            let (line, col) = doc.line_col(first.byte_start);
-            out.push(Diagnostic::at(
-                rule,
-                ctx,
-                line,
-                col,
-                format!("title-case headings ({title_cased} of {h} headings)"),
-            ));
-        }
+    if h < 3 || title_cased * 100 < 75 * h || !guard {
+        return None;
     }
+    let first = eligible
+        .iter()
+        .find(|h| is_title_case_heading(&h.text, use_pt_br))?;
+    let message = format!("title-case headings ({title_cased} of {h} headings)");
+    Some((first.byte_start, message))
+}
 
+fn thin_sections(doc: &ProseDoc, source: &str, use_pt_br: bool) -> Option<(usize, usize)> {
     if doc.paragraphs.is_some() {
-        return;
+        return None;
     }
     let first_h1 = doc.headings.iter().position(|hd| hd.level == 1);
     let mut thin_count = 0usize;
@@ -212,7 +192,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             .get(i + 1)
             .map_or(doc.masked.len(), |next| next.byte_start)
             .max(body_start);
-        let raw_body = &ctx.source[body_start..body_end];
+        let raw_body = &source[body_start..body_end];
         if raw_body.contains("```")
             || raw_body.contains("~~~")
             || TABLE_SEPARATOR_RE.is_match(raw_body)
@@ -227,8 +207,33 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             first_thin_byte.get_or_insert(h.byte_start);
         }
     }
-    if thin_count >= 2 {
-        let (line, col) = doc.line_col(first_thin_byte.unwrap());
+    (thin_count >= 2).then(|| (first_thin_byte.unwrap(), thin_count))
+}
+
+fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
+    let Some(doc) = ctx.prose else { return };
+    let use_pt_br = ctx.natlangs.contains(&NatLang::PtBr);
+
+    for (re, message) in [
+        (&*EMOJI_MARKER_RE, "emoji used as heading / list marker"),
+        (
+            &*SYMBOL_MARKER_RE,
+            "technical symbol used as heading / list marker",
+        ),
+    ] {
+        if let Some(byte) = marker_run(doc, ctx, re) {
+            let (line, col) = doc.line_col(byte);
+            out.push(Diagnostic::at(rule, ctx, line, col, message.to_string()));
+        }
+    }
+
+    if let Some((byte, message)) = title_case_run(doc, use_pt_br) {
+        let (line, col) = doc.line_col(byte);
+        out.push(Diagnostic::at(rule, ctx, line, col, message));
+    }
+
+    if let Some((byte, thin_count)) = thin_sections(doc, ctx.source, use_pt_br) {
+        let (line, col) = doc.line_col(byte);
         out.push(Diagnostic::at(
             rule,
             ctx,
