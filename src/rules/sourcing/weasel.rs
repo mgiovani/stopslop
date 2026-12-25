@@ -1,12 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
 use crate::prose::hits::starts;
+use crate::prose::{first_byte_per_line, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP025",
@@ -19,40 +17,25 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static WEASEL_ATTRIBUTION_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(experts (?:agree|say)|studies (?:show|suggest)|research (?:shows|suggests|indicates)|industry reports suggest|many (?:argue|believe)|some (?:say|argue)|it is widely regarded as|widely considered|widely regarded as|it is believed that|critics argue|analysts predict|reports indicate|sources say|it is often said|observers have (?:cited|noted)|several sources|several publications|many have (?:argued|noted|suggested)|it has been (?:suggested|argued|noted)|commentators (?:say|note|argue)|proponents (?:argue|say)|detractors (?:argue|say))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static WEASEL_ATTRIBUTION_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(experts (?:agree|say)|studies (?:show|suggest)|research (?:shows|suggests|indicates)|industry reports suggest|many (?:argue|believe)|some (?:say|argue)|it is widely regarded as|widely considered|widely regarded as|it is believed that|critics argue|analysts predict|reports indicate|sources say|it is often said|observers have (?:cited|noted)|several sources|several publications|many have (?:argued|noted|suggested)|it has been (?:suggested|argued|noted)|commentators (?:say|note|argue)|proponents (?:argue|say)|detractors (?:argue|say))(?-u:\b)",
+]);
 
 // accented e defeats a leading ASCII boundary
-static WEASEL_ATTRIBUTION_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?:(?-u:\b)(?:especialistas (?:afirmam|concordam|apontam|dizem|recomendam)|pesquisas (?:mostram|indicam|sugerem|apontam|revelam)|a ci[êe]ncia (?:mostra|comprova)|muitos (?:acreditam|argumentam|afirmam|defendem)|analistas (?:preveem|apontam|afirmam)|relat[óo]rios (?:indicam|apontam)|fontes (?:afirmam|dizem|indicam|apontam)|costuma-se dizer|observadores (?:notaram|apontam|destacam)|diversas fontes|tem sido (?:sugerido|argumentado|apontado|dito)|comentaristas (?:dizem|apontam|argumentam)|defensores (?:argumentam|afirmam)|de acordo com especialistas)(?-u:\b)|[ée] amplamente (?:considerad|reconhecid|aceit)[oa]s?(?-u:\b))",
-    )
-    .unwrap()
-});
+pub(crate) static WEASEL_ATTRIBUTION_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?:(?-u:\b)(?:especialistas (?:afirmam|concordam|apontam|dizem|recomendam)|pesquisas (?:mostram|indicam|sugerem|apontam|revelam)|a ci[êe]ncia (?:mostra|comprova)|muitos (?:acreditam|argumentam|afirmam|defendem)|analistas (?:preveem|apontam|afirmam)|relat[óo]rios (?:indicam|apontam)|fontes (?:afirmam|dizem|indicam|apontam)|costuma-se dizer|observadores (?:notaram|apontam|destacam)|diversas fontes|tem sido (?:sugerido|argumentado|apontado|dito)|comentaristas (?:dizem|apontam|argumentam)|defensores (?:argumentam|afirmam)|de acordo com especialistas)(?-u:\b)|[ée] amplamente (?:considerad|reconhecid|aceit)[oa]s?(?-u:\b))",
+]);
 
-static NOTABILITY_NAME_DROP_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?-u:\b)(?:cited|covered|featured) (?:in|by) [A-Z][\w& ]+(?:, (?:and )?[A-Z][\w& ]+){2,}",
-    )
-    .unwrap()
-});
+pub(crate) static NOTABILITY_NAME_DROP_RE: Panel = Panel::new(&[
+    r"(?-u:\b)(?:cited|covered|featured) (?:in|by) [A-Z][\w& ]+(?:, (?:and )?[A-Z][\w& ]+){2,}",
+]);
 
-static LINE_CITATION_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\[[^\]\n]*\]\([^)\n]*\)|https?://\S+|\[\^[^\]\n]+\]|\[[^\]\n]+\]_|\([^()\n]*(?-u:\b)(?:19|20)\d{2}(?-u:\b)[^()\n]*\)",
-    )
-    .unwrap()
-});
+pub(crate) static LINE_CITATION_RE: Panel = Panel::new(&[
+    r"\[[^\]\n]*\]\([^)\n]*\)|https?://\S+|\[\^[^\]\n]+\]|\[[^\]\n]+\]_|\([^()\n]*(?-u:\b)(?:19|20)\d{2}(?-u:\b)[^()\n]*\)",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-
-    let cited_lines: HashSet<usize> = LINE_CITATION_RE
-        .find_iter(&doc.masked)
-        .map(|m| doc.line_col(m.start()).0)
-        .collect();
 
     let mut attribution: HashSet<usize> = HashSet::new();
     let mut name_drop: HashSet<usize> = HashSet::new();
@@ -63,6 +46,16 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     if ctx.natlangs.contains(&NatLang::PtBr) {
         attribution.extend(starts(doc, &WEASEL_ATTRIBUTION_PT_BR));
     }
+
+    if attribution.is_empty() && name_drop.is_empty() {
+        return;
+    }
+
+    let cited_lines: HashSet<usize> = LINE_CITATION_RE
+        .find_in(doc)
+        .iter()
+        .map(|m| doc.line_col(m.start()).0)
+        .collect();
 
     let bytes = attribution
         .iter()

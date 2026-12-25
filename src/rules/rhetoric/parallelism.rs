@@ -1,11 +1,11 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::hits::matches;
-use crate::prose::ProseDoc;
+use crate::prose::hits::is_prose;
+use crate::prose::{Panel, ProseDoc};
 use crate::prose_words::{CLAUSE_MARKER, NEGATIVE_PARALLELISM, RULE_OF_THREE, TRAILING_PARTICIPLE};
 use crate::registry::RuleDef;
-use regex::Regex;
+use regex::{Match, Regex};
 use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
@@ -20,18 +20,14 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // Unicode word boundary forces the slow engine
-static RULE_OF_THREE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(?:\w+\s+){0,3}\w+,\s+(?:\w+\s+){0,3}\w+,\s+(?:e|ou)\s+(?:\w+\s+){0,3}\w+(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RULE_OF_THREE_PT_BR: Panel = Panel::new(&[
+    r"(?-u:\b)(?:\w+\s+){0,3}\w+,\s+(?:\w+\s+){0,3}\w+,\s+(?:e|ou)\s+(?:\w+\s+){0,3}\w+(?-u:\b)",
+]);
 
 // punctuation lead rejects mid-sentence human lists
-static TRIAD_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?-u:\b)\p{Ll}{4,}(?:\s\p{Ll}{2,})?,\s+\p{Ll}{4,}(?:\s\p{Ll}{2,})?\s+(?:e|ou)\s+\p{Ll}{4,}(?:\s\p{Ll}{2,})?(?:[.,;:!?)]|\s+(?:que|para|com|em|no|na|de|do|da)(?-u:\b))",
-    )
-    .unwrap()
-});
+pub(crate) static TRIAD_PT_BR: Panel = Panel::new(&[
+    r"(?-u:\b)\p{Ll}{4,}(?:\s\p{Ll}{2,})?,\s+\p{Ll}{4,}(?:\s\p{Ll}{2,})?\s+(?:e|ou)\s+\p{Ll}{4,}(?:\s\p{Ll}{2,})?(?:[.,;:!?)]|\s+(?:que|para|com|em|no|na|de|do|da)(?-u:\b))",
+]);
 
 // a leading preposition marks an aside
 static APPOSITIVE_LEAD_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
@@ -44,20 +40,14 @@ static CLAUSE_MARKER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 // bare mas is ordinary clarification; require sim
-static NEGATIVE_PARALLELISM_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)((?-u:\b)n[ãa]o (?:s[óo]|apenas|somente) [^.?!\n]{0,80}?(?-u:\b)mas(?-u:\b)(\s+(também|ainda))?|(?-u:\b)n[ãa]o [ée] (um|uma )?[^.?!\n]{0,60}?,\s*mas sim(?-u:\b)(\s+(um|uma))?|(?-u:\b)mais do que(?-u:\b)[^.?!\n]{0,60}?,\s*é )",
-    )
-    .unwrap()
-});
+pub(crate) static NEGATIVE_PARALLELISM_PT_BR: Panel = Panel::new(&[
+    r"(?i)((?-u:\b)n[ãa]o (?:s[óo]|apenas|somente) [^.?!\n]{0,80}?(?-u:\b)mas(?-u:\b)(\s+(também|ainda))?|(?-u:\b)n[ãa]o [ée] (um|uma )?[^.?!\n]{0,60}?,\s*mas sim(?-u:\b)(\s+(um|uma))?|(?-u:\b)mais do que(?-u:\b)[^.?!\n]{0,60}?,\s*é )",
+]);
 
 // closed list: any -ndo also matches quando
-static TRAILING_PARTICIPLE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i),\s+(refor[çc]ando|destacando|mostrando|demonstrando|evidenciando|contribuindo|promovendo)(?-u:\b)[^.!?\n]{3,80}[.!?]",
-    )
-    .unwrap()
-});
+pub(crate) static TRAILING_PARTICIPLE_PT_BR: Panel = Panel::new(&[
+    r"(?i),\s+(refor[çc]ando|destacando|mostrando|demonstrando|evidenciando|contribuindo|promovendo)(?-u:\b)[^.!?\n]{3,80}[.!?]",
+]);
 
 fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usize>); 3] {
     let mut tricolons = (0usize, None);
@@ -67,9 +57,11 @@ fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usi
     if natlangs.contains(&NatLang::En) {
         tricolons = merge_counts(
             tricolons,
-            count_scoped_filtered(doc, &RULE_OF_THREE, |m, r| {
-                is_rhetorical_tricolon(m, r, &CLAUSE_MARKER)
-            }),
+            count_scoped_filtered(
+                doc,
+                after_commas(doc, &RULE_OF_THREE, &["and", "or"], 1),
+                |m, r| is_rhetorical_tricolon(m, r, &CLAUSE_MARKER),
+            ),
         );
         negatives = merge_counts(negatives, count_scoped(doc, &NEGATIVE_PARALLELISM));
         participles = merge_counts(participles, count_scoped(doc, &TRAILING_PARTICIPLE));
@@ -77,18 +69,24 @@ fn count_shapes(doc: &ProseDoc<'_>, natlangs: &[NatLang]) -> [(usize, Option<usi
     if natlangs.contains(&NatLang::PtBr) {
         tricolons = merge_counts(
             tricolons,
-            count_scoped_filtered(doc, &RULE_OF_THREE_PT_BR, |m, r| {
-                let middle = m[r.clone()].split(',').nth(1).unwrap_or("");
-                is_rhetorical_tricolon(m, r, &CLAUSE_MARKER_PT_BR)
-                    && !APPOSITIVE_LEAD_PT_BR.is_match(middle)
-                    && !is_single_letter_item(middle)
-            }),
+            count_scoped_filtered(
+                doc,
+                after_commas(doc, &RULE_OF_THREE_PT_BR, &["e", "ou"], 1),
+                |m, r| {
+                    let middle = m[r.clone()].split(',').nth(1).unwrap_or("");
+                    is_rhetorical_tricolon(m, r, &CLAUSE_MARKER_PT_BR)
+                        && !APPOSITIVE_LEAD_PT_BR.is_match(middle)
+                        && !is_single_letter_item(middle)
+                },
+            ),
         );
         tricolons = merge_counts(
             tricolons,
-            count_scoped_filtered(doc, &TRIAD_PT_BR, |m, r| {
-                led_by_punctuation(m, r.start) && !CLAUSE_MARKER_PT_BR.is_match(&m[r])
-            }),
+            count_scoped_filtered(
+                doc,
+                after_commas(doc, &TRIAD_PT_BR, &["e", "ou"], 3),
+                |m, r| led_by_punctuation(m, r.start) && !CLAUSE_MARKER_PT_BR.is_match(&m[r]),
+            ),
         );
         negatives = merge_counts(negatives, count_scoped(doc, &NEGATIVE_PARALLELISM_PT_BR));
         participles = merge_counts(participles, count_scoped(doc, &TRAILING_PARTICIPLE_PT_BR));
@@ -130,8 +128,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     ));
 }
 
-fn count_scoped(doc: &ProseDoc<'_>, re: &Regex) -> (usize, Option<usize>) {
-    count_scoped_filtered(doc, re, |_, _| true)
+fn count_scoped(doc: &ProseDoc<'_>, panel: &Panel) -> (usize, Option<usize>) {
+    count_scoped_filtered(doc, panel.find_in(doc), |_, _| true)
 }
 
 fn merge_counts(
@@ -141,13 +139,32 @@ fn merge_counts(
     (acc.0 + next.0, [acc.1, next.1].into_iter().flatten().min())
 }
 
+// the conjunction opens within `words` of a comma
+fn after_commas<'h>(
+    doc: &'h ProseDoc,
+    panel: &Panel,
+    conjunctions: &[&str],
+    words: usize,
+) -> Vec<Match<'h>> {
+    let commas = doc.masked.match_indices(',').map(|(i, _)| i + 1);
+    let near: Vec<usize> = commas
+        .filter(|&end| {
+            let mut next = doc.masked[end..].split_whitespace().take(words);
+            next.any(|word| conjunctions.contains(&word))
+        })
+        .collect();
+    panel.find_near(doc, &near)
+}
+
 fn count_scoped_filtered(
     doc: &ProseDoc<'_>,
-    re: &Regex,
+    hits: Vec<Match>,
     keep: impl Fn(&str, std::ops::Range<usize>) -> bool,
 ) -> (usize, Option<usize>) {
-    let mut hits = matches(doc, re)
-        .filter(|m| !doc.in_heading(m.start()) && keep(&doc.masked, m.range()))
+    let mut hits = hits
+        .into_iter()
+        .filter(|m| is_prose(doc, m.start()) && !doc.in_heading(m.start()))
+        .filter(|m| keep(&doc.masked, m.range()))
         .map(|m| m.start());
     let first = hits.next();
     (usize::from(first.is_some()) + hits.count(), first)
@@ -410,5 +427,26 @@ mod tests {
 
         let en_positive = "The output should be clear, concise, and correct.\n\nThe architecture is scalable, maintainable, and robust.\n\nIt suits solo developers, growing startups, or established enterprises.\n";
         assert!(diagnostics_for_natlangs(en_positive, &[NatLang::PtBr]).is_empty());
+    }
+
+    #[test]
+    fn tricolons_near_commas_equal_a_full_scan() {
+        let text = "We ship fast, clean,\nand small builds. Uma casa, dois carros, e tr\u{EA}s \
+                    gatos; r\u{E1}pido, simples e barato. x_a, b,  or\u{A0}c, d, and e, or f. \
+                    bela, casa nova ou velha, a,b, and c\n\n1, 2,\n\nand 3";
+        for text in [text.to_string(), text.repeat(3), text.replace(' ', "\n")] {
+            let doc = ProseDoc::parse(&text);
+            for (panel, words, within) in [
+                (&RULE_OF_THREE, ["and", "or"], 1),
+                (&RULE_OF_THREE_PT_BR, ["e", "ou"], 1),
+                (&TRIAD_PT_BR, ["e", "ou"], 3),
+            ] {
+                let near = after_commas(&doc, panel, &words, within);
+                let near: Vec<_> = near.iter().map(Match::range).collect();
+                let plain: Vec<_> = panel.find_iter(&doc.masked).map(|m| m.range()).collect();
+                assert_eq!(near, plain);
+                assert!(!plain.is_empty());
+            }
+        }
     }
 }

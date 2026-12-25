@@ -3,6 +3,8 @@ mod code;
 pub(crate) mod hits;
 mod html;
 mod lines;
+mod literals;
+mod panel;
 mod structure;
 mod tags;
 mod urls;
@@ -16,6 +18,8 @@ use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{compute_line_col, compute_line_starts, span_contains, ColumnMemo};
 use lines::{compute_line_spans, line_index};
+use panel::PanelHits;
+pub use panel::{prewarm_scan, Panel};
 use structure::{scan_headings, scan_list_blocks};
 use tags::{blank_template_syntax, detect_html_lang, scan_visible_comments};
 pub(crate) use urls::merge_overlapping;
@@ -74,6 +78,7 @@ pub struct ProseDoc<'a> {
     pub style_ranges: Vec<(usize, usize)>,
     pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
     blocks: OnceCell<Vec<Block>>,
+    panel_hits: OnceCell<Option<PanelHits>>,
     line_starts: Vec<usize>, // byte offset of each line start; for line_col
     col_memo: ColumnMemo,
     // count in source: blanked multibyte chars widen masked
@@ -102,6 +107,7 @@ impl<'a> ProseDoc<'a> {
             style_ranges: Vec::new(),
             hidden_style_attrs: Vec::new(),
             blocks: OnceCell::new(),
+            panel_hits: OnceCell::new(),
             line_starts,
             col_memo: ColumnMemo::default(),
             source,

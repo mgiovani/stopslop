@@ -3,6 +3,7 @@ pub mod design;
 pub mod format;
 pub mod imports_data;
 pub mod opinionated;
+pub(crate) mod panels;
 pub mod provenance;
 pub mod rhetoric;
 pub mod sourcing;

@@ -1,7 +1,7 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::hits::matches;
+use crate::prose::hits::is_prose;
 use crate::prose::{Block, ProseDoc};
 use crate::registry::RuleDef;
 use regex::Regex;
@@ -154,7 +154,10 @@ fn member_hits(
 ) -> Vec<Hit> {
     let mut hits = Vec::new();
     for (member, Member { re, .. }) in set.iter().enumerate() {
-        for m in matches(doc, re) {
+        for m in re
+            .find_iter(&doc.masked)
+            .filter(|m| is_prose(doc, m.start()))
+        {
             let byte = m.start();
             if !in_prose_blocks(blocks, byte) || touches_letter(&doc.masked, byte, m.end()) {
                 continue;

@@ -1,12 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
 use crate::prose::hits::{matches, starts};
+use crate::prose::{first_byte_per_line, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP024",
@@ -19,30 +17,24 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static IMPORTANCE_PUFFERY_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(marks? a pivotal moment|marked a pivotal moment|marks? a turning point|marked a turning point|solidif(?:ies|ied) its position|cements? its place|cemented its place|underscores? its significance|underscored its significance|represents? a significant milestone|represented a significant milestone|highlights? the importance of|highlighted the importance of|reflects? a broader shift|reflected a broader shift|is poised to revolutionize|are poised to revolutionize|sets? a new standard for|set a new standard for|is a reminder of|is a reminder that|symboliz(?:es|ing) its (?:ongoing|enduring|lasting)|setting the stage for|a key turning point|an indelible mark|is deeply rooted in|remains deeply rooted in|represents? a shift|marks? a shift|the focal point)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static IMPORTANCE_PUFFERY_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(marks? a pivotal moment|marked a pivotal moment|marks? a turning point|marked a turning point|solidif(?:ies|ied) its position|cements? its place|cemented its place|underscores? its significance|underscored its significance|represents? a significant milestone|represented a significant milestone|highlights? the importance of|highlighted the importance of|reflects? a broader shift|reflected a broader shift|is poised to revolutionize|are poised to revolutionize|sets? a new standard for|set a new standard for|is a reminder of|is a reminder that|symboliz(?:es|ing) its (?:ongoing|enduring|lasting)|setting the stage for|a key turning point|an indelible mark|is deeply rooted in|remains deeply rooted in|represents? a shift|marks? a shift|the focal point)(?-u:\b)",
+]);
 
 // accented e cannot follow an ASCII boundary
-static IMPORTANCE_PUFFERY_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:marc(?:a|ou|am) um (?:momento|ponto) (?:decisivo|crucial|de virada|de inflex[ãa]o)|representa(?:m)? um marco (?:significativo|importante|hist[óo]rico)|consolid(?:a|ou|am) (?:sua|a sua|a) posi[çc][ãa]o|(?:destaca|ressalta|refor[çc]a|evidencia)(?:m)? a import[âa]ncia d[eoa]|reflete(?:m)? uma mudan[çc]a (?:mais ampla|maior)|est[áa] prestes a revolucionar|estabelece(?:m)? um novo padr[ãa]o|serve como um lembrete de que|abre(?:m)? caminho para|prepar(?:a|ou|am) o terreno para|(?:est[áa]|permanece) profundamente enraizad[oa]|representa(?:m)? uma mudan[çc]a de paradigma|o ponto focal)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static IMPORTANCE_PUFFERY_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:marc(?:a|ou|am) um (?:momento|ponto) (?:decisivo|crucial|de virada|de inflex[ãa]o)|representa(?:m)? um marco (?:significativo|importante|hist[óo]rico)|consolid(?:a|ou|am) (?:sua|a sua|a) posi[çc][ãa]o|(?:destaca|ressalta|refor[çc]a|evidencia)(?:m)? a import[âa]ncia d[eoa]|reflete(?:m)? uma mudan[çc]a (?:mais ampla|maior)|est[áa] prestes a revolucionar|estabelece(?:m)? um novo padr[ãa]o|serve como um lembrete de que|abre(?:m)? caminho para|prepar(?:a|ou|am) o terreno para|(?:est[áa]|permanece) profundamente enraizad[oa]|representa(?:m)? uma mudan[çc]a de paradigma|o ponto focal)(?-u:\b)",
+]);
 
 // requiring the article spares serves as expected
-static FAKE_STRONG_VERB_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?-u:\b)(?:serves?|acts?|functions?|stands?|boasts?) as an? (?:\w+ ){0,2}\w+(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static FAKE_STRONG_VERB_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:serves?|acts?|functions?|stands?|boasts?) as an? (?:\w+ ){0,2}\w+(?-u:\b)",
+]);
 
 // nested double of separates from ordinary ranges
-static FAUX_SCALE_RANGE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)from (?:the )?(?:\w+ ){0,3}\w+ of (?:the )?(?:\w+ ){0,3}\w+ to (?:the )?(?:\w+ ){0,3}\w+ of (?:the )?(?:\w+ ){0,3}\w+(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static FAUX_SCALE_RANGE_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)from (?:the )?(?:\w+ ){0,3}\w+ of (?:the )?(?:\w+ ){0,3}\w+ to (?:the )?(?:\w+ ){0,3}\w+ of (?:the )?(?:\w+ ){0,3}\w+(?-u:\b)",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };

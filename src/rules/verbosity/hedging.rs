@@ -2,10 +2,9 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::{matches, Tally};
+use crate::prose::Panel;
 use crate::prose_words::{ADJACENT_HEDGE_STACK, HEDGE_PHRASES};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP015",
@@ -19,26 +18,20 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // accented e-acute alternatives drop the leading boundary
-static HEDGE_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?:(?-u:\b)(?:vale (?:a pena )?(?:ressaltar|destacar|lembrar|mencionar|notar)|de certa forma|de certo modo|em certa medida|at[ée] certo ponto|de alguma (?:forma|maneira)|a princ[íi]pio|em tese|na maioria dos casos|pode(?:-se)? dizer que|de um modo geral|de maneira geral|via de regra|tende a ser|um tanto(?: quanto)?)(?-u:\b)|(?:[ée] (?:importante|v[áa]lido|interessante) (?:ressaltar|destacar|notar|lembrar|mencionar|observar)|[ée] poss[íi]vel que)(?-u:\b))",
-    )
-    .unwrap()
-});
+pub(crate) static HEDGE_PHRASES_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?:(?-u:\b)(?:vale (?:a pena )?(?:ressaltar|destacar|lembrar|mencionar|notar)|de certa forma|de certo modo|em certa medida|at[ée] certo ponto|de alguma (?:forma|maneira)|a princ[íi]pio|em tese|na maioria dos casos|pode(?:-se)? dizer que|de um modo geral|de maneira geral|via de regra|tende a ser|um tanto(?: quanto)?)(?-u:\b)|(?:[ée] (?:importante|v[áa]lido|interessante) (?:ressaltar|destacar|notar|lembrar|mencionar|observar)|[ée] poss[íi]vel que)(?-u:\b))",
+]);
 
-static ADJACENT_HEDGE_STACK_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?-u:\b)(?:pode(?:ria)? (?:potencialmente|possivelmente|talvez|eventualmente)|talvez (?:possivelmente|potencialmente|eventualmente)|provavelmente (?:talvez|possivelmente)|em geral,? geralmente)(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static ADJACENT_HEDGE_STACK_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:pode(?:ria)? (?:potencialmente|possivelmente|talvez|eventualmente)|talvez (?:possivelmente|potencialmente|eventualmente)|provavelmente (?:talvez|possivelmente)|em geral,? geralmente)(?-u:\b)",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut tally = Tally::default();
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-    for (on, re) in [(en, &*HEDGE_PHRASES), (pt_br, &*HEDGE_PHRASES_PT_BR)] {
+    for (on, re) in [(en, &HEDGE_PHRASES), (pt_br, &HEDGE_PHRASES_PT_BR)] {
         if on {
             matches(doc, re).for_each(|m| tally.add(m, 1));
         }
@@ -62,8 +55,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 
     for (on, re) in [
-        (en, &*ADJACENT_HEDGE_STACK),
-        (pt_br, &*ADJACENT_HEDGE_STACK_PT_BR),
+        (en, &ADJACENT_HEDGE_STACK),
+        (pt_br, &ADJACENT_HEDGE_STACK_PT_BR),
     ] {
         if !on {
             continue;

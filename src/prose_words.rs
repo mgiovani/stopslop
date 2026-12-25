@@ -1,56 +1,55 @@
+use crate::prose::Panel;
 use regex::Regex;
 use std::sync::LazyLock;
 
 // SLOP014 — cliché phrases (case-insensitive). Consumer: rules::cliche.
-pub static CLICHE_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(in (today'?s|this|the) (ever-evolving|ever-changing|fast-paced|dynamic|digital|rapidly[ -]changing|modern) (world|landscape|era|age)|in the (ever-)?evolving landscape of|in an era where|in the realm of|unlock(ing)? the (full )?(potential|power) of|harness(ing)? the (full )?power of|embark(s|ed|ing)? (on|upon) (a|this|our|your) journey|navigat(e|es|ing) the (complexities|complexity|landscape|challenges|world) of|(stands?|serves?) as a testament to|is a testament to|a testament to|tapestr(y|ies) of|a treasure trove of|can(not|'?t) be overstated|the power of\s+\w+\s+cannot be|game[ -]changer|this changes everything|this is huge|paradigm shift|a beacon of|the holy grail of)(?-u:\b)").unwrap()
-});
+pub static CLICHE_PHRASES: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(in (today'?s|this|the) (ever-evolving|ever-changing|fast-paced|dynamic|digital|rapidly[ -]changing|modern) (world|landscape|era|age)|in the (ever-)?evolving landscape of|in an era where|in the realm of|unlock(ing)? the (full )?(potential|power) of|harness(ing)? the (full )?power of|embark(s|ed|ing)? (on|upon) (a|this|our|your) journey|navigat(e|es|ing) the (complexities|complexity|landscape|challenges|world) of|(stands?|serves?) as a testament to|is a testament to|a testament to|tapestr(y|ies) of|a treasure trove of|can(not|'?t) be overstated|the power of\s+\w+\s+cannot be|game[ -]changer|this changes everything|this is huge|paradigm shift|a beacon of|the holy grail of)(?-u:\b)",
+]);
 
-pub static HEDGE_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(it'?s (important|worth|crucial|essential|interesting) (to note|noting|mentioning|to mention|to point out) that|it is (important|worth) (to note|noting|mentioning|to remember|to understand) that|it should be noted that|it'?s (also )?worth (noting|mentioning)|plays? an? (vital|crucial|significant|pivotal|key|important|central) (role|part) in|in conclusion|in summary|to sum up|to summarize|at the end of the day|a (wealth|plethora) of|needless to say|that (being|said) said|first and foremost|last but not least)(?-u:\b)").unwrap()
-});
+pub static HEDGE_PHRASES: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(it'?s (important|worth|crucial|essential|interesting) (to note|noting|mentioning|to mention|to point out) that|it is (important|worth) (to note|noting|mentioning|to remember|to understand) that|it should be noted that|it'?s (also )?worth (noting|mentioning)|plays? an? (vital|crucial|significant|pivotal|key|important|central) (role|part) in|in conclusion|in summary|to sum up|to summarize|at the end of the day|a (wealth|plethora) of|needless to say|that (being|said) said|first and foremost|last but not least)(?-u:\b)",
+]);
 
-pub static VOCAB_TIER1: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|showcas(e|es|ed|ing)|meticulous(ly)?|intricate(ly)?|intricac(y|ies)|commendable|tapestr(y|ies)|testament|boast(s|ed|ing)?|bolster(s|ed|ing)?|garner(s|ed|ing)?|interplay|elucidat(e|es|ed|ing)|unveil(s|ed|ing)?|indelible|quintessential|multifaceted|groundbreaking|seamless(ly)?|holistic|transformative|spearhead(s|ed|ing)?|exemplif(y|ies|ied|ying)|underpin(s|ned|ning)?|myriad|plethora|nuanced|resonat(e|es|ed|ing)|surpass(es|ed|ing)?|comprehending|expediting|formidable|endeavou?rs|unraveling|captivat(e|es|ed|ing)|paradigm|synerg(y|ies)|burgeoning|veritable|aforementioned|beacon(s)?|supercharg(e|es|ed|ing)|ever-evolving|interconnected|paramount|noteworthy|evocative|poignant)(?-u:\b)").unwrap()
-});
+pub static VOCAB_TIER1: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|showcas(e|es|ed|ing)|meticulous(ly)?|intricate(ly)?|intricac(y|ies)|commendable|tapestr(y|ies)|testament|boast(s|ed|ing)?|bolster(s|ed|ing)?|garner(s|ed|ing)?|interplay|elucidat(e|es|ed|ing)|unveil(s|ed|ing)?|indelible|quintessential|multifaceted|groundbreaking|seamless(ly)?|holistic|transformative|spearhead(s|ed|ing)?|exemplif(y|ies|ied|ying)|underpin(s|ned|ning)?|myriad|plethora|nuanced|resonat(e|es|ed|ing)|surpass(es|ed|ing)?|comprehending|expediting|formidable|endeavou?rs|unraveling|captivat(e|es|ed|ing)|paradigm|synerg(y|ies)|burgeoning|veritable|aforementioned|beacon(s)?|supercharg(e|es|ed|ing)|ever-evolving|interconnected|paramount|noteworthy|evocative|poignant)(?-u:\b)",
+]);
 // effortlessly lives here, not in FILLER_ADVERBS
-pub static VOCAB_TIER2: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(comprehensive|crucial|robust|leverag(e|es|ed|ing)|foster(s|ed|ing)?|enhanc(e|es|ed|ing)|elevat(e|es|ed|ing)|streamlin(e|es|ed|ing)|facilitat(e|es|ed|ing)|encompass(es|ed|ing)?|navigat(e|es|ed|ing)|amplif(y|ies|ied|ying)|empower(s|ed|ing)?|notably|particularly|additionally|moreover|furthermore|consequently|nevertheless|nonetheless|pivotal|vibrant|landscape|realm|profound(ly)?|dynamic|integral|cohesive|vital|essential|invaluable|pertinent|valuable|enduring|discerning|advancement(s)?|revolutionary|unprecedented|cutting-edge|versatile|intuitive|keen|adept|utiliz(e|es|ed|ing)|harness(es|ed|ing)?|effortlessly|imperative)(?-u:\b)").unwrap()
-});
+pub static VOCAB_TIER2: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(comprehensive|crucial|robust|leverag(e|es|ed|ing)|foster(s|ed|ing)?|enhanc(e|es|ed|ing)|elevat(e|es|ed|ing)|streamlin(e|es|ed|ing)|facilitat(e|es|ed|ing)|encompass(es|ed|ing)?|navigat(e|es|ed|ing)|amplif(y|ies|ied|ying)|empower(s|ed|ing)?|notably|particularly|additionally|moreover|furthermore|consequently|nevertheless|nonetheless|pivotal|vibrant|landscape|realm|profound(ly)?|dynamic|integral|cohesive|vital|essential|invaluable|pertinent|valuable|enduring|discerning|advancement(s)?|revolutionary|unprecedented|cutting-edge|versatile|intuitive|keen|adept|utiliz(e|es|ed|ing)|harness(es|ed|ing)?|effortlessly|imperative)(?-u:\b)",
+]);
 
 // four-word cap stops matches running across paragraphs
-pub static RULE_OF_THREE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(?:\w+\s+){0,3}\w+,\s+(?:\w+\s+){0,3}\w+,\s+(?:and|or)\s+(?:\w+\s+){0,3}\w+(?-u:\b)")
-        .unwrap()
-});
+pub static RULE_OF_THREE: Panel = Panel::new(&[
+    r"(?-u:\b)(?:\w+\s+){0,3}\w+,\s+(?:\w+\s+){0,3}\w+,\s+(?:and|or)\s+(?:\w+\s+){0,3}\w+(?-u:\b)",
+]);
 // verbs and pronouns mark clauses, not list items
 pub static CLAUSE_MARKER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(is|are|was|were|be|been|being|has|have|had|does|do|did|will|would|shall|should|can|could|may|might|must|it|they|we|you|i)(?-u:\b)").unwrap()
 });
 
-pub static NEGATIVE_PARALLELISM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)((?-u:\b)not only(?-u:\b)[^.?!\n]{0,80}?(?-u:\b)but(\s+also)?(?-u:\b)|(?-u:\b)not just(?-u:\b)[^.?!\n]{0,60}?(?-u:\b)(but|it'?s)(?-u:\b)|(?-u:\b)it'?s not (just|only)(?-u:\b)[^.?!\n]{0,60}?(?-u:\b)it'?s(?-u:\b)|(?-u:\b)not an? \w+[^,.?!\n]{0,40},\s*but(?-u:\b))").unwrap()
-});
-pub static TRAILING_PARTICIPLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r",\s+(highlighting|underscoring|emphasizing|showcasing|reflecting|symbolizing|fostering|cultivating|contributing to|reinforcing|solidifying|cementing|reaffirming|underlining|exemplifying|demonstrating|signaling|embodying|encapsulating|marking|ensuring|encompassing|enabling|allowing|resulting in|leading to|paving the way for|making it possible|making it easier)(?-u:\b)[^.?!\n]*[.?!]").unwrap()
-});
+pub static NEGATIVE_PARALLELISM: Panel = Panel::new(&[
+    r"(?i)((?-u:\b)not only(?-u:\b)[^.?!\n]{0,80}?(?-u:\b)but(\s+also)?(?-u:\b)|(?-u:\b)not just(?-u:\b)[^.?!\n]{0,60}?(?-u:\b)(but|it'?s)(?-u:\b)|(?-u:\b)it'?s not (just|only)(?-u:\b)[^.?!\n]{0,60}?(?-u:\b)it'?s(?-u:\b)|(?-u:\b)not an? \w+[^,.?!\n]{0,40},\s*but(?-u:\b))",
+]);
+pub static TRAILING_PARTICIPLE: Panel = Panel::new(&[
+    r",\s+(highlighting|underscoring|emphasizing|showcasing|reflecting|symbolizing|fostering|cultivating|contributing to|reinforcing|solidifying|cementing|reaffirming|underlining|exemplifying|demonstrating|signaling|embodying|encapsulating|marking|ensuring|encompassing|enabling|allowing|resulting in|leading to|paving the way for|making it possible|making it easier)(?-u:\b)[^.?!\n]*[.?!]",
+]);
 
-pub static FILLER_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(when it comes to|at its core|in the age of|in the world of|the reality is|the truth is|in terms of|with regard to|with respect to|in order to|going forward|in this article|in this post|let'?s dive in|let'?s take a look|as we'?ve seen|as mentioned earlier|it goes without saying|for all intents and purposes|the fact of the matter is|out of the box|under the hood|gracefully handles|subsequent to)(?-u:\b)").unwrap()
-});
+pub static FILLER_PHRASES: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(when it comes to|at its core|in the age of|in the world of|the reality is|the truth is|in terms of|with regard to|with respect to|in order to|going forward|in this article|in this post|let'?s dive in|let'?s take a look|as we'?ve seen|as mentioned earlier|it goes without saying|for all intents and purposes|the fact of the matter is|out of the box|under the hood|gracefully handles|subsequent to)(?-u:\b)",
+]);
 
 // position-gated so terms like simply typed pass
-pub static FILLER_ADVERBS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+|(?-u:\b)(?:is|are|was|were|be|being|been)[ \t]+|'(?:s|re)[ \t]+)(just|literally|honestly|simply|actually|truly|fundamentally|importantly|crucially|inherently|inevitably|arguably|undoubtedly|easily)(?-u:\b)"#).unwrap()
-});
+pub static FILLER_ADVERBS: Panel = Panel::new(&[
+    r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+|(?-u:\b)(?:is|are|was|were|be|being|been)[ \t]+|'(?:s|re)[ \t]+)(just|literally|honestly|simply|actually|truly|fundamentally|importantly|crucially|inherently|inevitably|arguably|undoubtedly|easily)(?-u:\b)"#,
+]);
 
 // step 1 needs position context per consumer
 pub const REASONING_CHAIN_FRAGMENT: &str =
     "let(?:'|\u{2019})s think|let me think|thinking through this|breaking this down|first, let(?:'|\u{2019})s consider";
 
-pub static ADJACENT_HEDGE_STACK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:could|may|might) (?:potentially|possibly|perhaps)(?-u:\b)").unwrap()
-});
+pub static ADJACENT_HEDGE_STACK: Panel =
+    Panel::new(&[r"(?i)(?-u:\b)(?:could|may|might) (?:potentially|possibly|perhaps)(?-u:\b)"]);
 
 #[cfg(test)]
 mod tests {

@@ -2,11 +2,9 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::starts;
-use crate::prose::{first_byte_per_line, ProseDoc};
+use crate::prose::{first_byte_per_line, Panel, ProseDoc};
 use crate::registry::RuleDef;
-use regex::Regex;
 use std::path::Path;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP036",
@@ -20,16 +18,14 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // no longer requires is ordinary present tense
-static DIFF_ANCHOR_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)((?:was|were) (?:added|introduced|removed|renamed|replaced|changed|updated) (?:to|in|for|with)|this (?:replaces|supersedes|deprecates) the (?:old|previous|former|legacy)|previously,? (?:this|it|the \w+) (?:was|used|had|would)|we(?:'ve| have) (?:changed|updated|switched|migrated|moved) (?:this|it|the)|now uses \w+ instead of|used to (?:be|use|have|require)|in the old (?:version|implementation|code))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static DIFF_ANCHOR_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)((?:was|were) (?:added|introduced|removed|renamed|replaced|changed|updated) (?:to|in|for|with)|this (?:replaces|supersedes|deprecates) the (?:old|previous|former|legacy)|previously,? (?:this|it|the \w+) (?:was|used|had|would)|we(?:'ve| have) (?:changed|updated|switched|migrated|moved) (?:this|it|the)|now uses \w+ instead of|used to (?:be|use|have|require)|in the old (?:version|implementation|code))(?-u:\b)",
+]);
 
 // was-added phrasings are ordinary human history
-static DIFF_ANCHOR_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:(?:isso|isto|este|esta) substitui (?:o|a) (?:antig|anterior|legad|velh)[oa]s?|anteriormente,? (?:isso|isto|ele|ela|o \w+|a \w+) (?:era|usava|tinha|fazia)|agora usa \w+ em vez de|na (?:vers[ãa]o|implementa[çc][ãa]o) (?:antiga|anterior)|no c[óo]digo (?:antigo|anterior|legado))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static DIFF_ANCHOR_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:(?:isso|isto|este|esta) substitui (?:o|a) (?:antig|anterior|legad|velh)[oa]s?|anteriormente,? (?:isso|isto|ele|ela|o \w+|a \w+) (?:era|usava|tinha|fazia)|agora usa \w+ em vez de|na (?:vers[ãa]o|implementa[çc][ãa]o) (?:antiga|anterior)|no c[óo]digo (?:antigo|anterior|legado))(?-u:\b)",
+]);
 
 const EXEMPT_HEADINGS: &[&str] = &[
     "changelog",

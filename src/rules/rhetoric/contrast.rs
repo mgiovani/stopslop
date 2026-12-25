@@ -1,11 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
 use crate::prose::hits::is_prose;
+use crate::prose::{first_byte_per_line, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP023",
@@ -19,61 +17,47 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // gap spans one line wrap, never paragraphs
-static BINARY_CONTRAST: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)(?-u:\b)it'?s not(?-u:\b)[^.!?\n]{0,60}[.!][ \t]*\r?\n?[ \t]*it'?s(?-u:\b)|(?-u:\b)(?:this|it|the question) isn'?t(?-u:\b)[^.!?\n]{0,60},\s*it'?s(?-u:\b)|(?-u:\b)it'?s not about(?-u:\b)[^.!?\n]{0,60},\s*it'?s about(?-u:\b)|(?-u:\b)the problem isn'?t(?-u:\b)[^.!?\n]{0,60}[.!][ \t]*\r?\n?[ \t]*the problem is(?-u:\b)"#,
-    )
-    .unwrap()
-});
+pub(crate) static BINARY_CONTRAST: Panel = Panel::new(&[
+    r#"(?i)(?-u:\b)it'?s not(?-u:\b)[^.!?\n]{0,60}[.!][ \t]*\r?\n?[ \t]*it'?s(?-u:\b)|(?-u:\b)(?:this|it|the question) isn'?t(?-u:\b)[^.!?\n]{0,60},\s*it'?s(?-u:\b)|(?-u:\b)it'?s not about(?-u:\b)[^.!?\n]{0,60},\s*it'?s about(?-u:\b)|(?-u:\b)the problem isn'?t(?-u:\b)[^.!?\n]{0,60}[.!][ \t]*\r?\n?[ \t]*the problem is(?-u:\b)"#,
+]);
 
 // no is Portuguese too, so forbid commas
-static NEGATIVE_LISTING: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+)((?:not [^.!?\n]{1,40}[.!]|no [^.!?,\n]{1,25}[.!])[ \t]*\r?\n?[ \t]*(?:not [^.!?\n]{1,40}[.!]|no [^.!?,\n]{1,25}[.!]))"#,
-    )
-    .unwrap()
-});
+pub(crate) static NEGATIVE_LISTING: Panel = Panel::new(&[
+    r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+)((?:not [^.!?\n]{1,40}[.!]|no [^.!?,\n]{1,25}[.!])[ \t]*\r?\n?[ \t]*(?:not [^.!?\n]{1,40}[.!]|no [^.!?,\n]{1,25}[.!]))"#,
+]);
 
 // folding e-acute elsewhere would match conjunction e
-static BINARY_CONTRAST_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"(?i)(?-u:\b)n[ãa]o [ée] sobre(?-u:\b)[^.!?\n]{0,60},\s*é sobre(?-u:\b)",
-        r"|(?-u:\b)n[ãa]o [ée] [^.!?\n]{0,60}[.!][ \t]*\r?\n?[ \t]*é [^.!?\n]{0,60}[.!]",
-        r"|(?-u:\b)(?:o problema|a quest[ãa]o|o ponto|o segredo) n[ãa]o [ée] [^.!?\n]{0,60}[,.!][ \t]*\r?\n?[ \t]*(?:(?:o problema|a quest[ãa]o|o ponto|o segredo)\s+)?é [^.!?\n]{0,60}[.!]",
-        r"|(?-u:\b)n[ãa]o se trata de(?-u:\b)[^.!?\n]{0,60},\s*(?:mas|e) sim de(?-u:\b)",
-    ))
-    .unwrap()
-});
+pub(crate) static BINARY_CONTRAST_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)n[ãa]o [ée] sobre(?-u:\b)[^.!?\n]{0,60},\s*é sobre(?-u:\b)",
+    r"|(?-u:\b)n[ãa]o [ée] [^.!?\n]{0,60}[.!][ \t]*\r?\n?[ \t]*é [^.!?\n]{0,60}[.!]",
+    r"|(?-u:\b)(?:o problema|a quest[ãa]o|o ponto|o segredo) n[ãa]o [ée] [^.!?\n]{0,60}[,.!][ \t]*\r?\n?[ \t]*(?:(?:o problema|a quest[ãa]o|o ponto|o segredo)\s+)?é [^.!?\n]{0,60}[.!]",
+    r"|(?-u:\b)n[ãa]o se trata de(?-u:\b)[^.!?\n]{0,60},\s*(?:mas|e) sim de(?-u:\b)",
+]);
 
 // commas excluded; they pair unrelated sentences
-static NEGATIVE_LISTING_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+)((?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!][ \t]*\r?\n?[ \t]*(?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!])"#,
-    )
-    .unwrap()
-});
+pub(crate) static NEGATIVE_LISTING_PT_BR: Panel = Panel::new(&[
+    r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+)((?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!][ \t]*\r?\n?[ \t]*(?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!])"#,
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
     let mut bytes: Vec<usize> = Vec::new();
     if ctx.natlangs.contains(&NatLang::En) {
-        bytes.extend(BINARY_CONTRAST.find_iter(&doc.masked).map(|m| m.start()));
+        bytes.extend(BINARY_CONTRAST.find_in(doc).iter().map(|m| m.start()));
         bytes.extend(
             NEGATIVE_LISTING
-                .captures_iter(&doc.masked)
+                .captures_in(doc)
+                .iter()
                 .map(|c| c.get(1).unwrap().start()),
         );
     }
     if ctx.natlangs.contains(&NatLang::PtBr) {
-        bytes.extend(
-            BINARY_CONTRAST_PT_BR
-                .find_iter(&doc.masked)
-                .map(|m| m.start()),
-        );
+        bytes.extend(BINARY_CONTRAST_PT_BR.find_in(doc).iter().map(|m| m.start()));
         bytes.extend(
             NEGATIVE_LISTING_PT_BR
-                .captures_iter(&doc.masked)
+                .captures_in(doc)
+                .iter()
                 .map(|c| c.get(1).unwrap().start()),
         );
     }

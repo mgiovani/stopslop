@@ -1,11 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
 use crate::prose::hits::is_prose;
+use crate::prose::{first_byte_per_line, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP022",
@@ -20,27 +18,24 @@ pub static RULE: RuleDef = RuleDef {
 
 const PREFIX: &str = r#"(?:^[ \t>*_#0-9.)-]*|[.!?]["')\]]?[ \t]+)"#;
 
-static OPENER_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r#"(?im){PREFIX}(here'?s the thing|here'?s what i mean|let me be clear|i'?ll be honest|let'?s be honest|the uncomfortable truth is|here'?s the deal|make no mistake|let me explain|but here'?s the kicker|this is the part most people skip|what most people get wrong|here'?s what nobody tells you|the part everyone misses|what nobody talks about|most people don'?t realize|here'?s what they don'?t tell you|the part nobody mentions|what if i told you|think about it:|plot twist:|let that sink in|spoiler alert:|here'?s a thought:|let'?s dive into|let'?s explore|let'?s break this down|let'?s break it down|let'?s get started|here'?s what you need to know|now let'?s look at|without further ado|buckle up|in reality|what really matters|the deeper issue|the heart of the matter|real talk|the thing is,)"#
-    ))
-    .unwrap()
-});
+pub(crate) static OPENER_PHRASES: Panel = Panel::new(&[
+    r#"(?im)"#,
+    PREFIX,
+    r#"(here'?s the thing|here'?s what i mean|let me be clear|i'?ll be honest|let'?s be honest|the uncomfortable truth is|here'?s the deal|make no mistake|let me explain|but here'?s the kicker|this is the part most people skip|what most people get wrong|here'?s what nobody tells you|the part everyone misses|what nobody talks about|most people don'?t realize|here'?s what they don'?t tell you|the part nobody mentions|what if i told you|think about it:|plot twist:|let that sink in|spoiler alert:|here'?s a thought:|let'?s dive into|let'?s explore|let'?s break this down|let'?s break it down|let'?s get started|here'?s what you need to know|now let'?s look at|without further ado|buckle up|in reality|what really matters|the deeper issue|the heart of the matter|real talk|the thing is,)"#,
+]);
 
 // bare imagine and hoje em dia are ordinary
-static OPENER_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r#"(?im){PREFIX}(a real [ée] que|na real,|a verdade nua e crua|o que ningu[ée]m te conta|o que ningu[ée]m fala|e se eu te dissesse|sem mais delongas|vamos direto ao ponto|vamos mergulhar|vamos explorar|vamos l[áa]:|neste (?:artigo|post|texto),? (?:vamos|vou|iremos)|hoje (?:eu )?vou (?:te )?(?:mostrar|ensinar|contar)|bora (?:l[áa]|entender|come[çc]ar)|voc[êe] j[áa] (?:parou para|se) (?:pensar|perguntou|perguntar)|j[áa] (?:se )?perguntou|imagine (?:que|s[óo]|a seguinte)|n[ãa]o [ée] segredo (?:para ningu[ée]m )?que|todo mundo sabe que|em um mundo (?:onde|em que|cada vez mais)|no mundo (?:de hoje|atual),|hoje em dia,|nos dias de hoje,|vivemos em (?:uma|um)|desde os prim[óo]rdios|preparado\?|pronto\?|vem comigo|segura essa:)"#
-    ))
-    .unwrap()
-});
+pub(crate) static OPENER_PHRASES_PT_BR: Panel = Panel::new(&[
+    r#"(?im)"#,
+    PREFIX,
+    r#"(a real [ée] que|na real,|a verdade nua e crua|o que ningu[ée]m te conta|o que ningu[ée]m fala|e se eu te dissesse|sem mais delongas|vamos direto ao ponto|vamos mergulhar|vamos explorar|vamos l[áa]:|neste (?:artigo|post|texto),? (?:vamos|vou|iremos)|hoje (?:eu )?vou (?:te )?(?:mostrar|ensinar|contar)|bora (?:l[áa]|entender|come[çc]ar)|voc[êe] j[áa] (?:parou para|se) (?:pensar|perguntou|perguntar)|j[áa] (?:se )?perguntou|imagine (?:que|s[óo]|a seguinte)|n[ãa]o [ée] segredo (?:para ningu[ée]m )?que|todo mundo sabe que|em um mundo (?:onde|em que|cada vez mais)|no mundo (?:de hoje|atual),|hoje em dia,|nos dias de hoje,|vivemos em (?:uma|um)|desde os prim[óo]rdios|preparado\?|pronto\?|vem comigo|segura essa:)"#,
+]);
 
-static QUESTION_ANSWER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r#"(?im){PREFIX}((?:[^\W\d_][\w']*[ \t]+){{0,9}}[^\W\d_][\w']*\?)[ \t]+((?:[^\W\d_][\w']*[ \t]+){{0,7}}[^\W\d_][\w']*[.!])"#
-    ))
-    .unwrap()
-});
+pub(crate) static QUESTION_ANSWER: Panel = Panel::new(&[
+    r#"(?im)"#,
+    PREFIX,
+    r#"((?:[^\W\d_][\w']*[ \t]+){0,9}[^\W\d_][\w']*\?)[ \t]+((?:[^\W\d_][\w']*[ \t]+){0,7}[^\W\d_][\w']*[.!])"#,
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
@@ -49,20 +44,23 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     if ctx.natlangs.contains(&NatLang::En) {
         bytes.extend(
             OPENER_PHRASES
-                .captures_iter(&doc.masked)
+                .captures_in(doc)
+                .iter()
                 .map(|c| c.get(1).unwrap().start()),
         );
     }
     if ctx.natlangs.contains(&NatLang::PtBr) {
         bytes.extend(
             OPENER_PHRASES_PT_BR
-                .captures_iter(&doc.masked)
+                .captures_in(doc)
+                .iter()
                 .map(|c| c.get(1).unwrap().start()),
         );
     }
     bytes.extend(
         QUESTION_ANSWER
-            .captures_iter(&doc.masked)
+            .captures_in(doc)
+            .iter()
             // minified HTML is one line; same block only
             .filter(|c| !doc.block_initial(c.get(2).unwrap().start()))
             .map(|c| c.get(1).unwrap().start()),
