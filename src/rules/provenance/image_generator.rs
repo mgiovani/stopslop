@@ -93,8 +93,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image::ImageDoc;
-    use crate::lang::Lang;
 
     const PNG_SIG: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -125,25 +123,7 @@ mod tests {
     }
 
     fn diagnostics_for(bytes: &[u8]) -> Vec<Diagnostic> {
-        let doc = ImageDoc::parse(bytes).unwrap();
-        let ctx = LintContext {
-            display_path: "test.png".to_string(),
-            source: "",
-            index: None,
-            lang: Lang::Image,
-            comments: &[],
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: Some(&doc),
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint_image(&RULE, bytes)
     }
 
     #[test]

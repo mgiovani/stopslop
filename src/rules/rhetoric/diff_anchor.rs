@@ -140,32 +140,24 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use crate::prose::ProseDoc;
+    use crate::testing::{run, with_context};
 
     fn diagnostics_for_path_natlangs(
         src: &str,
         display_path: &str,
         natlangs: &[NatLang],
     ) -> Vec<Diagnostic> {
-        let doc = ProseDoc::parse(src);
-        let ctx = LintContext {
-            display_path: display_path.to_string(),
-            source: src,
-            index: None,
-            lang: Lang::Md,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        with_context(Lang::Md, src, |ctx| {
+            let display_path = display_path.to_string();
+            run(
+                &RULE,
+                &LintContext {
+                    display_path,
+                    natlangs,
+                    ..ctx
+                },
+            )
+        })
     }
 
     fn diagnostics_for_path(src: &str, display_path: &str) -> Vec<Diagnostic> {

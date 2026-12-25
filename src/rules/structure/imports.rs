@@ -261,33 +261,20 @@ fn flag_rust(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context;
+    use crate::testing::{run, with_context};
+
     use std::collections::HashSet;
-    use tree_sitter::Parser;
 
     fn lint(lang: Lang, src: &str, deps: &DepIndex) -> Vec<Diagnostic> {
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(lang)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, strings, index) = context::extract(&tree, src, lang);
-        let ctx = LintContext {
-            display_path: "t".into(),
-            source: src,
-            index: Some(&index),
-            lang,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: Some(deps),
-            prose: None,
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        with_context(lang, src, |ctx| {
+            run(
+                &RULE,
+                &LintContext {
+                    deps: Some(deps),
+                    ..ctx
+                },
+            )
+        })
     }
 
     fn set(items: &[&str]) -> HashSet<String> {

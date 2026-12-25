@@ -88,35 +88,14 @@ fn first_bold_lead_in_run(doc: &crate::prose::ProseDoc<'_>) -> Option<(usize, us
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prose::ProseDoc;
+    use crate::testing::lint;
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        diagnostics_in(ProseDoc::parse(src), src, Lang::Md)
+        lint(&RULE, Lang::Md, src)
     }
 
     fn diagnostics_for_html(src: &str) -> Vec<Diagnostic> {
-        diagnostics_in(ProseDoc::parse_html(src), src, Lang::Html)
-    }
-
-    fn diagnostics_in<'a>(doc: ProseDoc<'a>, src: &'a str, lang: Lang) -> Vec<Diagnostic> {
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        lint(&RULE, Lang::Html, src)
     }
 
     #[test]

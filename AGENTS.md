@@ -70,7 +70,7 @@ These bullets are SOLID, DDD, clean architecture, clean code, and YAGNI applied 
 
 ## Testing
 
-- Unit tests live in the rule file under `#[cfg(test)]` with a `diagnostics_for(src)` helper copied from a neighboring rule.
+- Unit tests live in the rule file under `#[cfg(test)]` and run the rule through `crate::testing::lint(&RULE, lang, src)`. A test that needs another `LintContext` field uses `testing::with_context`; never build a `LintContext` by hand in a rule.
 - `tests/integration.rs` is frozen harness code. Add fixture files, never harness branches.
 - Mark expectations inline with `expect: SLOP0NN` on the offending line, or `expect-line: NN SLOP0NN` when the anchor sits elsewhere.
 - Pair every positive fixture with a clean one. A rule that cannot stay quiet is unfinished.

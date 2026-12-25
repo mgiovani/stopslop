@@ -47,8 +47,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint as run;
 
     fn html(class: &str) -> usize {
         let src = format!("<p class=\"{class}\">x</p>\n");

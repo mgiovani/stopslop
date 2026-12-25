@@ -98,8 +98,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint as run;
 
     fn css(value: &str) -> usize {
         run(&RULE, Lang::Css, &format!(".a {{ background: {value}; }}")).len()

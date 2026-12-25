@@ -76,32 +76,9 @@ fn is_exempt(block: &[TextNode]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context;
-    use tree_sitter::Parser;
 
     fn run(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(lang)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, strings, index) = context::extract(&tree, src, lang);
-        let ctx = LintContext {
-            display_path: "t".into(),
-            source: src,
-            index: Some(&index),
-            lang,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint(&RULE, lang, src)
     }
 
     fn words(n: usize) -> String {

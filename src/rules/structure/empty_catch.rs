@@ -138,33 +138,9 @@ fn check_rust(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnosti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context;
-    use crate::lang::ts_language;
-    use tree_sitter::Parser;
 
     fn run(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        let mut parser = Parser::new();
-        parser.set_language(&ts_language(lang)).unwrap();
-        let tree = parser.parse(src, None).unwrap();
-        let (comments, strings, index) = context::extract(&tree, src, lang);
-        let ctx = LintContext {
-            display_path: "test".into(),
-            source: src,
-            index: Some(&index),
-            lang,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint(&RULE, lang, src)
     }
 
     #[test]
