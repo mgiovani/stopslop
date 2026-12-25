@@ -1,5 +1,5 @@
-use super::report;
-use crate::color::{colors_in, parse_hsl_triplet, Rgba};
+use super::{is_gradient, report, token_color};
+use crate::color::Rgba;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -20,21 +20,36 @@ pub static RULE: RuleDef = RuleDef {
 const MIN_CHANNEL: u8 = 209;
 const MIN_WARMTH: u8 = 6;
 const PAGE: [&str; 3] = ["body", "html", ":root"];
-const THEME: [&str; 7] = [
-    "body", "html", ":root", ":host", ".light", ".theme", "[data-",
+const THEME: [&str; 8] = [
+    "body",
+    "html",
+    ":root",
+    ":host",
+    ".light",
+    ".theme",
+    "[data-theme",
+    "[data-mode",
 ];
 const FIX: &str = "use white or a brand-specific background";
 
+// .light.x is the theme, .lightbox is not
+fn is_theme(selector: &str) -> bool {
+    let whole = !selector.contains(|c: char| c.is_whitespace() || matches!(c, '>' | '+' | '~'));
+    whole
+        && THEME.iter().any(|theme| {
+            selector.strip_prefix(theme).is_some_and(|rest| {
+                theme.starts_with('[') || rest.is_empty() || rest.starts_with(['.', '[', ':', '('])
+            })
+        })
+}
+
 fn is_page_background(d: &Decl) -> bool {
+    let selector = d.selector.to_ascii_lowercase();
+    let mut selectors = selector.split(',').map(str::trim);
     match &*d.property {
         // components have a --background of their own
-        "--background" | "--color-background" => d
-            .selector
-            .split(',')
-            .any(|s| s.is_empty() || THEME.iter().any(|t| s.trim().starts_with(t))),
-        "background" | "background-color" => {
-            d.selector.split(',').any(|s| PAGE.contains(&s.trim()))
-        }
+        "--background" | "--color-background" => selectors.any(|s| s.is_empty() || is_theme(s)),
+        "background" | "background-color" => selectors.any(|s| PAGE.contains(&s)),
         _ => false,
     }
 }
@@ -45,10 +60,10 @@ fn is_cream(c: Rgba) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in style.decls.iter().filter(|d| is_page_background(d)) {
-        let color = parse_hsl_triplet(d.value).or_else(|| colors_in(d.value).first().copied());
-        let computed = d.value.contains("gradient(") || d.value.contains("color-mix(");
-        if !computed && color.is_some_and(is_cream) {
+    for d in &style.decls {
+        let computed = is_gradient(&d.normalized) || d.normalized.contains("color-mix(");
+        let cream = !computed && token_color(&d.normalized).is_some_and(is_cream);
+        if cream && is_page_background(d) {
             let message = format!(
                 "{}: {} is the cream page background generated pages default to",
                 d.property, d.value
@@ -74,6 +89,12 @@ mod tests {
             "html, .x { background-color: rgb(245 240 230); }",
             ":root { --background: 36 33% 96%; }",
             "[data-theme=light], .x { --background: #faf7f2; }",
+            ".light { --background: #faf7f2; }",
+            ".theme { --background: #faf7f2; }",
+            ":host { --background: #faf7f2; }",
+            "body { @media print { background: #faf7f2; } }",
+            "BODY { background: #FAF7F2; }",
+            ":root { --background: 36 33% 96% !important; }",
             "body { background: /* old: #222 */ #faf7f2; }",
             "@theme { --color-background: oklch(0.975 0.012 80); }",
             "@media print { body { background: #fdf8f0; } }",
@@ -91,6 +112,12 @@ mod tests {
             "body { color: #faf7f2; }",
             "ion-button { --background: #faf7f2; }",
             ".card { --background: #faf7f2; }",
+            ".lightbox { --background: #faf7f2; }",
+            ".theme-card { --background: #faf7f2; }",
+            "body .card { --background: #faf7f2; }",
+            "[data-theme=light] .chip { --background: #faf7f2; }",
+            "[data-slot=button] { --background: #faf7f2; }",
+            ".card { @media (min-width: 1px) { --background: #faf7f2; } }",
         ] {
             assert_eq!(css(src), 0, "{src}");
         }
@@ -123,5 +150,7 @@ mod tests {
     fn flags_a_style_element_in_html() {
         let src = "<style>body { background: #faf7f2; }</style>\n";
         assert_eq!(run(&RULE, Lang::Html, src).len(), 1);
+        let src = "<ion-button style=\"--background: #faf7f2\">x</ion-button>\n";
+        assert!(run(&RULE, Lang::Html, src).is_empty());
     }
 }

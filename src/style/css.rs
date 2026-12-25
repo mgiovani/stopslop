@@ -2,7 +2,11 @@ use super::classes::{class_tokens, has_template_syntax, unquote};
 use super::jsx::lowercase;
 use super::{ClassToken, Decl};
 use crate::lang::{ts_language, Lang};
+use std::borrow::Cow;
 use tree_sitter::{Node, Parser, Range};
+
+// no page or theme selector matches it
+pub(super) const INLINE: &str = "[style]";
 
 // a stray quote would swallow later stylesheets
 pub(super) fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
@@ -81,6 +85,7 @@ pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl
     out.push(Decl {
         property: lowercase(&source[name.byte_range()]),
         value,
+        normalized: normalize(value),
         value_start,
         start: node.start_byte(),
         block: node.parent().map_or(0, |p| p.start_byte()),
@@ -88,9 +93,29 @@ pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl
     });
 }
 
+// a nested @media keeps its rule's selector
 fn selector<'t>(declaration: &Node<'t>) -> Option<Node<'t>> {
-    let rule = declaration.parent()?.parent()?;
-    rule.named_child(0).filter(|n| n.kind() == "selectors")
+    std::iter::successors(declaration.parent(), Node::parent)
+        .find(|n| n.kind() == "rule_set")?
+        .named_child(0)
+        .filter(|n| n.kind() == "selectors")
+}
+
+pub(super) fn normalize(value: &str) -> Cow<'_, str> {
+    if !value.contains("/*") {
+        return lowercase(value);
+    }
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(open) = rest.find("/*") {
+        let close = rest[open..].find("*/").map_or(rest.len(), |e| open + e + 2);
+        out.push_str(&rest[..open]);
+        out.extend(std::iter::repeat_n(' ', close - open));
+        rest = &rest[close..];
+    }
+    out.push_str(rest);
+    out.make_ascii_lowercase();
+    Cow::Owned(out)
 }
 
 pub(super) fn html_attribute<'a>(
@@ -118,10 +143,11 @@ pub(super) fn html_attribute<'a>(
             decls.push(Decl {
                 property: lowercase(property),
                 value,
+                normalized: normalize(value),
                 value_start,
                 start,
                 block: attr_start,
-                selector: "",
+                selector: INLINE,
             });
         }
     }

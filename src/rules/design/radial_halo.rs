@@ -19,6 +19,7 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const MAX_END_ALPHA: f32 = 0.05;
+const MAX_EDGE_WIDTH: f32 = 0.05;
 const FIX: &str = "drop the halo or use a flat background";
 
 // the color leads a stop, positions follow
@@ -38,7 +39,21 @@ fn has_pixel_stop(stop: &str) -> bool {
 }
 
 fn is_color_stop(stop: &str) -> bool {
-    stop.starts_with("var(") || parse(stop_color(stop)).is_some() || !colors_in(stop).is_empty()
+    stop.starts_with("var(") || !colors_in(stop).is_empty()
+}
+
+fn position(stop: &str) -> Option<f32> {
+    let last = split_top(stop, char::is_whitespace).last()?;
+    last.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%')
+        .parse()
+        .ok()
+}
+
+// equal positions cut an edge, nothing fades
+fn is_hard_edge(before: &str, last: &str) -> bool {
+    position(before)
+        .zip(position(last))
+        .is_some_and(|(b, l)| l - b <= MAX_EDGE_WIDTH)
 }
 
 fn is_tinted(stop: &str) -> bool {
@@ -57,17 +72,18 @@ fn is_halo(args: &str) -> bool {
     };
     let fades = parse(stop_color(last)).is_some_and(|c| c.a <= MAX_END_ALPHA);
     let lit = before.iter().copied().any(is_tinted);
-    fades && lit && !stops.iter().any(|s| has_pixel_stop(s))
+    let hard = before.last().is_some_and(|b| is_hard_edge(b, last));
+    fades && lit && !hard && !stops.iter().any(|s| has_pixel_stop(s))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {
         let halo = block.iter().find(|d| {
-            call_args(d.value, "radial-gradient").any(is_halo)
+            call_args(&d.normalized, "radial-gradient").any(is_halo)
                 && !is_mask(d)
-                && !is_line_pattern(d.value)
-                && !is_purple_blue(&colors_in(d.value))
+                && !is_line_pattern(&d.normalized)
+                && !is_purple_blue(&colors_in(&d.normalized))
         });
         if let Some(d) = halo {
             let message = format!(
@@ -97,6 +113,7 @@ mod tests {
             "radial-gradient(at 20% 0%, color-mix(in oklab, var(--g) 18%, transparent) 0px, transparent 50%)",
             "radial-gradient(circle, var(--glow), transparent 70%)",
             "radial-gradient(circle, rgb(1 2 3), rgb(1 2 3 / 0.05))",
+            "Radial-Gradient(#7C3AED 10%, Transparent 20%)",
         ] {
             assert_eq!(css(hit), 1, "{hit}");
         }
@@ -113,6 +130,9 @@ mod tests {
             "radial-gradient(circle, transparent, #000)",
             "linear-gradient(#7c3aed, transparent)",
             "repeating-radial-gradient(circle, #000 0%, transparent 10%)",
+            "radial-gradient(circle, rgba(255,255,255,.3) 10%, transparent 10.01%)",
+            "radial-gradient(circle, #000 20%, transparent 0)",
+            "radial-gradient(#d7d7d7 0.1em, transparent 0.1em)",
         ] {
             assert_eq!(css(miss), 0, "{miss}");
         }

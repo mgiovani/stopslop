@@ -12,6 +12,7 @@ pub mod violet_accent;
 pub mod violet_hex;
 pub mod violet_theme;
 
+use crate::color::{colors_in, parse_hsl_triplet, Rgba};
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
 use crate::registry::RuleDef;
@@ -58,7 +59,8 @@ pub(crate) fn is_mask(d: &Decl) -> bool {
 }
 
 pub(crate) fn is_gradient_background(d: &Decl) -> bool {
-    matches!(unprefixed(&d.property), "background" | "background-image") && is_gradient(d.value)
+    matches!(unprefixed(&d.property), "background" | "background-image")
+        && is_gradient(&d.normalized)
 }
 
 // top level only: commas inside calls stay
@@ -78,8 +80,14 @@ pub(crate) fn split_top(value: &str, is_separator: fn(char) -> bool) -> impl Ite
 }
 
 pub(crate) fn call_args<'v>(value: &'v str, name: &'v str) -> impl Iterator<Item = &'v str> {
-    value.match_indices(name).filter_map(move |(at, _)| {
-        let rest = value[at + name.len()..].strip_prefix('(')?;
+    let mut from = 0;
+    // resume past each call: nested ones rescan
+    std::iter::from_fn(move || loop {
+        let start = from + value[from..].find(name)? + name.len();
+        from = start;
+        let Some(rest) = value[start..].strip_prefix('(') else {
+            continue;
+        };
         let mut depth = 1usize;
         let end = rest.find(|c| {
             match c {
@@ -89,8 +97,28 @@ pub(crate) fn call_args<'v>(value: &'v str, name: &'v str) -> impl Iterator<Item
             }
             depth == 0
         });
-        Some(&rest[..end.unwrap_or(rest.len())])
+        let args = &rest[..end.unwrap_or(rest.len())];
+        from = start + 1 + args.len();
+        return Some(args);
     })
+}
+
+const PX_PER_REM: f32 = 16.0;
+
+// em reads as rem: font size is unknown
+pub(crate) fn length_px(token: &str) -> Option<f32> {
+    let relative = token
+        .strip_suffix("rem")
+        .or_else(|| token.strip_suffix("em"));
+    match relative {
+        Some(n) => n.parse::<f32>().ok().map(|n| n * PX_PER_REM),
+        None => token.strip_suffix("px").unwrap_or(token).parse().ok(),
+    }
+}
+
+pub(crate) fn token_color(value: &str) -> Option<Rgba> {
+    let value = value.split('!').next().unwrap_or_default();
+    parse_hsl_triplet(value).or_else(|| colors_in(value).first().copied())
 }
 
 #[cfg(test)]
@@ -138,4 +166,26 @@ pub(crate) fn diagnostics_for(
     let mut out = Vec::new();
     (rule.check)(rule, &ctx, &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn call_args_yields_outer_calls_once() {
+        let args = |v| call_args(v, "f").collect::<Vec<_>>();
+        assert_eq!(args("f(a, g(b)) f(c)"), ["a, g(b)", "c"]);
+        assert_eq!(args("f(f(a)) f"), ["f(a)"]);
+        assert_eq!(args("f(f(a"), ["f(a"]);
+    }
+
+    #[test]
+    fn length_px_reads_units() {
+        let cases = [("2px", 2.0), ("0.5rem", 8.0), ("1em", 16.0), ("4", 4.0)];
+        for (token, px) in cases {
+            assert_eq!(length_px(token), Some(px), "{token}");
+        }
+        assert_eq!(length_px("50%"), None);
+    }
 }

@@ -29,7 +29,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for block in style.blocks() {
         let clip = block
             .iter()
-            .find(|d| unprefixed(&d.property) == "background-clip" && clips_to_text(d.value));
+            .find(|d| unprefixed(&d.property) == "background-clip" && clips_to_text(&d.normalized));
         if let Some(clip) = clip.filter(|_| block.iter().any(is_gradient_background)) {
             let message = format!(
                 "text is filled with a gradient through {}: {}",

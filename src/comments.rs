@@ -75,7 +75,7 @@ pub(crate) fn end_line(c: &TextNode) -> usize {
     c.line + c.text.trim_end().matches('\n').count()
 }
 
-pub(crate) fn is_leading(ctx: &LintContext, c: &TextNode) -> bool {
+fn is_leading(ctx: &LintContext, c: &TextNode) -> bool {
     context::is_leading(ctx.source, c.start_byte, c.col - 1)
 }
 

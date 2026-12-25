@@ -1,4 +1,5 @@
 use super::classes::has_template_syntax;
+use super::css::{normalize, INLINE};
 use super::Decl;
 use std::borrow::Cow;
 use tree_sitter::Node;
@@ -43,10 +44,11 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
         out.push(Decl {
             property: Cow::Owned(kebab_case(key_text)),
             value: text,
+            normalized: normalize(text),
             value_start: start,
             start: pair.start_byte(),
             block: object.start_byte(),
-            selector: "",
+            selector: INLINE,
         });
     }
 }

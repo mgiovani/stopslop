@@ -1,9 +1,8 @@
-use crate::comments::opens_block;
+use crate::comments::{body_of, opens_block};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
 use crate::registry::RuleDef;
-use crate::suppress::comment_body;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -29,18 +28,29 @@ static RE: LazyLock<Regex> = LazyLock::new(|| {
 static REASON: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)[;?]|(?-u:\b)(?:to|because|so|or)(?-u:\b)").unwrap());
 
+fn sits_on_import(ctx: &LintContext, comment_end: usize) -> bool {
+    ctx.source[comment_end..]
+        .lines()
+        .skip(1)
+        .find(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//"))
+        .is_some_and(|l| l.contains("import") || l.contains("require"))
+}
+
 // the restatement rule defers on these
-pub(crate) fn owns(lang: Lang, comment: &str) -> bool {
-    let body = comment_body(comment);
-    RULE.langs.contains(&lang)
-        && RE
-            .find(body)
-            .is_some_and(|m| !REASON.is_match(&body[m.end()..]))
+pub(crate) fn owns(ctx: &LintContext, comment: &str, comment_end: usize) -> bool {
+    if !RULE.langs.contains(&ctx.lang) {
+        return false;
+    }
+    let body = body_of(comment);
+    let body = body.trim();
+    RE.find(body)
+        .is_some_and(|m| !REASON.is_match(&body[m.end()..]))
+        && sits_on_import(ctx, comment_end)
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for (i, c) in ctx.comments.iter().enumerate() {
-        if !c.is_doc && owns(ctx.lang, c.text) && opens_block(ctx, i) {
+        if !c.is_doc && opens_block(ctx, i) && owns(ctx, c.text, c.end_byte) {
             out.push(Diagnostic::at_fix(
                 rule,
                 ctx,
@@ -86,32 +96,64 @@ mod tests {
     #[test]
     fn flags_import_narration() {
         for s in [
-            "// Import necessary libraries\n",
-            "// Importing the required modules\n",
-            "/* Load all needed dependencies */\n",
-            "// include necessary components for VR\n",
-            "// Import required modules from the Esri library\n",
+            "// Import necessary libraries",
+            "// Importing the required modules",
+            "/* Load all needed dependencies */",
+            "/*\n * Import necessary libraries\n */",
+            "// include necessary components for VR",
+            "// Import required modules from the Esri library",
         ] {
-            assert_eq!(diagnostics_for(s).len(), 1, "{s}");
+            let src = format!("{s}\nimport x from 'x';\n");
+            assert_eq!(diagnostics_for(&src).len(), 1, "{s}");
+        }
+        let src = "// Load required modules\n\nconst x = require('x');\n";
+        assert_eq!(diagnostics_for(src).len(), 1);
+    }
+
+    #[test]
+    fn flags_a_later_comment_on_its_own_line() {
+        for (src, line) in [
+            ("let a = 1;\n\n// load the data\nlet b = 2;\n\n// Import necessary libraries\nimport x from 'x';\n", 6),
+            ("let a = 1; // ttl\n// Import necessary libraries\nimport x from 'x';\n", 2),
+        ] {
+            let lines: Vec<usize> = diagnostics_for(src).iter().map(|d| d.line).collect();
+            assert_eq!(lines, [line], "{src}");
         }
     }
 
     #[test]
     fn ignores_mentions_doc_comments_and_other_objects() {
-        let src = "// we import the required modules lazily\n// Load the required data\n// Import order matters\n/** Import required modules before calling. */\nfunction f() {}\n";
+        for s in [
+            "// we import the required modules lazily",
+            "// Load the required data",
+            "// Import order matters",
+            "/** Import required modules before calling. */",
+            "// Load the necessary component_id from storage",
+        ] {
+            let src = format!("{s}\nimport x from 'x';\n");
+            assert!(diagnostics_for(&src).is_empty(), "{s}");
+        }
+    }
+
+    #[test]
+    fn ignores_comments_above_other_code() {
+        let src = "// Load necessary components\nfunction loadComponents() {}\n";
         assert!(diagnostics_for(src).is_empty());
     }
 
     #[test]
     fn ignores_wrapped_lines_and_reasons() {
         for s in [
-            "// Each plugin file is free-standing and has to\n// import the required modules on its own.\n",
-            "// Load required components on demand to keep the bundle small.\n",
-            "// Include needed modules or tree-shaking drops them.\n",
-            "// Import required packages? No, the CDN ships them.\n",
-            "// Load the necessary component_id from storage\n",
+            "// Each plugin file is free-standing and has to\n// import the required modules on its own.",
+            "// Load required components on demand to keep the bundle small.",
+            "// Include needed modules or tree-shaking drops them.",
+            "// Import required packages? No, the CDN ships them.",
+            "// Import required modules; order matters.",
+            "// Load required packages because the CDN is down.",
+            "// Include needed modules so the build passes.",
         ] {
-            assert!(diagnostics_for(s).is_empty(), "{s}");
+            let src = format!("{s}\nimport x from 'x';\n");
+            assert!(diagnostics_for(&src).is_empty(), "{s}");
         }
     }
 }

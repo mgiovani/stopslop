@@ -9,7 +9,7 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang, CODE_LANGS};
 use crate::registry::RuleDef;
 use crate::rules::artifact::stand_in;
-use crate::rules::verbosity::template_doc;
+use crate::rules::verbosity::{import_narration, template_doc};
 use anchor::{find_anchor, is_attribute_assignment, names_other_identifier};
 use exempt::{is_comment_kind, is_leading, should_skip};
 use lexicon::{
@@ -122,8 +122,11 @@ struct Scope<'a> {
     python_class_body: bool,
 }
 
-fn has_owner(lang: Lang, comment: &str, opens_block: bool) -> bool {
-    stand_in::owns(comment, opens_block) || template_doc::owns(lang, comment, opens_block)
+fn has_owner(ctx: &LintContext, node: &Node, opens_block: bool) -> bool {
+    let comment = ctx.node_text(node);
+    stand_in::owns(comment, opens_block)
+        || template_doc::owns(ctx.lang, comment, opens_block)
+        || (opens_block && import_narration::owns(ctx, comment, node.end_byte()))
 }
 
 fn evaluate_block(
@@ -138,11 +141,10 @@ fn evaluate_block(
         .iter()
         .map(|k| normalize_body(ctx.node_text(k)))
         .collect();
-    if super::import_narration::owns(ctx.lang, ctx.node_text(&kids[i]))
-        || kids[i..=j]
-            .iter()
-            .enumerate()
-            .any(|(n, k)| has_owner(ctx.lang, ctx.node_text(k), n == 0))
+    if kids[i..=j]
+        .iter()
+        .enumerate()
+        .any(|(n, k)| has_owner(ctx, k, n == 0))
         || lines.iter().any(String::is_empty)
     {
         return None;
@@ -325,6 +327,8 @@ mod tests {
         };
         assert_eq!(report("helper function", "helperFunction"), 0);
         assert_eq!(report("reverse list", "reverseList"), 1);
+        let ts = "function f() {\n  // helper function\n  helperFunction();\n}\n";
+        assert_eq!(run(Lang::Ts, ts).len(), 1);
     }
 
     #[test]

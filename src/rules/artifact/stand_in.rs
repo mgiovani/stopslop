@@ -1,5 +1,5 @@
 use super::demo_block;
-use crate::comments::blocks;
+use crate::comments::{blocks, body_of};
 use crate::context::{LintContext, TextNode};
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang, CODE_LANGS};
@@ -47,16 +47,20 @@ fn has_phrase(comment: &str) -> bool {
 
 // the restatement rule defers on these
 pub(crate) fn owns(comment: &str, opens_block: bool) -> bool {
-    has_phrase(comment) || (opens_block && OPENER.is_match(comment_body(comment)))
+    has_phrase(comment) || (opens_block && opens_as_stand_in(body_of(comment).trim()))
+}
+
+fn opens_as_stand_in(body: &str) -> bool {
+    // the name of an algorithm
+    let annealing = body.to_ascii_lowercase().starts_with("simulated annealing");
+    OPENER.is_match(body) && !annealing
 }
 
 // godoc opens with the declared name
 fn is_go_doc_of_name(ctx: &LintContext, block: &[TextNode]) -> bool {
     let after = &ctx.source[block[block.len() - 1].end_byte..];
-    let (Some(name), Some(line)) = (
-        comment_body(block[0].text).split_whitespace().next(),
-        after.lines().nth(1),
-    ) else {
+    let body = body_of(block[0].text);
+    let (Some(name), Some(line)) = (body.split_whitespace().next(), after.lines().nth(1)) else {
         return false;
     };
     let mut decl = line.trim_start();
@@ -69,13 +73,25 @@ fn is_go_doc_of_name(ctx: &LintContext, block: &[TextNode]) -> bool {
     }
     decl.strip_prefix(name)
         .is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+        && !in_function_body(ctx, block[0].start_byte)
+}
+
+fn in_function_body(ctx: &LintContext, byte: usize) -> bool {
+    ctx.nodes(&["block"])
+        .iter()
+        .any(|b| b.byte_range().contains(&byte))
+}
+
+pub(crate) fn reports(ctx: &LintContext, block: &[TextNode], i: usize) -> bool {
+    let comment = block[i].text;
+    owns(comment, i == 0)
+        && (has_phrase(comment) || ctx.lang != Lang::Go || !is_go_doc_of_name(ctx, block))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for block in blocks(ctx, ctx.comments, |c| !c.is_doc) {
         for (i, c) in block.iter().enumerate() {
-            let godoc = || ctx.lang == Lang::Go && is_go_doc_of_name(ctx, block);
-            if owns(c.text, i == 0) && (has_phrase(c.text) || !godoc()) {
+            if reports(ctx, block, i) {
                 out.push(Diagnostic::at(
                     rule,
                     ctx,
@@ -95,15 +111,19 @@ mod tests {
     use tree_sitter::Parser;
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
+        diagnostics_in(Lang::Ts, src)
+    }
+
+    fn diagnostics_in(lang: Lang, src: &str) -> Vec<Diagnostic> {
         let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(Lang::Ts)).unwrap();
+        p.set_language(&crate::lang::ts_language(lang)).unwrap();
         let tree = p.parse(src, None).unwrap();
-        let (comments, strings, index) = crate::context::extract(&tree, src, Lang::Ts);
+        let (comments, strings, index) = crate::context::extract(&tree, src, lang);
         let ctx = LintContext {
             display_path: "test.ts".to_string(),
             source: src,
             index: Some(&index),
-            lang: Lang::Ts,
+            lang,
             comments: &comments,
             strings: &strings,
             is_test_path: false,
@@ -148,8 +168,43 @@ mod tests {
 
     #[test]
     fn ignores_openers_elsewhere() {
-        let src = "// the simulator simulates a disk\n// Simulator state\n// Here we check the bounds\n// from here you could see it\n// Example usage can be added here\n// drains the queue and\n// simulates one tick per event\n";
-        assert!(diagnostics_for(src).is_empty());
+        for s in [
+            "// the simulator simulates a disk\n",
+            "// Simulator state\n",
+            "// Simulated annealing schedule\n",
+            "// Here we check the bounds\n",
+            "// from here you could see it\n",
+            "// Example usage can be added here\n",
+            "// drains the queue and\n// simulates one tick per event\n",
+        ] {
+            assert!(diagnostics_for(s).is_empty(), "{s}");
+        }
+    }
+
+    #[test]
+    fn reads_block_comments() {
+        let src = "/*\n * Simulate the response\n */\nwait();\n";
+        assert_eq!(diagnostics_for(src).len(), 1);
+    }
+
+    #[test]
+    fn godoc_exemption_needs_a_go_declaration_of_that_name() {
+        let longer = "package p\n\n// Simulate the tick\nfunc SimulateTick() {}\n";
+        assert_eq!(diagnostics_in(Lang::Go, longer).len(), 1);
+        let call = "package p\n\nfunc f() {\n\t// Simulate the tick\n\tSimulate(1)\n}\n";
+        assert_eq!(diagnostics_in(Lang::Go, call).len(), 1);
+        for s in [
+            "func Simulate() {}",
+            "var Simulate bool",
+            "// until it settles.\nfunc Simulate() {}",
+        ] {
+            let src = format!("package p\n\n// Simulate the tick\n{s}\n");
+            assert!(diagnostics_in(Lang::Go, &src).is_empty(), "{s}");
+        }
+        assert_eq!(
+            diagnostics_for("// Simulate the tick\nSimulate();\n").len(),
+            1
+        );
     }
 
     #[test]

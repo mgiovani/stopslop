@@ -1,10 +1,9 @@
-use crate::comments::blocks;
+use crate::comments::{blocks, body_of};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
 use crate::registry::RuleDef;
 use crate::rules::artifact::stand_in;
-use crate::suppress::comment_body;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -29,23 +28,27 @@ static OPENER: LazyLock<Regex> = LazyLock::new(|| {
 static PADDING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)represents the structure of(?-u:\b)").unwrap());
 
-fn is_template(body: &str, opens_block: bool) -> bool {
-    // a pronoun describes a step, not a declaration
-    let pronoun = body.starts_with("This ") || body.starts_with("It ");
-    PADDING.is_match(body) || (opens_block && !pronoun && OPENER.is_match(body.trim_end()))
+// a pronoun describes a step, not a declaration
+fn opens_with_pronoun(body: &str) -> bool {
+    body.split_whitespace()
+        .next()
+        .is_some_and(|w| w.eq_ignore_ascii_case("this") || w.eq_ignore_ascii_case("it"))
 }
 
 // the restatement rule defers on these
 pub(crate) fn owns(lang: Lang, comment: &str, opens_block: bool) -> bool {
-    lang == Lang::Go
-        && is_template(comment_body(comment), opens_block)
-        && !stand_in::owns(comment, opens_block)
+    if lang != Lang::Go {
+        return false;
+    }
+    let body = body_of(comment);
+    let body = body.trim();
+    PADDING.is_match(body) || (opens_block && !opens_with_pronoun(body) && OPENER.is_match(body))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for block in blocks(ctx, ctx.comments, |_| true) {
         for (i, c) in block.iter().enumerate() {
-            if owns(ctx.lang, c.text, i == 0) {
+            if owns(ctx.lang, c.text, i == 0) && !stand_in::reports(ctx, block, i) {
                 out.push(Diagnostic::at_fix(
                     rule,
                     ctx,
@@ -104,8 +107,33 @@ mod tests {
 
     #[test]
     fn ignores_plain_godoc_and_mid_sentence_mentions() {
-        let src = "// NewStore returns a new Store.\n// Store represents a key-value store.\n// Init initializes the cache.\n// it then initializes a new one\n// calls the helper function twice\n// Helper functions live below\n// misrepresents the structure of the tree\n";
-        assert!(diagnostics_for(src).is_empty());
+        for s in [
+            "// NewStore returns a new Store.\n",
+            "// Store represents a key-value store.\n",
+            "// Init initializes the cache.\n",
+            "// Reset initializes a newline buffer.\n",
+            "// calls the helper function twice\n",
+            "// Helper functions live below\n",
+            "// misrepresents the structure of the tree\n",
+        ] {
+            assert!(diagnostics_for(s).is_empty(), "{s}");
+        }
+    }
+
+    #[test]
+    fn reads_block_comments() {
+        for s in [
+            "/* main function */\n",
+            "/*\n * Helper function to add.\n */\n",
+        ] {
+            assert_eq!(diagnostics_for(s).len(), 1, "{s}");
+        }
+    }
+
+    #[test]
+    fn keeps_what_the_stand_in_rule_lets_through() {
+        let src = "package p\n\n// Simulated initializes a new clock.\nfunc Simulated() {}\n";
+        assert_eq!(diagnostics_for(src).len(), 1);
     }
 
     #[test]
@@ -116,6 +144,8 @@ mod tests {
             "// The wrapper function must be called with the lock held.\n",
             "// Main function values are compared by pointer.\n",
             "// This initializes a new session when the cookie is stale.\n",
+            "// It initializes a new session when the cookie is stale.\n",
+            "// it initializes a new session on demand\n",
             "// Helper function to simulate the response\n",
         ] {
             assert!(diagnostics_for(s).is_empty(), "{s}");

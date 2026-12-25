@@ -36,29 +36,37 @@ fn hue<'a>(token: &ClassToken<'a>) -> Option<&'a str> {
         .map(|m| m.as_str())
 }
 
+fn anchor<'t, 'a>(
+    tokens: &[(&'t ClassToken<'a>, &str)],
+    late: &[&str],
+) -> Option<&'t ClassToken<'a>> {
+    let free = || tokens.iter().filter(|(_, name)| !OWNED.contains(name));
+    let solid = || free().filter(|(t, _)| !is_gradient_stop(t.utility));
+    solid()
+        .find(|(_, name)| late.contains(name))
+        .or_else(|| solid().next())
+        .or_else(|| free().next())
+        .map(|(token, _)| *token)
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
+    let tokens: Vec<(&ClassToken, &str)> = style
+        .class_lists
+        .iter()
+        .flatten()
+        .filter_map(|t| Some((t, hue(t)?)))
+        .collect();
     let mut seen: Vec<&str> = Vec::new();
-    let mut extra = None;
-    for token in style.class_lists.iter().flatten() {
-        let Some(name) = hue(token) else { continue };
-        if !seen.contains(&name) {
+    for (_, name) in &tokens {
+        if !seen.contains(name) {
             seen.push(name);
         }
-        let past_cap = seen.iter().position(|s| *s == name) >= Some(MAX_HUES);
-        let owned = OWNED.contains(&name) || is_gradient_stop(token.utility);
-        if past_cap && !owned && extra.is_none() {
-            extra = Some(token);
-        }
     }
-    // the fifth hue may only be owned
-    if extra.is_none() && seen.len() > MAX_HUES {
-        extra =
-            style.class_lists.iter().flatten().find(|t| {
-                hue(t).is_some_and(|n| !OWNED.contains(&n)) && !is_gradient_stop(t.utility)
-            });
+    if seen.len() <= MAX_HUES {
+        return;
     }
-    if let Some(token) = extra {
+    if let Some(token) = anchor(&tokens, &seen[MAX_HUES..]) {
         let message = format!(
             "{} is part of a palette of {} tailwind hues: {}",
             token.text,
@@ -115,7 +123,16 @@ mod tests {
         let d = html(&format!("{FOUR} bg-violet-600 from-pink-500 text-red-500"));
         assert_eq!(d.len(), 1);
         assert!(d[0].message.starts_with("bg-red-500 "));
-        let d = html(&format!("{FOUR} bg-violet-600 text-teal-500"));
-        assert!(d[0].message.starts_with("text-teal-500 "));
+        for owned in ["bg-indigo-600", "bg-violet-600", "bg-purple-600"] {
+            let d = html(&format!("{FOUR} {owned} text-teal-500"));
+            assert!(d[0].message.starts_with("text-teal-500 "), "{owned}");
+        }
+    }
+
+    #[test]
+    fn a_palette_of_gradient_stops_is_still_reported() {
+        let d = html("from-red-500 via-green-500 to-blue-500 from-teal-500 to-pink-500");
+        assert_eq!(d.len(), 1);
+        assert!(d[0].message.starts_with("from-red-500 "));
     }
 }

@@ -1,4 +1,4 @@
-use super::report;
+use super::{length_px, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -22,11 +22,8 @@ fn arbitrary_px(utility: &str) -> Option<f32> {
     // a line height may follow: text-[10px]/4
     let (size, _) = utility.strip_prefix("text-[")?.split_once(']')?;
     let size = size.strip_prefix("length:").unwrap_or(size);
-    let (number, scale) = match size.strip_suffix("rem") {
-        Some(n) => (n, 16.0),
-        None => (size.strip_suffix("px")?, 1.0),
-    };
-    number.parse::<f32>().ok().map(|n| n * scale)
+    let absolute = size.ends_with("px") || size.ends_with("rem");
+    absolute.then(|| length_px(size)).flatten()
 }
 
 // zero hides inline whitespace, not text

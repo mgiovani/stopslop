@@ -24,15 +24,18 @@ const PANEL: [&str; 4] = [
 ];
 const FIX: &str = "pick a typeface that belongs to the brand";
 
-// the font shorthand puts sizes before the family
-fn leads_with_panel_font(value: &str) -> bool {
-    let first = value.split([',', '!']).next().unwrap_or_default();
-    let name = first
-        .trim()
-        .trim_end_matches(['"', '\''])
-        .to_ascii_lowercase();
-    let base = name.strip_suffix(" variable").unwrap_or(&name);
-    PANEL.iter().any(|font| base.ends_with(font))
+fn leads_with_panel_font(d: &Decl) -> bool {
+    let first = d.normalized.split([',', '!']).next().unwrap_or_default();
+    let quote = ['"', '\''];
+    let name = first.trim().trim_end_matches(quote);
+    let name = name.strip_suffix(" variable").unwrap_or(name);
+    PANEL.iter().any(|font| {
+        name.strip_suffix(font).is_some_and(|before| {
+            // the font shorthand puts sizes before the family
+            let sized = d.property == "font" && before.ends_with([' ', '"', '\'']);
+            before.trim_matches(quote).is_empty() || sized
+        })
+    })
 }
 
 fn names_a_font(d: &Decl) -> bool {
@@ -47,7 +50,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         // @font-face registers a font without using it
         .filter(|block| !block.iter().any(|d| d.property == "src"))
         .flatten()
-        .find(|d| names_a_font(d) && leads_with_panel_font(d.value));
+        .find(|d| names_a_font(d) && leads_with_panel_font(d));
     if let Some(d) = found {
         let message = format!(
             "{}: {} leads with a font generated pages default to",
@@ -76,6 +79,7 @@ mod tests {
             "p { font-family: \"Fraunces Variable\" !important; }",
             "p { font: 400 16px/1.5 \"JetBrains Mono\", monospace; }",
             "p { font-family: /* brand */ Manrope; }",
+            "p { font-family: /* a, b */ Manrope /* brand */; }",
         ] {
             assert_eq!(css(src), 1, "{src}");
         }
@@ -86,6 +90,8 @@ mod tests {
         for src in [
             "body { font-family: Arial, Manrope, sans-serif; }",
             "body { font-family: Inter, Manrope; }",
+            "body { font-family: OurManrope; }",
+            "body { font-family: \"Not Fraunces\"; }",
             "body { font: 400 16px/1.5 Georgia, Manrope; }",
             "@font-face { font-family: Fraunces; src: url(a.woff2); }",
             "body { font-family: var(--font-sans); }",

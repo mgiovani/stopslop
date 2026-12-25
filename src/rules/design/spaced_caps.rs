@@ -27,6 +27,7 @@ fn is_wide(utility: &str) -> bool {
         || em.is_some_and(|n| n.parse::<f32>().is_ok_and(|n| n >= MIN_EM))
 }
 
+// shortcut: merges ternary branches; split lists per string
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for list in &style.class_lists {

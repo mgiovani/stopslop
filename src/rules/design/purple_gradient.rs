@@ -33,7 +33,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for d in style
         .decls
         .iter()
-        .filter(|d| is_gradient(d.value) && is_purple_blue(&colors_in(d.value)))
+        .filter(|d| is_gradient(&d.normalized) && is_purple_blue(&colors_in(&d.normalized)))
     {
         let message = format!(
             "{}: {} runs between saturated purple and blue stops",
