@@ -56,44 +56,14 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         1,
         1,
         message,
-        format!(
-            "strip the `{}` metadata field before shipping the image",
-            field.key
-        ),
+        image_prompt::strip_fix(&field.key),
     ));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const PNG_SIG: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-
-    fn png(chunks: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut out = PNG_SIG.to_vec();
-        for (chunk_type, data) in chunks {
-            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-            out.extend_from_slice(chunk_type.as_bytes());
-            out.extend_from_slice(data);
-            out.extend_from_slice(&[0, 0, 0, 0]);
-        }
-        out
-    }
-
-    fn text_chunk(keyword: &str, value: &str) -> Vec<u8> {
-        let mut data = keyword.as_bytes().to_vec();
-        data.push(0);
-        data.extend_from_slice(value.as_bytes());
-        data
-    }
-
-    fn ztxt_chunk(keyword: &str) -> Vec<u8> {
-        let mut data = keyword.as_bytes().to_vec();
-        data.push(0);
-        data.push(0); // compression method
-        data.extend_from_slice(b"not-real-zlib-data");
-        data
-    }
+    use crate::rules::provenance::test_png::{png, text_chunk, ztxt_chunk};
 
     fn diagnostics_for(bytes: &[u8]) -> Vec<Diagnostic> {
         crate::testing::lint_image(&RULE, bytes)
