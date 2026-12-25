@@ -19,12 +19,32 @@ pub static RULE: RuleDef = RuleDef {
 
 static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*```[A-Za-z0-9_+-]*\s*$").unwrap());
 
-static LANGUAGE_TAG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^\s*(?:python3?|py|typescript|tsx?|javascript|jsx?|rust|rs|golang|go|bash|sh|shell)\s*$",
-    )
-    .unwrap()
-});
+const LANGUAGE_TAGS: [&str; 16] = [
+    "python",
+    "python3",
+    "py",
+    "typescript",
+    "ts",
+    "tsx",
+    "javascript",
+    "js",
+    "jsx",
+    "rust",
+    "rs",
+    "golang",
+    "go",
+    "bash",
+    "sh",
+    "shell",
+];
+
+fn is_language_tag(line: &str) -> bool {
+    // the long s folds to s
+    let word = line.trim().replace('\u{17F}', "s");
+    LANGUAGE_TAGS
+        .iter()
+        .any(|tag| word.eq_ignore_ascii_case(tag))
+}
 
 // mid-file, the same word is an identifier
 fn leading_language_tag(source: &str) -> Option<(usize, &str)> {
@@ -32,7 +52,7 @@ fn leading_language_tag(source: &str) -> Option<(usize, &str)> {
         .split('\n')
         .enumerate()
         .find(|(_, line)| !line.trim().is_empty())
-        .filter(|(_, line)| LANGUAGE_TAG.is_match(line))
+        .filter(|(_, line)| is_language_tag(line))
 }
 
 // offsets and line numbers must match the original
@@ -59,7 +79,9 @@ pub(crate) fn blank_fence_lines(source: &str) -> Cow<'_, str> {
 // grammars can mis-lex a bare fence as string
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let mut byte_offset = 0usize;
-    for (idx, line) in ctx.source.split('\n').enumerate() {
+    let fenced = ctx.source.contains("```");
+    let lines = ctx.source.split('\n').enumerate();
+    for (idx, line) in lines.take_while(|_| fenced) {
         if RE.is_match(line) {
             let indent = line.find('`').unwrap();
             let line_end = byte_offset + line.len();

@@ -76,6 +76,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         let spec = raw.trim_matches(|c| c == '\'' || c == '"' || c == '`');
         flag(rule, ctx, node, spec, out);
     }
+    if !ctx.source.contains("require") {
+        return;
+    }
     for node in ctx.nodes(&["call_expression"]) {
         let Some(func) = node.child_by_field_name("function") else {
             continue;
