@@ -30,19 +30,19 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let declared = style
         .decls
         .iter()
-        .filter(|d| !is_gradient(d.value) && !d.property.starts_with("--"))
-        .map(|d| (d.value, d.value_start));
+        .filter(|d| !is_gradient(&d.normalized) && !d.property.starts_with("--"))
+        .map(|d| (&*d.normalized, d.value, d.value_start));
     let classes = style
         .class_lists
         .iter()
         .flatten()
         .filter(|t| !is_gradient_stop(t.utility))
-        .map(|t| (t.text, t.start));
-    for (text, start) in declared.chain(classes).filter(|(t, _)| t.contains('#')) {
+        .map(|t| (t.text, t.text, t.start));
+    for (text, written, start) in declared.chain(classes).filter(|(t, ..)| t.contains('#')) {
         for m in HEX.find_iter(text) {
             let message = format!(
                 "{} is a Tailwind violet or indigo shade copied by hand",
-                m.as_str()
+                &written[m.range()]
             );
             report(rule, ctx, style, start + m.start(), message, FIX, out);
         }
@@ -101,6 +101,14 @@ mod tests {
         let tsx = "const a = <p style={{ color: `#7c3aed` }} />;\n";
         let d = diagnostics_for(Lang::Tsx, tsx);
         assert_eq!((d.len(), d[0].col), (1, 31));
+    }
+
+    #[test]
+    fn ignores_commented_out_hexes() {
+        let src = ".a { color: /* #7c3aed */ #000; background: #6366F1 /* #7c3aed */; }";
+        let d = diagnostics_for(Lang::Css, src);
+        assert_eq!(d.len(), 1);
+        assert!(d[0].message.starts_with("#6366F1"));
     }
 
     #[test]

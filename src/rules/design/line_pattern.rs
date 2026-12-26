@@ -46,7 +46,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for block in style.blocks() {
         // purple-blue gradients already have an owner
         let found = block.iter().find(|d| {
-            !is_mask(d) && is_line_pattern(d.value) && !is_purple_blue(&colors_in(d.value))
+            !is_mask(d)
+                && is_line_pattern(&d.normalized)
+                && !is_purple_blue(&colors_in(&d.normalized))
         });
         if let Some(d) = found {
             let message = format!("{} draws decorative stripes or grid lines", d.property);
@@ -76,6 +78,7 @@ mod tests {
             "-webkit-repeating-linear-gradient(0deg, red, blue 4px)",
             "repeating-radial-gradient(circle, red, blue 4px)",
             "repeating-conic-gradient(red 0 10deg, blue 0 20deg)",
+            "REPEATING-LINEAR-GRADIENT(red, blue 4px)",
             "linear-gradient(to right, #eee 1px, transparent 1px), linear-gradient(#eee 1px, transparent 1px)",
         ] {
             assert_eq!(css(hit), 1, "{hit}");
@@ -86,6 +89,7 @@ mod tests {
     fn a_single_divider_and_plain_gradients_stay_quiet() {
         for miss in [
             "linear-gradient(#eee 1px, transparent 1px)",
+            "red /* was repeating-linear-gradient(red, blue 4px) */",
             "linear-gradient(red, transparent), linear-gradient(blue, transparent)",
             "linear-gradient(#eee 11px, transparent 11px), linear-gradient(#eee 11px, transparent 11px)",
             "linear-gradient(#eee 1px, #fff 1px), linear-gradient(#eee 1px, #fff 1px)",

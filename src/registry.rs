@@ -80,18 +80,18 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::artifact::bare_prose::RULE,       // SLOP060
     &crate::rules::artifact::filename_comment::RULE, // SLOP061
     &crate::rules::verbosity::import_narration::RULE, // SLOP062
+    &crate::rules::design::palette_sprawl::RULE,     // SLOP063
+    &crate::rules::design::cream_background::RULE,   // SLOP064
+    &crate::rules::design::chromatic_glow::RULE,     // SLOP065
+    &crate::rules::design::radial_halo::RULE,        // SLOP066
+    &crate::rules::design::line_pattern::RULE,       // SLOP067
+    &crate::rules::verbosity::template_doc::RULE,    // SLOP068
+    &crate::rules::design::default_font::RULE,       // SLOP070
+    &crate::rules::design::spaced_caps::RULE,        // SLOP071
+    &crate::rules::design::tiny_text::RULE,          // SLOP072
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,
-    &crate::rules::design::palette_sprawl::RULE, // SLOP063
-    &crate::rules::design::cream_background::RULE, // SLOP064
-    &crate::rules::design::chromatic_glow::RULE, // SLOP065
-    &crate::rules::design::radial_halo::RULE,    // SLOP066
-    &crate::rules::design::line_pattern::RULE,   // SLOP067
-    &crate::rules::verbosity::template_doc::RULE, // SLOP068
-    &crate::rules::design::default_font::RULE,   // SLOP070
-    &crate::rules::design::spaced_caps::RULE,    // SLOP071
-    &crate::rules::design::tiny_text::RULE,      // SLOP072
 ];
 
 #[cfg(test)]

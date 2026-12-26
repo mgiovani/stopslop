@@ -167,11 +167,14 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
 
-    let text = block.text.trim_start_matches('*');
+    let text = block.text.trim_start_matches(['*', '_']);
     let english = en.then(|| RECAP_OPENER.find(text)).flatten();
     // the comma separates "Overall," from "Overall costs"
-    let any_length =
-        english.is_some_and(|m| text[m.end()..].trim_start_matches('*').starts_with(','));
+    let any_length = english.is_some_and(|m| {
+        text[m.end()..]
+            .trim_start_matches(['*', '_'])
+            .starts_with(',')
+    });
     let opener = english.or_else(|| pt.then(|| RECAP_OPENER_PT_BR.find(text)).flatten());
     if let Some(m) = opener {
         if any_length || words <= RECAP_WORD_CAP {
@@ -317,9 +320,9 @@ mod tests {
     }
 
     #[test]
-    fn flags_an_opener_in_bold() {
+    fn flags_an_opener_in_bold_or_italics() {
         let rest = "the migration met its goals, and the tooling built along the way should make the next infrastructure change easier to test and roll out safely.";
-        for opener in ["**Overall,**", "**In conclusion**,"] {
+        for opener in ["**Overall,**", "**In conclusion**,", "_Overall,_"] {
             let src = format!("{opener} {rest}\n");
             assert_eq!(diagnostics_for(&src).len(), 1, "{opener}");
         }

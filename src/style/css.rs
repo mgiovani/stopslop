@@ -2,7 +2,13 @@ use super::classes::{class_tokens, has_template_syntax, unquote};
 use super::jsx::lowercase;
 use super::{ClassToken, Decl};
 use crate::lang::{ts_language, Lang};
+use regex::{Captures, Regex};
+use std::borrow::Cow;
+use std::sync::LazyLock;
 use tree_sitter::{Node, Parser, Range};
+
+// no page or theme selector matches it
+pub(super) const INLINE: &str = "[style]";
 
 // a stray quote would swallow later stylesheets
 pub(super) fn css_trees(source: &str, ranges: &[Range]) -> Vec<tree_sitter::Tree> {
@@ -81,6 +87,7 @@ pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl
     out.push(Decl {
         property: lowercase(&source[name.byte_range()]),
         value,
+        normalized: normalize(value),
         value_start,
         start: node.start_byte(),
         block: node.parent().map_or(0, |p| p.start_byte()),
@@ -88,9 +95,32 @@ pub(super) fn push_css_decl<'a>(node: &Node, source: &'a str, out: &mut Vec<Decl
     });
 }
 
+// a nested @media keeps its rule's selector
 fn selector<'t>(declaration: &Node<'t>) -> Option<Node<'t>> {
-    let rule = declaration.parent()?.parent()?;
-    rule.named_child(0).filter(|n| n.kind() == "selectors")
+    // shortcut: 16 levels, parent() costs its depth
+    std::iter::successors(declaration.parent(), Node::parent)
+        .take(16)
+        .find(|n| n.kind() == "rule_set")?
+        .named_child(0)
+        .filter(|n| n.kind() == "selectors")
+}
+
+// strings may hold a comment opener
+static QUOTED_OR_COMMENT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?s)"[^"]*"|'[^']*'|/\*.*?(?:\*/|\z)"#).unwrap());
+
+pub(super) fn normalize(value: &str) -> Cow<'_, str> {
+    if !value.contains("/*") {
+        return lowercase(value);
+    }
+    let blanked = QUOTED_OR_COMMENT.replace_all(value, |c: &Captures| {
+        if c[0].starts_with("/*") {
+            " ".repeat(c[0].len())
+        } else {
+            c[0].to_string()
+        }
+    });
+    Cow::Owned(blanked.to_ascii_lowercase())
 }
 
 pub(super) fn html_attribute<'a>(
@@ -118,10 +148,11 @@ pub(super) fn html_attribute<'a>(
             decls.push(Decl {
                 property: lowercase(property),
                 value,
+                normalized: normalize(value),
                 value_start,
                 start,
                 block: attr_start,
-                selector: "",
+                selector: INLINE,
             });
         }
     }

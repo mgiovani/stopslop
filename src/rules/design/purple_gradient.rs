@@ -33,7 +33,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for d in style
         .decls
         .iter()
-        .filter(|d| is_gradient(d.value) && is_purple_blue(&colors_in(d.value)))
+        .filter(|d| is_gradient(&d.normalized) && is_purple_blue(&colors_in(&d.normalized)))
     {
         let message = format!(
             "{}: {} runs between saturated purple and blue stops",
@@ -304,5 +304,17 @@ mod tests {
             "<i class=\"from-[#7c3aed] to-(--brand)\">x</i>\n"
         )
         .is_empty());
+    }
+
+    #[test]
+    fn reads_uppercase_and_skips_commented_colors() {
+        let css = |value: &str| {
+            diagnostics_for(Lang::Css, &format!(".a {{ background: {value}; }}")).len()
+        };
+        assert_eq!(css("LINEAR-GRADIENT(#667EEA, #764BA2)"), 1);
+        assert_eq!(
+            css("linear-gradient(/* #667eea, #764ba2 */ var(--a), var(--b))"),
+            0
+        );
     }
 }

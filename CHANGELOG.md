@@ -5,9 +5,12 @@ migration notes live here.
 
 ## Unreleased
 
+- The gradient and violet rules (SLOP052, SLOP053, SLOP054 and SLOP056) read
+  uppercase CSS and ignore commented-out values. Expect new findings in
+  uppercase CSS; others are unaffected.
 - SLOP068 flags template phrasing in Go comments: `X initializes a new ...`,
   `Helper function ...` and `represents the structure of`. Tier B, on by default.
-- SLOP050 also flags a comment opening with `Simulate` or `Simulating`, "can be
+- SLOP050 also flags a comment opening with `Simulate(s)`, `Simulated` or `Simulating`, "can be
   added here" and "here you would ...", in every code language. SLOP042 no longer
   reports a comment SLOP050 reads. Baselined findings are unaffected; expect new
   ones.

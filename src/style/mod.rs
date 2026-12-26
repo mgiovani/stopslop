@@ -16,6 +16,8 @@ pub struct Decl<'a> {
     // lowercase kebab-case, even from JSX objects
     pub property: Cow<'a, str>,
     pub value: &'a str,
+    // lowercase, comments blanked, offsets kept
+    pub normalized: Cow<'a, str>,
     pub value_start: usize,
     pub start: usize,
     pub block: usize,
@@ -410,5 +412,14 @@ mod tests {
         let doc = StyleDoc::for_code(Lang::Css, &index, src, &strings).unwrap();
         assert_eq!(pairs(&doc), [("color", "red")]);
         assert!(StyleDoc::for_code(Lang::Python, &index, src, &strings).is_none());
+    }
+
+    #[test]
+    fn normalized_blanks_comments_and_keeps_offsets() {
+        assert_eq!(css::normalize("#FFF /* \u{e9} */ 1PX"), "#fff          1px");
+        assert_eq!(css::normalize("a /* open"), "a        ");
+        assert_eq!(css::normalize("'A/*' /*\"*/ \"/*\""), "'a/*'       \"/*\"");
+        assert_eq!(css::normalize("it's /* A */"), "it's        ");
+        assert!(matches!(css::normalize("red"), Cow::Borrowed(_)));
     }
 }

@@ -1,4 +1,4 @@
-use super::{report, split_top, unprefixed};
+use super::{length_px, report, split_top, unprefixed};
 use crate::color::{colors_in, Rgba};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
@@ -23,17 +23,6 @@ const MIN_BRIGHTNESS: u8 = 128;
 const MIN_STRENGTH: f32 = 3.0;
 const FIX: &str = "use a neutral shadow or a border";
 
-fn length_px(token: &str) -> Option<f32> {
-    let (number, scale) = if let Some(n) = token.strip_suffix("rem") {
-        (n, 16.0)
-    } else if let Some(n) = token.strip_suffix("em") {
-        (n, 16.0)
-    } else {
-        (token.strip_suffix("px").unwrap_or(token), 1.0)
-    };
-    number.parse::<f32>().ok().map(|n| n * scale)
-}
-
 fn is_vivid(c: Rgba) -> bool {
     let brightest = c.r.max(c.g).max(c.b);
     brightest >= MIN_BRIGHTNESS && brightest - c.r.min(c.g).min(c.b) >= MIN_CHROMA
@@ -44,7 +33,10 @@ fn is_glow(shadow: &str) -> bool {
         return false;
     };
     // an unknown length shifts blur and spread
-    if shadow.contains("var(") || shadow.contains("calc(") {
+    if ["var(", "calc(", "$", "#{"]
+        .iter()
+        .any(|v| shadow.contains(v))
+    {
         return false;
     }
     let blur = split_top(shadow, char::is_whitespace)
@@ -58,9 +50,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for block in style.blocks() {
         let glow = block.iter().find(|d| {
             matches!(unprefixed(&d.property), "box-shadow" | "text-shadow")
+                && split_top(&d.normalized, |c| c == ',').any(is_glow)
                 // focus rings are an accessibility affordance
-                && !d.selector.contains(":focus")
-                && split_top(d.value, |c| c == ',').any(is_glow)
+                && !d.selector.to_ascii_lowercase().contains(":focus")
         });
         if let Some(d) = glow {
             let message = format!("{}: {} is a colored glow", d.property, d.value);
@@ -107,6 +99,11 @@ mod tests {
         assert_eq!(css("0 0 20px rgb(50, 50, 127)"), 0);
         assert_eq!(css("var(--inset) 0 0 6px #7c3aed"), 0);
         assert_eq!(css("0 0 20px /* #7c3aed */ #000"), 0);
+        assert_eq!(css("calc(1px) 0 0 6px #7c3aed"), 0);
+        assert_eq!(css("0 $y 0 6px #007bff"), 0);
+        assert_eq!(css("0 #{$y} 0 6px #007bff"), 0);
+        assert_eq!(css("0 1px 2px #000 /* , 0 0 30px #0ff */"), 0);
+        assert_eq!(css("0 0 20PX #7C3AED"), 1);
         assert_eq!(css("0 0 20px rgba(122, 56, 232, 0.15)"), 1);
         assert_eq!(css("0 0 20px rgba(122, 56, 232, 0.14)"), 0);
         assert_eq!(css("0 10px 30px rgba(0, 0, 0, 0.5)"), 0);
@@ -120,6 +117,7 @@ mod tests {
         for src in [
             "input:focus { box-shadow: 0 0 8px #66afe9; }",
             "a:focus-visible { box-shadow: 0 0 8px #66afe9; }",
+            "input:FOCUS { box-shadow: 0 0 8px #66afe9; }",
             "a { filter: drop-shadow(0 0 2em #646cff); }",
             ":root { --glow: 0 0 20px #646cff; }",
         ] {

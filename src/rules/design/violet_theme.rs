@@ -1,5 +1,5 @@
-use super::report;
-use crate::color::{colors_in, is_violet, parse_hsl_triplet};
+use super::{report, token_color};
+use crate::color::is_violet;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -38,12 +38,6 @@ fn token_name(property: &str) -> &str {
     name.strip_prefix("color-").unwrap_or(name)
 }
 
-fn is_violet_value(value: &str) -> bool {
-    parse_hsl_triplet(value)
-        .or_else(|| colors_in(value).first().copied())
-        .is_some_and(is_violet)
-}
-
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {
@@ -54,9 +48,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         if markers < MIN_MARKERS {
             continue;
         }
-        let first = block
-            .iter()
-            .find(|d| TOKENS.contains(&token_name(&d.property)) && is_violet_value(d.value));
+        let first = block.iter().find(|d| {
+            TOKENS.contains(&token_name(&d.property))
+                && token_color(&d.normalized).is_some_and(is_violet)
+        });
         if let Some(d) = first {
             let message = format!(
                 "{}: {} is the shadcn violet theme preset, the default generated-UI palette",
@@ -218,5 +213,11 @@ mod tests {
         assert!(diagnostics_for(Lang::Css, &src).is_empty());
         assert!(diagnostics_for(Lang::Css, ".a { color: #7c3aed; accent: #7c3aed; }").is_empty());
         assert!(diagnostics_for(Lang::Css, "").is_empty());
+    }
+
+    #[test]
+    fn skips_commented_out_colors() {
+        let old = "--primary: /* #7c3aed */ #111111;";
+        assert!(diagnostics_for(Lang::Css, &theme(old)).is_empty());
     }
 }
