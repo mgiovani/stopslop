@@ -2,12 +2,10 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::matches;
-use crate::prose::ProseDoc;
+use crate::prose::{Panel, ProseDoc};
 use crate::prose_words::{VOCAB_TIER1, VOCAB_TIER2};
 use crate::registry::RuleDef;
-use regex::Regex;
 use std::collections::HashMap;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP016",
@@ -20,9 +18,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static VOCAB_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:abrangendo|abrangente|abordagem|assegurando|complexas|complexo|compreensão|cruciais|cuidadosa|desempenha|detalhada|distintas|eficazes|enfatiza|enfatizando|especialmente|essenciais|frequentemente|fundamentada|garantindo|implicações|incluindo|integrada|maximizar|oferecendo|positivamente|profunda|profundidade|refletindo|significativos|sugerindo|utilizando|valiosas)(?-u:\b)").unwrap()
-});
+pub(crate) static VOCAB_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:abrangendo|abrangente|abordagem|assegurando|complexas|complexo|compreensão|cruciais|cuidadosa|desempenha|detalhada|distintas|eficazes|enfatiza|enfatizando|especialmente|essenciais|frequentemente|fundamentada|garantindo|implicações|incluindo|integrada|maximizar|oferecendo|positivamente|profunda|profundidade|refletindo|significativos|sugerindo|utilizando|valiosas)(?-u:\b)",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
@@ -42,7 +40,7 @@ fn finding(
     doc: &ProseDoc,
     lang: NatLang,
 ) -> Option<Diagnostic> {
-    let panels: &[(&Regex, usize)] = match lang {
+    let panels: &[(&Panel, usize)] = match lang {
         NatLang::En => &[(&VOCAB_TIER1, 2), (&VOCAB_TIER2, 1)],
         NatLang::PtBr if doc.words < 150 => return None,
         NatLang::PtBr => &[(&VOCAB_PT_BR, 1)],

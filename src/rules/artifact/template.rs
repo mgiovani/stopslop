@@ -1,10 +1,8 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
+use crate::prose::{first_byte_per_line, Panel, ProseDoc};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP013",
@@ -17,10 +15,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static RE_BRACKET_OPEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\[(insert|describe|add|replace|your name|company name|entertainer'?s name|link to|paste|tbd|todo|placeholder|xxx)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RE_BRACKET_OPEN: Panel = Panel::new(&[
+    r"(?i)\[(insert|describe|add|replace|your name|company name|entertainer'?s name|link to|paste|tbd|todo|placeholder|xxx)(?-u:\b)",
+]);
 
 fn find_bracket_close(s: &str, start: usize) -> Option<usize> {
     let mut depth = 1i32;
@@ -40,47 +37,37 @@ fn find_bracket_close(s: &str, start: usize) -> Option<usize> {
 }
 
 // require verb or _HERE so constants never match
-static RE_ALLCAPS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(INSERT|PASTE|ADD|REPLACE|YOUR|SOURCE|EXAMPLE)_[A-Z0-9_]+(?-u:\b)|(?-u:\b)[A-Z0-9]+_HERE(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RE_ALLCAPS: Panel = Panel::new(&[
+    r"(?-u:\b)(INSERT|PASTE|ADD|REPLACE|YOUR|SOURCE|EXAMPLE)_[A-Z0-9_]+(?-u:\b)|(?-u:\b)[A-Z0-9]+_HERE(?-u:\b)",
+]);
 
-static RE_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)20\d{2}-[Xx]{2}-[Xx]{2}(?-u:\b)|(?-u:\b)20\d{2}-\d{2}-[Xx]{2}(?-u:\b)|(?-u:\b)(access-?date|date)\s*=\s*(tbd|todo|xxxx|20\d{2}-[Xx]{2}-[Xx]{2})(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RE_DATE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)20\d{2}-[Xx]{2}-[Xx]{2}(?-u:\b)|(?-u:\b)20\d{2}-\d{2}-[Xx]{2}(?-u:\b)|(?-u:\b)(access-?date|date)\s*=\s*(tbd|todo|xxxx|20\d{2}-[Xx]{2}-[Xx]{2})(?-u:\b)",
+]);
 
-pub(crate) static RE_HTML_COMMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)<!--\s*(?:(?:add|insert|todo|fill in|replace|describe)(?-u:\b)[^>]*|(?:\w+\s+)?your\s+(?:\w+\s+){1,3}here[.!]?\s*)-->").unwrap()
-});
+pub(crate) static RE_HTML_COMMENT: Panel = Panel::new(&[
+    r"(?i)<!--\s*(?:(?:add|insert|todo|fill in|replace|describe)(?-u:\b)[^>]*|(?:\w+\s+)?your\s+(?:\w+\s+){1,3}here[.!]?\s*)-->",
+]);
 
-static RE_BRACKET_OPEN_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\[(?:inserir|insira|descrever|descreva|adicionar|adicione|substituir|substitua|colar|cole|seu nome|sua empresa|nome da empresa|nome d[oa] (?:artista|cliente|autor|autora|produto|projeto)|link para|a definir|a preencher|preencher|preencha|espa[çc]o reservado)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RE_BRACKET_OPEN_PT_BR: Panel = Panel::new(&[
+    r"(?i)\[(?:inserir|insira|descrever|descreva|adicionar|adicione|substituir|substitua|colar|cole|seu nome|sua empresa|nome da empresa|nome d[oa] (?:artista|cliente|autor|autora|produto|projeto)|link para|a definir|a preencher|preencher|preencha|espa[çc]o reservado)(?-u:\b)",
+]);
 
-static RE_ALLCAPS_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(?:INSERIR|INSIRA|COLAR|COLE|ADICIONAR|ADICIONE|SUBSTITUIR|SUBSTITUA|SEU|SUA|FONTE|EXEMPLO)_[A-Z0-9_]+(?-u:\b)|(?-u:\b)[A-Z0-9]+_AQUI(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RE_ALLCAPS_PT_BR: Panel = Panel::new(&[
+    r"(?-u:\b)(?:INSERIR|INSIRA|COLAR|COLE|ADICIONAR|ADICIONE|SUBSTITUIR|SUBSTITUA|SEU|SUA|FONTE|EXEMPLO)_[A-Z0-9_]+(?-u:\b)|(?-u:\b)[A-Z0-9]+_AQUI(?-u:\b)",
+]);
 
 // data is also English; keep the value strict
-static RE_DATE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)data(?:[ _-]?(?:de[ _-]?)?acesso)?\s*[=:]\s*a definir(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static RE_DATE_PT_BR: Panel =
+    Panel::new(&[r"(?i)(?-u:\b)data(?:[ _-]?(?:de[ _-]?)?acesso)?\s*[=:]\s*a definir(?-u:\b)"]);
 
-pub(crate) static RE_HTML_COMMENT_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)<!--\s*(?:(?:adicionar|adicione|inserir|insira|preencher|preencha|substituir|substitua|descrever|descreva)(?-u:\b)[^>]*|(?:\w+\s+)?(?:seu|sua)\s+(?:\w+\s+){1,3}aqui[.!]?\s*)-->").unwrap()
-});
+pub(crate) static RE_HTML_COMMENT_PT_BR: Panel = Panel::new(&[
+    r"(?i)<!--\s*(?:(?:adicionar|adicione|inserir|insira|preencher|preencha|substituir|substitua|descrever|descreva)(?-u:\b)[^>]*|(?:\w+\s+)?(?:seu|sua)\s+(?:\w+\s+){1,3}aqui[.!]?\s*)-->",
+]);
 
-fn panel_bytes(
-    masked: &str,
-    bracket_open: &Regex,
-    whole: [&LazyLock<Regex>; 3],
-    bytes: &mut Vec<usize>,
-) {
-    for m in bracket_open.find_iter(masked) {
+fn panel_bytes(doc: &ProseDoc, bracket_open: &Panel, whole: [&Panel; 3], bytes: &mut Vec<usize>) {
+    let masked = doc.masked.as_str();
+    for m in bracket_open.find_in(doc) {
         let Some(close) = find_bracket_close(masked, m.end()) else {
             continue;
         };
@@ -90,25 +77,24 @@ fn panel_bytes(
         }
         bytes.push(m.start());
     }
-    for re in whole {
-        bytes.extend(re.find_iter(masked).map(|m| m.start()));
+    for panel in whole {
+        bytes.extend(panel.find_in(doc).iter().map(|m| m.start()));
     }
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let masked = doc.masked.as_str();
     let mut bytes: Vec<usize> = Vec::new();
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
 
     if en {
         let panel = [&RE_ALLCAPS, &RE_DATE, &RE_HTML_COMMENT];
-        panel_bytes(masked, &RE_BRACKET_OPEN, panel, &mut bytes);
+        panel_bytes(doc, &RE_BRACKET_OPEN, panel, &mut bytes);
     }
     if pt {
         let panel = [&RE_ALLCAPS_PT_BR, &RE_DATE_PT_BR, &RE_HTML_COMMENT_PT_BR];
-        panel_bytes(masked, &RE_BRACKET_OPEN_PT_BR, panel, &mut bytes);
+        panel_bytes(doc, &RE_BRACKET_OPEN_PT_BR, panel, &mut bytes);
     }
 
     let by_line = first_byte_per_line(doc, bytes.into_iter());

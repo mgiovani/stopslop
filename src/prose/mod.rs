@@ -1,8 +1,13 @@
+mod ascii;
 mod blocks;
 mod code;
+mod grams;
 pub(crate) mod hits;
 mod html;
 mod lines;
+mod literals;
+mod panel;
+mod reach;
 mod structure;
 mod tags;
 mod urls;
@@ -14,8 +19,12 @@ use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmat
 pub(crate) use html::decode_entity;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
-pub(crate) use lines::{compute_line_col, compute_line_starts, span_contains, ColumnMemo};
+pub(crate) use lines::{
+    compute_line_col, compute_line_starts, count_words, span_contains, ColumnMemo,
+};
 use lines::{compute_line_spans, line_index};
+pub use panel::Panel;
+use panel::PanelHits;
 use structure::{scan_headings, scan_list_blocks};
 use tags::{blank_template_syntax, detect_html_lang, scan_visible_comments};
 pub(crate) use urls::merge_overlapping;
@@ -74,6 +83,7 @@ pub struct ProseDoc<'a> {
     pub style_ranges: Vec<(usize, usize)>,
     pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
     blocks: OnceCell<Vec<Block>>,
+    panel_hits: OnceCell<Option<PanelHits>>,
     line_starts: Vec<usize>, // byte offset of each line start; for line_col
     col_memo: ColumnMemo,
     // count in source: blanked multibyte chars widen masked
@@ -102,6 +112,7 @@ impl<'a> ProseDoc<'a> {
             style_ranges: Vec::new(),
             hidden_style_attrs: Vec::new(),
             blocks: OnceCell::new(),
+            panel_hits: OnceCell::new(),
             line_starts,
             col_memo: ColumnMemo::default(),
             source,
@@ -149,7 +160,7 @@ impl<'a> ProseDoc<'a> {
         let url_spans = scan_url_spans(&masked);
 
         let fm_end = frontmatter.map(|(_, e)| e).unwrap_or(0);
-        let words = masked[fm_end..].split_whitespace().count();
+        let words = count_words(&masked[fm_end..]);
 
         let comments = scan_visible_comments(source, &masked, &line_starts);
 
@@ -193,7 +204,7 @@ impl<'a> ProseDoc<'a> {
         url_spans.extend(scan_url_spans(&masked));
         url_spans.sort_unstable_by_key(|&(s, _)| s);
         let url_spans = merge_overlapping(url_spans);
-        let words = masked.split_whitespace().count();
+        let words = count_words(&masked);
         let columns = ColumnMemo::default();
         let text_node = |&(s, e): &(usize, usize)| {
             let (line, col) = columns.line_col(&line_starts, source, s);

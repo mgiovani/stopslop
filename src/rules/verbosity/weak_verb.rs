@@ -2,10 +2,8 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::{matches, Tally};
-use crate::prose::ProseDoc;
+use crate::prose::{Panel, ProseDoc};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP028",
@@ -18,25 +16,21 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static WEAK_VERB_PHRASE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:made|make) a decision(?-u:\b)|(?-u:\b)has the ability to(?-u:\b)|(?-u:\b)have the ability to(?-u:\b)|(?-u:\b)has the capability to(?-u:\b)|(?-u:\b)is able to(?-u:\b)|(?-u:\b)are able to(?-u:\b)|(?-u:\b)provides support for(?-u:\b)|(?-u:\b)conducted an analysis(?-u:\b)|(?-u:\b)performed an evaluation(?-u:\b)|(?-u:\b)gives consideration to(?-u:\b)|(?-u:\b)give consideration to(?-u:\b)|(?-u:\b)take into consideration(?-u:\b)|(?-u:\b)make an assessment(?-u:\b)|(?-u:\b)in a timely manner(?-u:\b)|(?-u:\b)on a regular basis(?-u:\b)|(?-u:\b)at this point in time(?-u:\b)|(?-u:\b)due to the fact that(?-u:\b)|(?-u:\b)for the purpose of(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static WEAK_VERB_PHRASE_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:made|make) a decision(?-u:\b)|(?-u:\b)has the ability to(?-u:\b)|(?-u:\b)have the ability to(?-u:\b)|(?-u:\b)has the capability to(?-u:\b)|(?-u:\b)is able to(?-u:\b)|(?-u:\b)are able to(?-u:\b)|(?-u:\b)provides support for(?-u:\b)|(?-u:\b)conducted an analysis(?-u:\b)|(?-u:\b)performed an evaluation(?-u:\b)|(?-u:\b)gives consideration to(?-u:\b)|(?-u:\b)give consideration to(?-u:\b)|(?-u:\b)take into consideration(?-u:\b)|(?-u:\b)make an assessment(?-u:\b)|(?-u:\b)in a timely manner(?-u:\b)|(?-u:\b)on a regular basis(?-u:\b)|(?-u:\b)at this point in time(?-u:\b)|(?-u:\b)due to the fact that(?-u:\b)|(?-u:\b)for the purpose of(?-u:\b)",
+]);
 
-static VAGUE_QUANTIFIER_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:significantly|substantially|dramatically|vastly|greatly|considerably|markedly) (?:improves?|improved|increases?|reduces?|faster|better|more|higher|lower)(?-u:\b)|(?-u:\b)(?:improves?|improved|increases?|reduces?|faster|better|more|higher|lower) (?:significantly|substantially|dramatically|vastly|greatly|considerably|markedly)(?-u:\b)|(?-u:\b)a wide range of(?-u:\b)|(?-u:\b)a variety of(?-u:\b)|(?-u:\b)numerous(?-u:\b)|(?-u:\b)countless(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static VAGUE_QUANTIFIER_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:significantly|substantially|dramatically|vastly|greatly|considerably|markedly) (?:improves?|improved|increases?|reduces?|faster|better|more|higher|lower)(?-u:\b)|(?-u:\b)(?:improves?|improved|increases?|reduces?|faster|better|more|higher|lower) (?:significantly|substantially|dramatically|vastly|greatly|considerably|markedly)(?-u:\b)|(?-u:\b)a wide range of(?-u:\b)|(?-u:\b)a variety of(?-u:\b)|(?-u:\b)numerous(?-u:\b)|(?-u:\b)countless(?-u:\b)",
+]);
 
-static WEAK_VERB_PHRASE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:t[êe]m? a capacidade de|efetu(?:ar|ou|am) uma avalia[çc][ãa]o|faz(?:er|em)? uma avalia[çc][ãa]o|em tempo h[áa]bil|de forma regular)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static WEAK_VERB_PHRASE_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:t[êe]m? a capacidade de|efetu(?:ar|ou|am) uma avalia[çc][ãa]o|faz(?:er|em)? uma avalia[çc][ãa]o|em tempo h[áa]bil|de forma regular)(?-u:\b)",
+]);
 
-static VAGUE_QUANTIFIER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:melhor|maior|menor|mais r[áa]pid[oa]|reduz|aumenta|melhora)(?:m|s)? (?:significativamente|substancialmente|drasticamente|consideravelmente|amplamente|notavelmente)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static VAGUE_QUANTIFIER_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:melhor|maior|menor|mais r[áa]pid[oa]|reduz|aumenta|melhora)(?:m|s)? (?:significativamente|substancialmente|drasticamente|consideravelmente|amplamente|notavelmente)(?-u:\b)",
+]);
 
 fn weak_verb_phrase_fix(phrase: &str) -> Option<&'static str> {
     if phrase.contains("decision") {
@@ -109,19 +103,13 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let mut tally = Tally::default();
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-    for (on, re) in [
-        (en, &*WEAK_VERB_PHRASE_RE),
-        (pt_br, &*WEAK_VERB_PHRASE_PT_BR),
-    ] {
+    for (on, re) in [(en, &WEAK_VERB_PHRASE_RE), (pt_br, &WEAK_VERB_PHRASE_PT_BR)] {
         if on {
             matches(doc, re).for_each(|m| tally.add(m, 1));
         }
     }
     let mut line_has_digit = line_digit_check(doc);
-    for (on, re) in [
-        (en, &*VAGUE_QUANTIFIER_RE),
-        (pt_br, &*VAGUE_QUANTIFIER_PT_BR),
-    ] {
+    for (on, re) in [(en, &VAGUE_QUANTIFIER_RE), (pt_br, &VAGUE_QUANTIFIER_PT_BR)] {
         if on {
             matches(doc, re)
                 .filter(|m| !line_has_digit(m.start()))

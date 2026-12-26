@@ -162,6 +162,9 @@ pub(super) fn blank_inline_code(
 ) -> Vec<CodeSpan> {
     let mut spans = Vec::new();
     for &(ls, le) in line_spans {
+        if !masked_bytes[ls..le].contains(&b'`') {
+            continue;
+        }
         // count tokens before blanking erases them
         let ranges: Vec<CodeSpan> = {
             let line_str = std::str::from_utf8(&masked_bytes[ls..le]).unwrap();

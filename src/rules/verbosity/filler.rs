@@ -2,10 +2,9 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::{is_prose, matches, Tally};
+use crate::prose::Panel;
 use crate::prose_words::{FILLER_ADVERBS, FILLER_PHRASES};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP027",
@@ -19,33 +18,29 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // accented e cannot take a leading boundary
-static FILLER_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:(?-u:\b)(?:a realidade [ée] que|a verdade [ée] que|no que tange a|de agora em diante|daqui para frente|neste artigo|neste post|vamos mergulhar|vamos dar uma olhada|como mencionado (?:anteriormente|acima)|nem [ée] preciso dizer|para todos os efeitos|o fato [ée] que|por tr[áa]s dos panos|sem sombra de d[úu]vida|vale lembrar que)(?-u:\b)|[ée] desnecess[áa]rio dizer(?-u:\b))")
-        .unwrap()
-});
+pub(crate) static FILLER_PHRASES_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?:(?-u:\b)(?:a realidade [ée] que|a verdade [ée] que|no que tange a|de agora em diante|daqui para frente|neste artigo|neste post|vamos mergulhar|vamos dar uma olhada|como mencionado (?:anteriormente|acima)|nem [ée] preciso dizer|para todos os efeitos|o fato [ée] que|por tr[áa]s dos panos|sem sombra de d[úu]vida|vale lembrar que)(?-u:\b)|[ée] desnecess[áa]rio dizer(?-u:\b))",
+]);
 
 // accented copulas cannot take a leading boundary
-static FILLER_ADVERBS_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+|(?:é|s[ãa]o|est[áa]|est[ãa]o|foi|era|eram|ser)[ \t]+)(inerentemente|indiscutivelmente|inegavelmente|sinceramente)(?-u:\b)"#).unwrap()
-});
+pub(crate) static FILLER_ADVERBS_PT_BR: Panel = Panel::new(&[
+    r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+|(?:é|s[ãa]o|est[áa]|est[ãa]o|foi|era|eram|ser)[ \t]+)(inerentemente|indiscutivelmente|inegavelmente|sinceramente)(?-u:\b)"#,
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
     let mut tally = Tally::default();
     for (on, phrases, adverbs) in [
-        (NatLang::En, &*FILLER_PHRASES, &*FILLER_ADVERBS),
-        (
-            NatLang::PtBr,
-            &*FILLER_PHRASES_PT_BR,
-            &*FILLER_ADVERBS_PT_BR,
-        ),
+        (NatLang::En, &FILLER_PHRASES, &FILLER_ADVERBS),
+        (NatLang::PtBr, &FILLER_PHRASES_PT_BR, &FILLER_ADVERBS_PT_BR),
     ] {
         if !ctx.natlangs.contains(&on) {
             continue;
         }
         matches(doc, phrases).for_each(|m| tally.add(m, 2));
         adverbs
-            .captures_iter(&doc.masked)
+            .captures_in(doc)
+            .iter()
             .map(|c| c.get(1).unwrap())
             .filter(|m| is_prose(doc, m.start()))
             .for_each(|m| tally.count(m, 1));

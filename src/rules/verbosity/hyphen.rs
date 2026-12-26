@@ -2,9 +2,8 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::{matches, Tally};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP032",
@@ -17,10 +16,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static HYPHEN_COMPOUNDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(third-party|cross-functional|client-facing|data-driven|decision-making|well-known|high-quality|real-time|long-term|short-term|end-to-end|future-proof|battle-tested|out-of-the-box|user-friendly|feature-rich|purpose-built|first-class|top-tier|full-fledged|next-level|world-class|mission-critical|enterprise-grade)(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static HYPHEN_COMPOUNDS: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(third-party|cross-functional|client-facing|data-driven|decision-making|well-known|high-quality|real-time|long-term|short-term|end-to-end|future-proof|battle-tested|out-of-the-box|user-friendly|feature-rich|purpose-built|first-class|top-tier|full-fledged|next-level|world-class|mission-critical|enterprise-grade)(?-u:\b)",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };

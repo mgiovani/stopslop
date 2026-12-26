@@ -1,11 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
 use crate::prose::hits::starts;
+use crate::prose::{first_byte_per_line, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP035",
@@ -33,10 +31,9 @@ const FILLER_HEADINGS: &[&str] = &[
     "conclusion and future outlook",
 ];
 
-static FILLER_BODY_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(despite these challenges|despite (?:its|these|the) [^.\n]{0,40}?(?:faces?|remains?) (?:several|numerous|many|a number of) (?:challenges|obstacles|hurdles|limitations))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static FILLER_BODY_RE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(despite these challenges|despite (?:its|these|the) [^.\n]{0,40}?(?:faces?|remains?) (?:several|numerous|many|a number of) (?:challenges|obstacles|hurdles|limitations))(?-u:\b)",
+]);
 
 // ABNT-mandated conclusion headings are excluded on purpose
 const FILLER_HEADINGS_PT_BR: &[&str] = &[
@@ -51,10 +48,9 @@ const FILLER_HEADINGS_PT_BR: &[&str] = &[
 ];
 
 // every alternative must end in an ASCII letter
-static FILLER_BODY_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:apesar (?:desses|destes|dos|das) desafios|apesar d[eoa]s? [^.\n]{0,40}?(?:enfrenta|enfrentam|permanece|permanecem|ainda h[áa]) (?:v[áa]rios|diversos|in[úu]meros|muitos|uma s[ée]rie de) (?:desafios|obst[áa]culos|limita[çc][õo]es|entraves))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static FILLER_BODY_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:apesar (?:desses|destes|dos|das) desafios|apesar d[eoa]s? [^.\n]{0,40}?(?:enfrenta|enfrentam|permanece|permanecem|ainda h[áa]) (?:v[áa]rios|diversos|in[úu]meros|muitos|uma s[ée]rie de) (?:desafios|obst[áa]culos|limita[çc][õo]es|entraves))(?-u:\b)",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };

@@ -1,5 +1,5 @@
 use super::code::{decoded, literals};
-use super::{accepted, Candidate, ENTITY, MAX_ENTITY_BYTES};
+use super::{accepted, Candidate, ENTITY, MAX_ENTITY_BYTES, MIN_MATCHES};
 use crate::context::LintContext;
 use crate::lang::Lang;
 use crate::prose::{decode_entity, merge_overlapping, span_contains, ProseDoc};
@@ -97,10 +97,7 @@ fn multiline_code_spans(source: &str, doc: &ProseDoc) -> Vec<(usize, usize)> {
     spans
 }
 
-pub(super) fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
-    let Some(doc) = ctx.prose else {
-        return Vec::new();
-    };
+fn hidden_spans(ctx: &LintContext, doc: &ProseDoc) -> Vec<(usize, usize)> {
     let mut hidden = Vec::new();
     if ctx.lang != Lang::Html {
         hidden.extend(multiline_code_spans(ctx.source, doc));
@@ -127,14 +124,15 @@ pub(super) fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
     hidden.extend(doc.frontmatter);
     hidden.extend(doc.comments.iter().map(|c| (c.start_byte, c.end_byte)));
     hidden.sort_unstable();
-    let hidden = merge_overlapping(hidden);
-    // masked keeps comment text, so filter it
-    let mut candidates: Vec<Candidate> = literals(&doc.masked, 0)
-        .filter(|&(from, ..)| {
-            !span_contains(&hidden, from)
-                && (ctx.lang == Lang::Html || !opens_block(ctx.source, from))
-        })
-        .collect();
+    merge_overlapping(hidden)
+}
+
+pub(super) fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
+    let Some(doc) = ctx.prose else {
+        return Vec::new();
+    };
+    let mut in_text: Vec<Candidate> = literals(&doc.masked, 0).collect();
+    let mut candidates = Vec::new();
     for attr in &doc.attr_values {
         candidates.extend(literals(attr.text, attr.start_byte));
         candidates.extend(decoded(&ENTITY, attr.text, attr.start_byte, decode_entity));
@@ -147,6 +145,16 @@ pub(super) fn prose_glyphs(ctx: &LintContext) -> Vec<(usize, char)> {
             .map_or(1, |i| i + 1);
         candidates.push((byte, byte + len, Some(glyph)));
     }
+    let all = [in_text.as_slice(), &candidates].concat();
+    if accepted(ctx.source, all).len() < MIN_MATCHES {
+        return Vec::new();
+    }
+    // masked keeps comment text, so filter it
+    let hidden = hidden_spans(ctx, doc);
+    in_text.retain(|&(from, ..)| {
+        !span_contains(&hidden, from) && (ctx.lang == Lang::Html || !opens_block(ctx.source, from))
+    });
+    candidates.extend(in_text);
     accepted(ctx.source, candidates)
 }
 

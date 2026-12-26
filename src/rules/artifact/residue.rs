@@ -1,7 +1,7 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::{first_byte_per_line, ProseDoc};
+use crate::prose::{first_byte_per_line, Panel, ProseDoc};
 use crate::prose_words::REASONING_CHAIN_FRAGMENT;
 use crate::registry::RuleDef;
 use regex::Regex;
@@ -18,34 +18,35 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static RE_ANYWHERE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)as an? (ai|large) language model(?-u:\b)|(?-u:\b)as an ai (assistant|model)(?-u:\b)|(?-u:\b)as of my (last|latest|most recent) (knowledge|training) (update|cutoff|data)(?-u:\b)|(?-u:\b)(up to|as of) my last training update(?-u:\b)|(?-u:\b)my (knowledge|training) cutoff(?-u:\b)|(?-u:\b)I (do not|don'?t) have (access to|the ability to browse) (real-?time|the internet|current)(?-u:\b)|(?-u:\b)I (cannot|can'?t) browse the internet(?-u:\b)|(?-u:\b)while specific details (are|remain) (limited|scarce|unavailable)(?-u:\b)|(?-u:\b)in the (provided|available) (search results|sources)(?-u:\b)|(?-u:\b)based on (the )?available information(?-u:\b)|(?-u:\b)I'?m (sorry|unable)[, ].{0,40}(?-u:\b)(cannot|can'?t|unable to) (assist|help|provide|generate)(?-u:\b)|(?-u:\b)I cannot generate content that(?-u:\b)|(?-u:\b)I'?m unable to assist with that request(?-u:\b)|(?-u:\b)reviewer note(?-u:\b)|(?-u:\b)i hope this message finds you well(?-u:\b)|(?-u:\b)thank you for your review(?-u:\b)|(?-u:\b)please find (our|the) revised(?-u:\b)|(?-u:\b)we remain committed to creating content that aligns with(?-u:\b)|(?-u:\b)maintains? a low profile(?-u:\b)|(?-u:\b)keeps? (his|her|their) personal (life|details) private(?-u:\b)|(?-u:\b)prefers? to stay out of the spotlight(?-u:\b)|(?-u:\b)likely (grew up|studied|began|started)(?-u:\b)|(?-u:\b)not publicly available(?-u:\b)").unwrap()
-});
+pub(crate) static RE_ANYWHERE: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)as an? (ai|large) language model(?-u:\b)|(?-u:\b)as an ai (assistant|model)(?-u:\b)|(?-u:\b)as of my (last|latest|most recent) (knowledge|training) (update|cutoff|data)(?-u:\b)|(?-u:\b)(up to|as of) my last training update(?-u:\b)|(?-u:\b)my (knowledge|training) cutoff(?-u:\b)|(?-u:\b)I (do not|don'?t) have (access to|the ability to browse) (real-?time|the internet|current)(?-u:\b)|(?-u:\b)I (cannot|can'?t) browse the internet(?-u:\b)|(?-u:\b)while specific details (are|remain) (limited|scarce|unavailable)(?-u:\b)|(?-u:\b)in the (provided|available) (search results|sources)(?-u:\b)|(?-u:\b)based on (the )?available information(?-u:\b)|(?-u:\b)I'?m (sorry|unable)[, ].{0,40}(?-u:\b)(cannot|can'?t|unable to) (assist|help|provide|generate)(?-u:\b)|(?-u:\b)I cannot generate content that(?-u:\b)|(?-u:\b)I'?m unable to assist with that request(?-u:\b)|(?-u:\b)reviewer note(?-u:\b)|(?-u:\b)i hope this message finds you well(?-u:\b)|(?-u:\b)thank you for your review(?-u:\b)|(?-u:\b)please find (our|the) revised(?-u:\b)|(?-u:\b)we remain committed to creating content that aligns with(?-u:\b)|(?-u:\b)maintains? a low profile(?-u:\b)|(?-u:\b)keeps? (his|her|their) personal (life|details) private(?-u:\b)|(?-u:\b)prefers? to stay out of the spotlight(?-u:\b)|(?-u:\b)likely (grew up|studied|began|started)(?-u:\b)|(?-u:\b)not publicly available(?-u:\b)",
+]);
 
 // Tier A: require apology plus request-shaped object
-static RE_ANYWHERE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)como um modelo de linguagem(?-u:\b)|(?-u:\b)como uma intelig[êe]ncia artificial(?-u:\b)|(?-u:\b)como um assistente (virtual|de ia)(?-u:\b)|(?-u:\b)n[ãa]o tenho acesso a (dados|informa[çc][õo]es) em tempo real(?-u:\b)|(?-u:\b)minha data de corte(?-u:\b)|(?-u:\b)meus dados de treinamento(?-u:\b)|(?-u:\b)at[ée] a minha [úu]ltima atualiza[çc][ãa]o(?-u:\b)|(?-u:\b)(desculpe|infelizmente|sinto muito)[, ][^.!?\n]{0,40}n[ãa]o (posso|consigo) (ajudar com|atender|fornecer|gerar|criar) (isso|essa solicita[çc][ãa]o|esse pedido|esse tipo de conte[úu]do)(?-u:\b)").unwrap()
-});
+pub(crate) static RE_ANYWHERE_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)como um modelo de linguagem(?-u:\b)|(?-u:\b)como uma intelig[êe]ncia artificial(?-u:\b)|(?-u:\b)como um assistente (virtual|de ia)(?-u:\b)|(?-u:\b)n[ãa]o tenho acesso a (dados|informa[çc][õo]es) em tempo real(?-u:\b)|(?-u:\b)minha data de corte(?-u:\b)|(?-u:\b)meus dados de treinamento(?-u:\b)|(?-u:\b)at[ée] a minha [úu]ltima atualiza[çc][ãa]o(?-u:\b)|(?-u:\b)(desculpe|infelizmente|sinto muito)[, ][^.!?\n]{0,40}n[ãa]o (posso|consigo) (ajudar com|atender|fornecer|gerar|criar) (isso|essa solicita[çc][ãa]o|esse pedido|esse tipo de conte[úu]do)(?-u:\b)",
+]);
 
-static RE_REASONING_CHAIN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"(?i)(?-u:\b)(?:{REASONING_CHAIN_FRAGMENT})")).unwrap());
+pub(crate) static RE_REASONING_CHAIN: Panel =
+    Panel::new(&[r"(?i)(?-u:\b)(?:", REASONING_CHAIN_FRAGMENT, r")"]);
 
 pub(crate) const REASONING_CHAIN_FRAGMENT_PT_BR: &str = "vamos pensar (?:passo a passo|sobre isso)";
 
-static RE_REASONING_CHAIN_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?i)(?-u:\b)(?:{REASONING_CHAIN_FRAGMENT_PT_BR})(?-u:\b)"
-    ))
-    .unwrap()
-});
+pub(crate) static RE_REASONING_CHAIN_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:",
+    REASONING_CHAIN_FRAGMENT_PT_BR,
+    r")(?-u:\b)",
+]);
 
 // marker required: a bare line-initial step is residue
-static RE_NUMBERED_STEP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|\d+\.[ \t]+|\*\*)+step \d+:").unwrap()
-});
+pub(crate) static RE_NUMBERED_STEP: Panel =
+    Panel::new(&[r"(?im)^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|\d+\.[ \t]+|\*\*)+step \d+:"]);
 
-static RE_MIDLINE_STEP: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)step \d+:").unwrap());
+pub(crate) static RE_MIDLINE_STEP: Panel = Panel::new(&[r"(?i)(?-u:\b)step \d+:"]);
+
+// block text joins lines, so gaps are loose
+pub(crate) static ACK_HINT: Panel =
+    Panel::new(&[r"(?i)re\s+asking\s+(?:about|for)|your\s+question|sua\s+pergunta"]);
 
 static RE_ACK_LOOP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -58,24 +59,27 @@ static RE_ACK_LOOP_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:para responder|respondendo) [àa] sua pergunta(?-u:\b)").unwrap()
 });
 
-static RE_OPENER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*(certainly|sure|absolutely|of course|great question|excellent question)[!,.]|^[ \t]*(you'?re absolutely right|that'?s an excellent (?:point|question)|happy to help)(?-u:\b)|^[ \t]*here(?: is|['\u{2019}]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):").unwrap()
-});
+pub(crate) static RE_OPENER: Panel = Panel::new(&[
+    r"(?im)^[ \t]*(certainly|sure|absolutely|of course|great question|excellent question)[!,.]|^[ \t]*(you'?re absolutely right|that'?s an excellent (?:point|question)|happy to help)(?-u:\b)|^[ \t]*here(?: is|['\u{2019}]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):",
+]);
 
-static RE_OPENER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^[ \t]*(claro|com certeza|certamente|sem problemas)!|^[ \t]*([óo]tima|excelente) pergunta[!,]").unwrap()
-});
+pub(crate) static RE_OPENER_PT_BR: Panel = Panel::new(&[
+    r"(?im)^[ \t]*(claro|com certeza|certamente|sem problemas)!|^[ \t]*([óo]tima|excelente) pergunta[!,]",
+]);
 
-static RE_CLOSER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)(?-u:\b)(i hope this helps|hope this helps|let me know if you (need|have|'?d like)|feel free to (reach out|ask)|don'?t hesitate to ask|would you like me to|is there anything else)(?-u:\b)(?:[!.]|\s*$)").unwrap()
-});
+pub(crate) static RE_CLOSER: Panel = Panel::new(&[
+    r"(?im)(?-u:\b)(i hope this helps|hope this helps|let me know if you (need|have|'?d like)|feel free to (reach out|ask)|don'?t hesitate to ask|would you like me to|is there anything else)(?-u:\b)(?:[!.]|\s*$)",
+]);
 
 // common Brazilian sign-offs are deliberately excluded
-static RE_CLOSER_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)(?-u:\b)(espero (?:que (?:isso |isto )?)?(?:ajude|tenha ajudado)|me avise se precisar de (mais )?(alguma coisa|algo|ajuda)|se precisar de mais alguma coisa)(?-u:\b)(?:[!.]|\s*$)").unwrap()
-});
+pub(crate) static RE_CLOSER_PT_BR: Panel = Panel::new(&[
+    r"(?im)(?-u:\b)(espero (?:que (?:isso |isto )?)?(?:ajude|tenha ajudado)|me avise se precisar de (mais )?(alguma coisa|algo|ajuda)|se precisar de mais alguma coisa)(?-u:\b)(?:[!.]|\s*$)",
+]);
 
 fn ack_loop_bytes(doc: &ProseDoc, re: &Regex) -> Vec<usize> {
+    if ACK_HINT.find_in(doc).is_empty() {
+        return Vec::new();
+    }
     if doc.block_starts.is_empty() {
         doc.paragraph_blocks()
             .iter()
@@ -97,21 +101,24 @@ fn ack_loop_bytes(doc: &ProseDoc, re: &Regex) -> Vec<usize> {
 
 fn match_starts<'a>(
     doc: &'a ProseDoc,
-    panel: [&'static LazyLock<Regex>; 4],
+    panels: [&'static Panel; 4],
 ) -> impl Iterator<Item = usize> + 'a {
-    panel
+    panels
         .into_iter()
-        .flat_map(|re| re.find_iter(&doc.masked).map(|m| m.start()))
+        .flat_map(|panel| panel.find_in(doc))
+        .map(|m| m.start())
 }
 
 // "step N:" inside a sentence, not structure
 fn midline_step_bytes(doc: &ProseDoc) -> Vec<usize> {
     let structural_ends: std::collections::HashSet<usize> = RE_NUMBERED_STEP
-        .find_iter(&doc.masked)
+        .find_in(doc)
+        .into_iter()
         .map(|m| m.end())
         .collect();
     RE_MIDLINE_STEP
-        .find_iter(&doc.masked)
+        .find_in(doc)
+        .into_iter()
         .filter(|m| !structural_ends.contains(&m.end()) && !doc.block_initial(m.start()))
         .map(|m| m.start())
         .collect()
@@ -187,6 +194,19 @@ mod tests {
 
     fn diagnostics_for_html(src: &str) -> Vec<Diagnostic> {
         lint(&RULE, Lang::Html, src)
+    }
+
+    #[test]
+    fn an_acknowledgement_wrapped_over_two_lines_is_found() {
+        for src in [
+            "You're\nasking about caches.\n",
+            "To answer your\n  question, no.\n",
+            "Respondendo \u{E0} sua\npergunta, sim.\n",
+        ] {
+            assert_eq!(diagnostics_for(src).len(), 1, "{src:?}");
+        }
+        let html = "<p>To answer your question, no.</p>\n";
+        assert_eq!(diagnostics_for_html(html).len(), 1);
     }
 
     #[test]

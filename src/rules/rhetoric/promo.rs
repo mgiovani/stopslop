@@ -2,9 +2,8 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::{matches, Tally};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP031",
@@ -17,20 +16,18 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static PROMO_PHRASES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(nestled (?:in|among|between)|in the heart of|renowned for|world-renowned|breathtaking|must-visit|must-have|stunning|state-of-the-art|best-in-class|industry-leading|award-winning|unparalleled|unrivaled|second to none|a commitment to excellence|natural beauty|a hidden gem|one-stop shop|game-changing|next-generation|turnkey|rich (?:history|heritage|tradition))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static PROMO_PHRASES: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(nestled (?:in|among|between)|in the heart of|renowned for|world-renowned|breathtaking|must-visit|must-have|stunning|state-of-the-art|best-in-class|industry-leading|award-winning|unparalleled|unrivaled|second to none|a commitment to excellence|natural beauty|a hidden gem|one-stop shop|game-changing|next-generation|turnkey|rich (?:history|heritage|tradition))(?-u:\b)",
+]);
 
 // dropped phrasings are ordinary Portuguese description
-static PROMO_PHRASES_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:renomad[oa] p(?:or|elo|ela)|mundialmente (?:renomad|conhecid|famos)[oa]s?|de tirar o f[ôo]lego|deslumbrante|o melhor da categoria|l[íi]der (?:do|no|de) (?:setor|mercado|segmento)|sem igual|compromisso com a excel[êe]ncia|beleza natural|uma j[óo]ia escondida|solu[çc][ãa]o completa|pr[óo]xima gera[çc][ãa]o|pronto para uso|experi[êe]ncia [úu]nica|transforme (?:sua|seu|a sua|o seu)|para o pr[óo]ximo n[íi]vel|n[ãa]o perca|garanta (?:sua|seu|o seu|a sua)|vagas limitadas|resultados (?:reais|comprovados|garantidos))(?-u:\b)")
-        .unwrap()
-});
+pub(crate) static PROMO_PHRASES_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)(?:renomad[oa] p(?:or|elo|ela)|mundialmente (?:renomad|conhecid|famos)[oa]s?|de tirar o f[ôo]lego|deslumbrante|o melhor da categoria|l[íi]der (?:do|no|de) (?:setor|mercado|segmento)|sem igual|compromisso com a excel[êe]ncia|beleza natural|uma j[óo]ia escondida|solu[çc][ãa]o completa|pr[óo]xima gera[çc][ãa]o|pronto para uso|experi[êe]ncia [úu]nica|transforme (?:sua|seu|a sua|o seu)|para o pr[óo]ximo n[íi]vel|n[ãa]o perca|garanta (?:sua|seu|o seu|a sua)|vagas limitadas|resultados (?:reais|comprovados|garantidos))(?-u:\b)",
+]);
 
 // accented a defeats the ASCII word boundary
-static PROMO_GARANTA_JA_PT_BR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)garanta j[áa](?:\s|$)").unwrap());
+pub(crate) static PROMO_GARANTA_JA_PT_BR: Panel =
+    Panel::new(&[r"(?i)(?-u:\b)garanta j[áa](?:\s|$)"]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
@@ -38,9 +35,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
     for (on, re) in [
-        (en, &*PROMO_PHRASES),
-        (pt_br, &*PROMO_PHRASES_PT_BR),
-        (pt_br, &*PROMO_GARANTA_JA_PT_BR),
+        (en, &PROMO_PHRASES),
+        (pt_br, &PROMO_PHRASES_PT_BR),
+        (pt_br, &PROMO_GARANTA_JA_PT_BR),
     ] {
         if on {
             matches(doc, re).for_each(|m| tally.add(m, 1));

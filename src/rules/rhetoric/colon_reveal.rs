@@ -2,10 +2,8 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::hits::is_prose;
-use crate::prose::ProseDoc;
+use crate::prose::{Panel, ProseDoc};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP026",
@@ -19,31 +17,25 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // closed noun list keeps technical prose quiet
-static COLON_REVEAL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?m)(?:^[ \t]*|[.!?]\s+)((?:The|A|An|This|That|One|My|Our|Another)(?:\s+[a-z]+){0,2}\s+(?:part|thing|secret|trick|catch|kicker|twist|magic|truth|surprise|moment|takeaway|punchline|punch line|detail)(?:\s+(?:that|which|who)\s+[a-z]+(?:\s+[a-z]+){0,3})?)\s*:\s+([a-z][^\n]*[.!?])",
-    )
-    .unwrap()
-});
+pub(crate) static COLON_REVEAL: Panel = Panel::new(&[
+    r"(?m)(?:^[ \t]*|[.!?]\s+)((?:The|A|An|This|That|One|My|Our|Another)(?:\s+[a-z]+){0,2}\s+(?:part|thing|secret|trick|catch|kicker|twist|magic|truth|surprise|moment|takeaway|punchline|punch line|detail)(?:\s+(?:that|which|who)\s+[a-z]+(?:\s+[a-z]+){0,3})?)\s*:\s+([a-z][^\n]*[.!?])",
+]);
 
 // (?i) would match lowercase articles opening sentences
-static COLON_REVEAL_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?m)(?:^[ \t]*|[.!?]\s+)((?:A|O|Uma|Um|Essa|Esse|Esta|Este|Minha|Meu|Nossa|Nosso|Outra|Outro)(?:\s+\p{Ll}+){0,2}\s+(?:parte|coisa|segredo|truque|detalhe|verdade|surpresa|momento|li[çc][ãa]o|virada|sacada|pegadinha|pulo do gato)(?:\s+\p{Ll}+){0,3}(?:\s+(?:que|quem|onde)(?:\s+\p{Ll}+){0,4})?)\s*:\s+([^\W\d_][^\n]*[.!?])",
-    )
-    .unwrap()
-});
+pub(crate) static COLON_REVEAL_PT_BR: Panel = Panel::new(&[
+    r"(?m)(?:^[ \t]*|[.!?]\s+)((?:A|O|Uma|Um|Essa|Esse|Esta|Este|Minha|Meu|Nossa|Nosso|Outra|Outro)(?:\s+\p{Ll}+){0,2}\s+(?:parte|coisa|segredo|truque|detalhe|verdade|surpresa|momento|li[çc][ãa]o|virada|sacada|pegadinha|pulo do gato)(?:\s+\p{Ll}+){0,3}(?:\s+(?:que|quem|onde)(?:\s+\p{Ll}+){0,4})?)\s*:\s+([^\W\d_][^\n]*[.!?])",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    for (natlang, pattern) in [
-        (NatLang::En, &*COLON_REVEAL),
-        (NatLang::PtBr, &*COLON_REVEAL_PT_BR),
+    for (natlang, panel) in [
+        (NatLang::En, &COLON_REVEAL),
+        (NatLang::PtBr, &COLON_REVEAL_PT_BR),
     ] {
         if !ctx.natlangs.contains(&natlang) {
             continue;
         }
-        for byte in reveals(pattern, doc) {
+        for byte in reveals(panel, doc) {
             let (line, col) = doc.line_col(byte);
             out.push(Diagnostic::at(
                 rule,
@@ -57,8 +49,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 }
 
 // regex lacks lookaround, so cap words here
-fn reveals<'h>(pattern: &'h Regex, doc: &'h ProseDoc) -> impl Iterator<Item = usize> + 'h {
-    pattern.captures_iter(&doc.masked).filter_map(|caps| {
+fn reveals<'h>(panel: &Panel, doc: &'h ProseDoc) -> impl Iterator<Item = usize> + 'h {
+    panel.captures_in(doc).into_iter().filter_map(|caps| {
         let phrase = caps.get(1).unwrap();
         if phrase.as_str().split_whitespace().count() > 6 {
             return None;

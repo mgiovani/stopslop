@@ -1,5 +1,5 @@
-use super::ProseDoc;
-use regex::{Match, Regex};
+use super::{Panel, ProseDoc};
+use regex::Match;
 use std::collections::HashMap;
 
 // frontmatter and URLs are not prose
@@ -7,19 +7,19 @@ pub(crate) fn is_prose(doc: &ProseDoc, byte: usize) -> bool {
     !doc.in_frontmatter(byte) && !doc.in_url(byte)
 }
 
-pub(crate) fn matches<'h, 'd: 'h>(
-    doc: &'h ProseDoc<'d>,
-    re: &'h Regex,
-) -> impl Iterator<Item = Match<'h>> + 'h {
-    re.find_iter(&doc.masked)
-        .filter(|m| is_prose(doc, m.start()))
+pub(crate) fn matches<'h>(
+    doc: &'h ProseDoc,
+    panel: &Panel,
+) -> impl Iterator<Item = Match<'h>> + use<'h> {
+    let hits = panel.find_in(doc).into_iter();
+    hits.filter(|m| is_prose(doc, m.start()))
 }
 
-pub(crate) fn starts<'h, 'd: 'h>(
-    doc: &'h ProseDoc<'d>,
-    re: &'h Regex,
-) -> impl Iterator<Item = usize> + 'h {
-    matches(doc, re).map(|m| m.start())
+pub(crate) fn starts<'h>(
+    doc: &'h ProseDoc,
+    panel: &Panel,
+) -> impl Iterator<Item = usize> + use<'h> {
+    matches(doc, panel).map(|m| m.start())
 }
 
 // HashMap order is random and breaks baselines

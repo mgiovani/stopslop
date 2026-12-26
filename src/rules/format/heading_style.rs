@@ -25,7 +25,7 @@ const SYMBOL: &str = r"[→⇒➔✓✗✘●▸★☆✦]";
 
 fn marker_re(class: &str) -> Regex {
     Regex::new(&format!(
-        r"(?m)^[ \t]{{0,3}}(?:#{{1,6}}[ \t]+{class}|[-*+][ \t]+{class}|{class}[ \t]+\S)"
+        r"^[ \t]{{0,3}}(?:#{{1,6}}[ \t]+{class}|[-*+][ \t]+{class}|{class}[ \t]+\S)"
     ))
     .unwrap()
 }
@@ -126,12 +126,19 @@ fn is_title_case_heading(text: &str, use_pt_br: bool) -> bool {
 }
 
 // masked inline code manufactures false marker positions
-fn marker_run(doc: &ProseDoc, ctx: &LintContext, re: &Regex) -> Option<usize> {
+fn marker_run(doc: &ProseDoc, source: &str, re: &Regex) -> Option<usize> {
+    if doc.masked.is_ascii() {
+        return None;
+    }
     let mut lines = 0usize;
     let mut first = None;
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || ctx.source[byte..m.end()] != doc.masked[byte..m.end()] {
+    for &(byte, line_end) in &doc.line_spans {
+        let line = &doc.masked[byte..line_end];
+        if line.is_ascii() {
+            continue;
+        }
+        let Some(m) = re.find(line) else { continue };
+        if doc.in_frontmatter(byte) || !source[byte..].starts_with(m.as_str()) {
             continue;
         }
         lines += 1;
@@ -151,11 +158,11 @@ fn title_case_run(doc: &ProseDoc, use_pt_br: bool) -> Option<(usize, String)> {
         .iter()
         .filter(|h| is_title_case_heading(&h.text, use_pt_br))
         .count();
-    let guard = SENTENCE_CASE_GUARD_RE
-        .find_iter(&doc.masked)
-        .any(|m| !doc.in_heading(m.start()) && !doc.in_frontmatter(m.start()));
-
-    if h < 3 || title_cased * 100 < 75 * h || !guard {
+    if h < 3 || title_cased * 100 < 75 * h {
+        return None;
+    }
+    let mut lowercase_pairs = SENTENCE_CASE_GUARD_RE.find_iter(&doc.masked);
+    if !lowercase_pairs.any(|m| !doc.in_heading(m.start()) && !doc.in_frontmatter(m.start())) {
         return None;
     }
     let first = eligible
@@ -195,14 +202,13 @@ fn thin_sections(doc: &ProseDoc, source: &str, use_pt_br: bool) -> Option<(usize
         let raw_body = &source[body_start..body_end];
         if raw_body.contains("```")
             || raw_body.contains("~~~")
-            || TABLE_SEPARATOR_RE.is_match(raw_body)
+            || (raw_body.contains("--") && TABLE_SEPARATOR_RE.is_match(raw_body))
         {
             continue;
         }
         let body = HTML_COMMENT_RE.replace_all(&doc.masked[body_start..body_end], "");
-        let words = body.split_whitespace().count();
-        let sentences = SENTENCE_END_RE.find_iter(&body).count();
-        if words < 25 && sentences < 2 {
+        let words = body.split_whitespace().take(25).count();
+        if words < 25 && SENTENCE_END_RE.find_iter(&body).nth(1).is_none() {
             thin_count += 1;
             first_thin_byte.get_or_insert(h.byte_start);
         }
@@ -221,7 +227,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             "technical symbol used as heading / list marker",
         ),
     ] {
-        if let Some(byte) = marker_run(doc, ctx, re) {
+        if let Some(byte) = marker_run(doc, ctx.source, re) {
             let (line, col) = doc.line_col(byte);
             out.push(Diagnostic::at(rule, ctx, line, col, message.to_string()));
         }
@@ -261,6 +267,40 @@ mod tests {
 
     fn diagnostics_for_natlangs(src: &str, natlangs: &[NatLang]) -> Vec<Diagnostic> {
         lint_natlangs(&RULE, Lang::Md, src, natlangs)
+    }
+
+    #[test]
+    fn marker_runs_equal_a_whole_text_search() {
+        let lines = [
+            "# \u{2192} a",
+            "- \u{2713} b",
+            "\u{2605} c",
+            "   \u{25CF}\t d",
+            "    \u{25CF} e",
+            "x \u{2192} f",
+            "\u{2192}",
+            "",
+            "`\u{2192}` g",
+            "\u{E9} h",
+            "* \u{1F680}",
+            "\u{26A0} i",
+            "plain",
+        ];
+        for step in 1..lines.len() {
+            let picked = (0..9).map(|i| lines[i * step % lines.len()]);
+            let src = picked.collect::<Vec<_>>().join("\n");
+            let doc = ProseDoc::parse(&src);
+            for (re, class) in [(&*EMOJI_MARKER_RE, EMOJI), (&*SYMBOL_MARKER_RE, SYMBOL)] {
+                let whole = Regex::new(&format!("(?m){}", marker_re(class).as_str())).unwrap();
+                let hits = whole.find_iter(&doc.masked);
+                let hits: Vec<_> = hits
+                    .filter(|m| src[m.range()] == doc.masked[m.range()])
+                    .map(|m| m.start())
+                    .collect();
+                let run = (hits.len() >= 2).then(|| hits[0]);
+                assert_eq!(marker_run(&doc, &src, re), run, "{src:?}");
+            }
+        }
     }
 
     #[test]

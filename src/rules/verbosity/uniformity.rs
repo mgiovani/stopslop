@@ -25,8 +25,8 @@ const TRIGRAM_WORD_WINDOW: usize = 30_000;
 fn all_sentence_word_counts(doc: &ProseDoc) -> Vec<usize> {
     doc.paragraph_blocks()
         .iter()
-        .flat_map(|b| fragmentation::split_sentences(&b.text))
-        .map(fragmentation::word_count)
+        .flat_map(fragmentation::sentences)
+        .map(|(_, words)| words)
         .collect()
 }
 
