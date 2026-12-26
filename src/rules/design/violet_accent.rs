@@ -1,5 +1,5 @@
 use super::gradient_text::gradient_clip;
-use super::report;
+use super::{hue_utility, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -27,6 +27,12 @@ static ACCENT: LazyLock<Regex> = LazyLock::new(|| {
 
 const FIX: &str = "use the project's brand color token";
 
+// checked first: it saves compiling the pattern
+fn is_accent(utility: &str) -> bool {
+    hue_utility(utility).is_some_and(|(_, name)| ["purple", "violet", "indigo"].contains(&name))
+        && ACCENT.is_match(utility)
+}
+
 // shortcut: v3 tw- prefix needs the tailwind config
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
@@ -34,7 +40,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         if gradient_clip(list).is_some() {
             continue;
         }
-        if let Some(token) = list.iter().find(|t| ACCENT.is_match(t.utility)) {
+        if let Some(token) = list.iter().find(|t| is_accent(t.utility)) {
             let message = format!(
                 "{} is a violet tailwind accent, the default generated-UI palette",
                 token.text
@@ -55,6 +61,17 @@ mod tests {
 
     fn html(class: &str) -> Vec<Diagnostic> {
         diagnostics_for(Lang::Html, &format!("<a class=\"{class}\">x</a>\n"))
+    }
+
+    #[test]
+    fn the_hue_check_never_hides_an_accent() {
+        for name in ["purple", "violet", "indigo"] {
+            for tail in ["", "/50", "/[0.5]", "/[a/b-1]", "/(--x-1)"] {
+                let utility = format!("border-x-{name}-500{tail}");
+                assert!(ACCENT.is_match(&utility), "{utility}");
+                assert!(is_accent(&utility), "{utility}");
+            }
+        }
     }
 
     #[test]

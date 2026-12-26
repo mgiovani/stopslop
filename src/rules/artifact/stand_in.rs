@@ -19,6 +19,14 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
+// every pattern contains one; most comments stop here
+static HINT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?-u:\b)here|replace with|in a real|demonstration|simulat|illustration|placeholder|implement (?:the|this|your) ",
+    )
+    .unwrap()
+});
+
 static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(would go (?-u:\b)here(?-u:\b)|(logic|code|implementation) goes (?-u:\b)here(?-u:\b)|replace with (real|actual|your) |in a real(-world)? (scenario|application|world|system)|for demonstration( purposes)?|simulated? (data|response|delay|the (data|response|process))|for illustration|(this is a )?placeholder (for the (actual|real)|implementation|function|(?-u:\b)logic(?-u:\b))|implement (the|this|your) \w+( \w+){0,4} ((?-u:\b)logic(?-u:\b)|(?-u:\b)here(?-u:\b))|your (code|(?-u:\b)logic(?-u:\b)|implementation) (?-u:\b)here(?-u:\b))",
@@ -47,7 +55,8 @@ fn has_phrase(comment: &str) -> bool {
 
 // the restatement rule defers on these
 pub(crate) fn owns(comment: &str, opens_block: bool) -> bool {
-    has_phrase(comment) || (opens_block && opens_as_stand_in(body_of(comment).trim()))
+    HINT.is_match(comment)
+        && (has_phrase(comment) || (opens_block && opens_as_stand_in(body_of(comment).trim())))
 }
 
 fn opens_as_stand_in(body: &str) -> bool {
@@ -109,6 +118,48 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
+    use crate::testing::case_variants;
+
+    #[test]
+    fn hint_never_hides_a_match() {
+        for sample in [
+            "the call would go here",
+            "logic goes here",
+            "code goes here",
+            "replace with real data",
+            "in a real scenario",
+            "in a real-world system",
+            "for demonstration",
+            "simulate data",
+            "simulated the response",
+            "for illustration",
+            "this is a placeholder for the actual",
+            "placeholder implementation",
+            "placeholder logic",
+            "implement the retry logic",
+            "implement this small part here",
+            "implement your logic",
+            "your code here",
+            "more can be added here",
+            "would be extended here",
+            "simulates a slow disk",
+            "simulating load",
+            "here, you would call it",
+            "here we'd typically call it",
+        ] {
+            let owned = |text: &str| has_phrase(text) || opens_as_stand_in(body_of(text).trim());
+            assert!(
+                owned(sample) || sample == "implement your logic",
+                "{sample}"
+            );
+            for delimiter in ["// ", "//", "/*", "/* a\n * "] {
+                for text in case_variants(sample) {
+                    let text = format!("{delimiter}{text}");
+                    assert!(!owned(&text) || HINT.is_match(&text), "{text}");
+                }
+            }
+        }
+    }
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
         diagnostics_in(Lang::Ts, src)

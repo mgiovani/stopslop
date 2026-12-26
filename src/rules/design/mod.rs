@@ -37,6 +37,15 @@ pub(crate) fn report(
     out.push(Diagnostic::at_fix(rule, ctx, line, col, message, fix));
 }
 
+// `bg-red-500/50` splits into `bg` and `red`
+pub(crate) fn hue_utility(utility: &str) -> Option<(&str, &str)> {
+    let (rest, shade) = utility.split('/').next()?.rsplit_once('-')?;
+    if shade.is_empty() || !shade.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    rest.rsplit_once('-')
+}
+
 pub(crate) fn is_gradient_utility(u: &str) -> bool {
     u.starts_with("bg-gradient-to-")
         || u.starts_with("bg-linear-")

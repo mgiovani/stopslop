@@ -26,6 +26,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
+// every pattern needs it; skipping saves the compiles
+const ELLIPSIS: &str = "..";
+
 static RE_A: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?im)^\s*(?://|#|\*+|<!--)\s*\.\.\.?\s*(rest|existing|other|remaining|unchanged|keep)(?-u:\b)",
@@ -62,7 +65,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
     for c in ctx.comments {
-        if c.is_doc || !is_first_on_line(ctx.source, c.start_byte) {
+        let elides = c.text.contains(ELLIPSIS);
+        if c.is_doc || !elides || !is_first_on_line(ctx.source, c.start_byte) {
             continue;
         }
         // SLOP013 owns TODO placeholders; avoid double firing
@@ -95,6 +99,18 @@ mod tests {
         assert!(RE_A.is_match("// ... rest of code unchanged"));
         assert!(RE_A.is_match("# ... existing code"));
         assert!(RE_B.is_match("// ... other methods unchanged"));
+    }
+
+    #[test]
+    fn every_pattern_needs_the_ellipsis() {
+        for re in [&RE_A, &RE_B, &RE_A_PT_BR, &RE_B_PT_BR] {
+            let pattern = re.as_str();
+            assert!(pattern.contains(r"\.\."), "{pattern}");
+            let (_, after) = pattern.split_once(r"\.\.").unwrap();
+            assert!(!after.starts_with(['?', '*', '{']), "{pattern}");
+        }
+        assert!(!RE_A.is_match("// . rest"));
+        assert!(!RE_A_PT_BR.is_match("// . resto"));
     }
 
     #[test]

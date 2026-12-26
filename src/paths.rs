@@ -1,3 +1,4 @@
+use ignore::overrides::{Override, OverrideBuilder};
 use std::path::{Component, Path, PathBuf};
 
 pub fn strip_dot_slash(p: &str) -> &str {
@@ -60,6 +61,28 @@ pub(crate) fn glob_path(cwd: &Path, base: &Path, path: &Path) -> PathBuf {
         .and_then(|(dir, name)| Some(dir.canonicalize().ok()?.join(name)))
         .and_then(|real| Some(real.strip_prefix(base).ok()?.to_path_buf()))
         .unwrap_or_else(|| PathBuf::from(strip_dot_slash(&path.to_string_lossy())))
+}
+
+pub(crate) fn exclude_override(cwd: &Path, exclude: &[String]) -> anyhow::Result<Option<Override>> {
+    if exclude.is_empty() {
+        return Ok(None);
+    }
+    let mut ov = OverrideBuilder::new(cwd);
+    for glob in exclude {
+        // leading slash anchors; bare globs match anywhere
+        let anchored = glob.strip_prefix('.').filter(|g| g.starts_with('/'));
+        ov.add(&format!("!{}", anchored.unwrap_or(glob)))?;
+    }
+    Ok(Some(ov.build()?))
+}
+
+pub(crate) fn excluded(ov: &Override, path: &Path, directory: bool) -> bool {
+    // parent names outside the project mean nothing
+    let depth = if path.is_absolute() { 1 } else { usize::MAX };
+    path.ancestors()
+        .take(depth)
+        .enumerate()
+        .any(|(i, p)| ov.matched(p, directory || i > 0).is_ignore())
 }
 
 #[cfg(test)]
