@@ -1,12 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::ProseDoc;
+use crate::prose::hits::{is_prose, matches, Tally};
 use crate::prose_words::{FILLER_ADVERBS, FILLER_PHRASES};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::fragmentation::earliest_qualifying;
 use regex::Regex;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
@@ -33,39 +31,31 @@ static FILLER_ADVERBS_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let mut weighted = 0usize;
-    let mut first_byte: Option<usize> = None;
-    let mut per_phrase: HashMap<String, (usize, usize)> = HashMap::new();
-
-    let en = ctx.natlangs.contains(&NatLang::En);
-    let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-
-    // merge by min: any pass may hit first
-    if en {
-        count_filler_phrases(
-            doc,
-            &FILLER_PHRASES,
-            &mut weighted,
-            &mut first_byte,
-            &mut per_phrase,
-        );
-        count_filler_adverbs(doc, &FILLER_ADVERBS, &mut weighted, &mut first_byte);
-    }
-    if pt_br {
-        count_filler_phrases(
-            doc,
-            &FILLER_PHRASES_PT_BR,
-            &mut weighted,
-            &mut first_byte,
-            &mut per_phrase,
-        );
-        count_filler_adverbs(doc, &FILLER_ADVERBS_PT_BR, &mut weighted, &mut first_byte);
+    let mut tally = Tally::default();
+    for (on, phrases, adverbs) in [
+        (NatLang::En, &*FILLER_PHRASES, &*FILLER_ADVERBS),
+        (
+            NatLang::PtBr,
+            &*FILLER_PHRASES_PT_BR,
+            &*FILLER_ADVERBS_PT_BR,
+        ),
+    ] {
+        if !ctx.natlangs.contains(&on) {
+            continue;
+        }
+        matches(doc, phrases).for_each(|m| tally.add(m, 2));
+        adverbs
+            .captures_iter(&doc.masked)
+            .map(|c| c.get(1).unwrap())
+            .filter(|m| is_prose(doc, m.start()))
+            .for_each(|m| tally.count(m, 1));
     }
 
     let threshold = (6 * doc.words).div_ceil(1000).max(6);
-    let repeated_phrase = earliest_qualifying(&per_phrase, 2);
+    let weighted = tally.total;
+    let repeated_phrase = tally.repeated(2);
     if weighted >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(first_byte.unwrap());
+        let (line, col) = doc.line_col(tally.first_byte().unwrap());
         let message = if weighted >= threshold {
             format!(
                 "high density of empty filler phrases/adverbs ({weighted} weighted occurrences vs threshold {threshold})"
@@ -82,45 +72,6 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             message,
             "delete the filler",
         ));
-    }
-}
-
-fn count_filler_phrases(
-    doc: &ProseDoc,
-    re: &Regex,
-    weighted: &mut usize,
-    first_byte: &mut Option<usize>,
-    per_phrase: &mut HashMap<String, (usize, usize)>,
-) {
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
-            continue;
-        }
-        *weighted += 2;
-        *first_byte = Some(first_byte.map_or(byte, |b| b.min(byte)));
-        let entry = per_phrase
-            .entry(m.as_str().to_lowercase())
-            .or_insert((0, byte));
-        entry.0 += 1;
-        entry.1 = entry.1.min(byte);
-    }
-}
-
-fn count_filler_adverbs(
-    doc: &ProseDoc,
-    re: &Regex,
-    weighted: &mut usize,
-    first_byte: &mut Option<usize>,
-) {
-    for caps in re.captures_iter(&doc.masked) {
-        let g = caps.get(1).unwrap();
-        let byte = g.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
-            continue;
-        }
-        *weighted += 1;
-        *first_byte = Some(first_byte.map_or(byte, |b| b.min(byte)));
     }
 }
 
@@ -295,5 +246,10 @@ mod tests {
             "message was: {}",
             diags[0].message
         );
+    }
+
+    #[test]
+    fn a_repeated_adverb_is_density_not_repetition() {
+        assert!(diagnostics_for("Actually, it works. Actually, it ships.\n").is_empty());
     }
 }

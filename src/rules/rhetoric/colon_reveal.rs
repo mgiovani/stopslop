@@ -1,6 +1,7 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::is_prose;
 use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
 use regex::Regex;
@@ -35,56 +36,49 @@ static COLON_REVEAL_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    if ctx.natlangs.contains(&NatLang::En) {
-        check_panel(&COLON_REVEAL, doc, rule, ctx, out);
-    }
-    if ctx.natlangs.contains(&NatLang::PtBr) {
-        check_panel(&COLON_REVEAL_PT_BR, doc, rule, ctx, out);
+    for (natlang, pattern) in [
+        (NatLang::En, &*COLON_REVEAL),
+        (NatLang::PtBr, &*COLON_REVEAL_PT_BR),
+    ] {
+        if !ctx.natlangs.contains(&natlang) {
+            continue;
+        }
+        for byte in reveals(pattern, doc) {
+            let (line, col) = doc.line_col(byte);
+            out.push(Diagnostic::at(
+                rule,
+                ctx,
+                line,
+                col,
+                "dramatic colon reveal; state the point plainly instead of a colon-and-reveal",
+            ));
+        }
     }
 }
 
 // regex lacks lookaround, so cap words here
-fn check_panel(
-    pattern: &Regex,
-    doc: &ProseDoc,
-    rule: &'static RuleDef,
-    ctx: &LintContext,
-    out: &mut Vec<Diagnostic>,
-) {
-    for caps in pattern.captures_iter(&doc.masked) {
+fn reveals<'h>(pattern: &'h Regex, doc: &'h ProseDoc) -> impl Iterator<Item = usize> + 'h {
+    pattern.captures_iter(&doc.masked).filter_map(|caps| {
         let phrase = caps.get(1).unwrap();
         if phrase.as_str().split_whitespace().count() > 6 {
-            continue;
+            return None;
         }
         let clause = caps.get(2).unwrap();
         let byte = phrase.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) || doc.in_heading(byte) {
-            continue;
+        if !is_prose(doc, byte) || doc.in_heading(byte) {
+            return None;
         }
         // reST fields use ::, real reveals never
         let between = &doc.masked[phrase.end()..clause.start()];
-        let Some(colon_rel) = between.find(':') else {
-            continue;
-        };
-        let colon_byte = phrase.end() + colon_rel;
+        let colon_byte = phrase.end() + between.find(':')?;
         if doc.in_url(colon_byte) {
-            continue;
+            return None;
         }
         let bytes = doc.masked.as_bytes();
-        if bytes.get(colon_byte + 1) == Some(&b':')
-            || (colon_byte > 0 && bytes[colon_byte - 1] == b':')
-        {
-            continue;
-        }
-        let (line, col) = doc.line_col(byte);
-        out.push(Diagnostic::at(
-            rule,
-            ctx,
-            line,
-            col,
-            "dramatic colon reveal; state the point plainly instead of a colon-and-reveal",
-        ));
-    }
+        let doubled = bytes.get(colon_byte + 1) == Some(&b':')
+            || (colon_byte > 0 && bytes[colon_byte - 1] == b':');
+        (!doubled).then_some(byte)
+    })
 }
 
 #[cfg(test)]

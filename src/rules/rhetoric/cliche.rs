@@ -2,6 +2,7 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::first_byte_per_line;
+use crate::prose::hits::starts;
 use crate::prose_words::CLICHE_PHRASES;
 use crate::registry::RuleDef;
 
@@ -18,10 +19,7 @@ pub static RULE: RuleDef = RuleDef {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let bytes = CLICHE_PHRASES
-        .find_iter(&doc.masked)
-        .map(|m| m.start())
-        .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte));
+    let bytes = starts(doc, &CLICHE_PHRASES);
     let by_line = first_byte_per_line(doc, bytes);
     for &byte in by_line.values() {
         let (line, col) = doc.line_col(byte);

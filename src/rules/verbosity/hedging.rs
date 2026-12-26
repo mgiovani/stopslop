@@ -1,12 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
-use crate::prose::ProseDoc;
+use crate::prose::hits::{matches, Tally};
 use crate::prose_words::{ADJACENT_HEDGE_STACK, HEDGE_PHRASES};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::fragmentation::earliest_qualifying;
 use regex::Regex;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
@@ -37,37 +35,21 @@ static ADJACENT_HEDGE_STACK_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let mut total = 0usize;
-    let mut first_byte: Option<usize> = None;
-    let mut per_phrase: HashMap<String, (usize, usize)> = HashMap::new();
-
+    let mut tally = Tally::default();
     let en = ctx.natlangs.contains(&NatLang::En);
     let pt_br = ctx.natlangs.contains(&NatLang::PtBr);
-
-    if en {
-        count_hedges(
-            doc,
-            &HEDGE_PHRASES,
-            &mut total,
-            &mut first_byte,
-            &mut per_phrase,
-        );
-    }
-    if pt_br {
-        count_hedges(
-            doc,
-            &HEDGE_PHRASES_PT_BR,
-            &mut total,
-            &mut first_byte,
-            &mut per_phrase,
-        );
+    for (on, re) in [(en, &*HEDGE_PHRASES), (pt_br, &*HEDGE_PHRASES_PT_BR)] {
+        if on {
+            matches(doc, re).for_each(|m| tally.add(m, 1));
+        }
     }
 
     let threshold = (3 * doc.words).div_ceil(1000).max(3);
     // repeat path can fire below the threshold
-    let repeated_phrase = earliest_qualifying(&per_phrase, 2);
+    let total = tally.total;
+    let repeated_phrase = tally.repeated(2);
     if total >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(first_byte.unwrap());
+        let (line, col) = doc.line_col(tally.first_byte().unwrap());
         let message = if total >= threshold {
             format!(
                 "high density of hedging/filler phrases ({total} occurrences vs threshold {threshold})"
@@ -79,59 +61,26 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         out.push(Diagnostic::at(rule, ctx, line, col, message));
     }
 
-    if en {
-        push_adjacent_stacks(doc, &ADJACENT_HEDGE_STACK, rule, ctx, out);
-    }
-    if pt_br {
-        push_adjacent_stacks(doc, &ADJACENT_HEDGE_STACK_PT_BR, rule, ctx, out);
-    }
-}
-
-fn count_hedges(
-    doc: &ProseDoc,
-    re: &Regex,
-    total: &mut usize,
-    first_byte: &mut Option<usize>,
-    per_phrase: &mut HashMap<String, (usize, usize)>,
-) {
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
+    for (on, re) in [
+        (en, &*ADJACENT_HEDGE_STACK),
+        (pt_br, &*ADJACENT_HEDGE_STACK_PT_BR),
+    ] {
+        if !on {
             continue;
         }
-        *total += 1;
-        *first_byte = Some(first_byte.map_or(byte, |b| b.min(byte)));
-        let entry = per_phrase
-            .entry(m.as_str().to_lowercase())
-            .or_insert((0, byte));
-        entry.0 += 1;
-        entry.1 = entry.1.min(byte);
-    }
-}
-
-fn push_adjacent_stacks(
-    doc: &ProseDoc,
-    re: &Regex,
-    rule: &'static RuleDef,
-    ctx: &LintContext,
-    out: &mut Vec<Diagnostic>,
-) {
-    for m in re.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
-            continue;
+        for m in matches(doc, re) {
+            let (line, col) = doc.line_col(m.start());
+            out.push(Diagnostic::at(
+                rule,
+                ctx,
+                line,
+                col,
+                format!(
+                    "adjacent hedge stack: \"{}\" hedges twice in a row",
+                    m.as_str()
+                ),
+            ));
         }
-        let (line, col) = doc.line_col(byte);
-        out.push(Diagnostic::at(
-            rule,
-            ctx,
-            line,
-            col,
-            format!(
-                "adjacent hedge stack: \"{}\" hedges twice in a row",
-                m.as_str()
-            ),
-        ));
     }
 }
 

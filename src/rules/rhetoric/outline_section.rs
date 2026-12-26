@@ -2,6 +2,7 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::first_byte_per_line;
+use crate::prose::hits::starts;
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -81,20 +82,10 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
     let mut bytes: Vec<usize> = Vec::new();
     if en {
-        bytes.extend(
-            FILLER_BODY_RE
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        bytes.extend(starts(doc, &FILLER_BODY_RE));
     }
     if pt_br {
-        bytes.extend(
-            FILLER_BODY_PT_BR
-                .find_iter(&doc.masked)
-                .map(|m| m.start())
-                .filter(|&byte| !doc.in_frontmatter(byte) && !doc.in_url(byte)),
-        );
+        bytes.extend(starts(doc, &FILLER_BODY_PT_BR));
     }
     let by_line = first_byte_per_line(doc, bytes.into_iter());
     for &byte in by_line.values() {

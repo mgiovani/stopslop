@@ -1,6 +1,7 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
+use crate::prose::hits::earliest_qualifying;
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::collections::HashMap;
@@ -139,18 +140,6 @@ fn dramatic_fragmentation(sentences: &[&str]) -> Option<&'static str> {
         }
     }
     None
-}
-
-// HashMap order is random and breaks baselines
-pub(crate) fn earliest_qualifying(
-    tally: &HashMap<String, (usize, usize)>,
-    min_count: usize,
-) -> Option<&str> {
-    tally
-        .iter()
-        .filter(|&(_, &(count, _))| count >= min_count)
-        .min_by_key(|&(_, &(_, first))| first)
-        .map(|(phrase, _)| phrase.as_str())
 }
 
 fn robotic_rhythm(sentences: &[&str]) -> Option<String> {

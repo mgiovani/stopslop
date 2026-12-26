@@ -1,10 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, PROSE_LANGS};
+use crate::prose::hits::{matches, Tally};
 use crate::registry::RuleDef;
-use crate::rules::rhetoric::fragmentation::earliest_qualifying;
 use regex::Regex;
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
@@ -25,27 +24,14 @@ static HYPHEN_COMPOUNDS: LazyLock<Regex> = LazyLock::new(|| {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let mut total = 0usize;
-    let mut first_byte = None;
-    let mut per_phrase: HashMap<String, (usize, usize)> = HashMap::new();
-    for m in HYPHEN_COMPOUNDS.find_iter(&doc.masked) {
-        let byte = m.start();
-        if doc.in_frontmatter(byte) || doc.in_url(byte) {
-            continue;
-        }
-        total += 1;
-        first_byte.get_or_insert(byte);
-        let entry = per_phrase
-            .entry(m.as_str().to_lowercase())
-            .or_insert((0, byte));
-        entry.0 += 1;
-        entry.1 = entry.1.min(byte);
-    }
+    let mut tally = Tally::default();
+    matches(doc, &HYPHEN_COMPOUNDS).for_each(|m| tally.add(m, 1));
 
     let threshold = (4 * doc.words).div_ceil(1000).max(4);
-    let repeated_phrase = earliest_qualifying(&per_phrase, 3);
+    let total = tally.total;
+    let repeated_phrase = tally.repeated(3);
     if total >= threshold || repeated_phrase.is_some() {
-        let (line, col) = doc.line_col(first_byte.unwrap());
+        let (line, col) = doc.line_col(tally.first_byte().unwrap());
         let message = if total >= threshold {
             format!(
                 "high density of hyphenated-compound modifiers ({total} occurrences vs threshold {threshold})"
