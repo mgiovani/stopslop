@@ -144,11 +144,7 @@ pub(super) fn scan_list_blocks(
         );
         match kind {
             LineKind::Boundary => {
-                if !current.is_empty() {
-                    blocks.push(ListBlock {
-                        items: std::mem::take(&mut current),
-                    });
-                }
+                close_list(&mut current, &mut blocks);
                 streak = 0;
                 nest_limit = 3;
                 prev_blank = false;
@@ -176,17 +172,21 @@ pub(super) fn scan_list_blocks(
                     nest_limit = nest_limit.min(indent + 3);
                 }
                 streak += 1;
-                if streak >= 2 && !current.is_empty() {
-                    blocks.push(ListBlock {
-                        items: std::mem::take(&mut current),
-                    });
+                if streak >= 2 {
+                    close_list(&mut current, &mut blocks);
                 }
                 prev_blank = false;
             }
         }
     }
-    if !current.is_empty() {
-        blocks.push(ListBlock { items: current });
-    }
+    close_list(&mut current, &mut blocks);
     blocks
+}
+
+fn close_list(current: &mut Vec<ListItem>, blocks: &mut Vec<ListBlock>) {
+    if !current.is_empty() {
+        blocks.push(ListBlock {
+            items: std::mem::take(current),
+        });
+    }
 }

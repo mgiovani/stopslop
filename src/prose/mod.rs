@@ -11,7 +11,7 @@ pub(crate) use blocks::{
 };
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
 pub(crate) use html::decode_entity;
-use html::{html_headings, restore_html, HtmlScan};
+use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{compute_line_col, compute_line_starts, span_contains, ColumnMemo};
 use lines::{compute_line_spans, line_index};
@@ -80,6 +80,33 @@ pub struct ProseDoc<'a> {
 }
 
 impl<'a> ProseDoc<'a> {
+    fn empty(source: &'a str, line_starts: Vec<usize>) -> ProseDoc<'a> {
+        ProseDoc {
+            masked: String::new(),
+            frontmatter: None,
+            headings: Vec::new(),
+            list_blocks: Vec::new(),
+            url_spans: Vec::new(),
+            code_spans: Vec::new(),
+            words: 0,
+            comments: Vec::new(),
+            line_spans: Vec::new(),
+            block_starts: Vec::new(),
+            attr_values: Vec::new(),
+            paragraphs: None,
+            entities: Vec::new(),
+            bold_spans: Vec::new(),
+            footers: Vec::new(),
+            html_lang: None,
+            style_ranges: Vec::new(),
+            hidden_style_attrs: Vec::new(),
+            blocks: OnceCell::new(),
+            line_starts,
+            col_memo: ColumnMemo::default(),
+            source,
+        }
+    }
+
     pub fn parse(source: &'a str) -> ProseDoc<'a> {
         let line_starts = compute_line_starts(source);
         let line_spans = compute_line_spans(source, &line_starts);
@@ -135,19 +162,7 @@ impl<'a> ProseDoc<'a> {
             words,
             comments,
             line_spans,
-            block_starts: Vec::new(),
-            attr_values: Vec::new(),
-            paragraphs: None,
-            entities: Vec::new(),
-            bold_spans: Vec::new(),
-            footers: Vec::new(),
-            html_lang: None,
-            style_ranges: Vec::new(),
-            hidden_style_attrs: Vec::new(),
-            line_starts,
-            blocks: OnceCell::new(),
-            col_memo: ColumnMemo::default(),
-            source,
+            ..ProseDoc::empty(source, line_starts)
         }
     }
 
@@ -195,25 +210,11 @@ impl<'a> ProseDoc<'a> {
         comments.extend(scan.hidden_directives.iter().map(text_node));
         let attr_values = scan.attrs.iter().map(text_node).collect();
 
-        // tree-sitter-html leaves an unclosed <p> open
-        let paragraphs = scan
-            .blocks
-            .iter()
-            .enumerate()
-            .filter(|&(_, &(_, _, is_para))| is_para)
-            .filter_map(|(i, &(start, end, _))| match scan.blocks.get(i + 1) {
-                Some(&(child, _, _)) if child < end => {
-                    (!masked[start..child].trim().is_empty()).then_some((start, child))
-                }
-                _ => Some((start, end)),
-            })
-            .collect();
+        let paragraphs = html_paragraphs(&scan.blocks, &masked);
 
         ProseDoc {
             masked,
-            frontmatter: None,
             headings,
-            list_blocks: Vec::new(),
             url_spans,
             code_spans: scan.code_spans,
             words,
@@ -230,10 +231,7 @@ impl<'a> ProseDoc<'a> {
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
             style_ranges: scan.style_ranges,
             hidden_style_attrs: scan.hidden_style_attrs,
-            line_starts,
-            blocks: OnceCell::new(),
-            col_memo: ColumnMemo::default(),
-            source,
+            ..ProseDoc::empty(source, line_starts)
         }
     }
 
@@ -301,6 +299,14 @@ mod tests {
 
     fn list_item_count(doc: &ProseDoc) -> usize {
         doc.list_blocks.iter().map(|b| b.items.len()).sum()
+    }
+
+    #[test]
+    fn prose_lines_and_fences_split_lists() {
+        for between in ["plain\nplain", "```\nx\n```"] {
+            let src = format!("- a\n\n{between}\n\n- b\n");
+            assert_eq!(ProseDoc::parse(&src).list_blocks.len(), 2, "{between}");
+        }
     }
 
     #[test]

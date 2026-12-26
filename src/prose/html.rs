@@ -64,6 +64,24 @@ pub(super) fn code_words(element: Node, src: &str) -> usize {
     }
 }
 
+pub(super) fn html_paragraphs(
+    blocks: &[(usize, usize, bool)],
+    masked: &str,
+) -> Vec<(usize, usize)> {
+    // tree-sitter-html leaves an unclosed <p> open
+    blocks
+        .iter()
+        .enumerate()
+        .filter(|&(_, &(_, _, is_para))| is_para)
+        .filter_map(|(i, &(start, end, _))| match blocks.get(i + 1) {
+            Some(&(child, _, _)) if child < end => {
+                (!masked[start..child].trim().is_empty()).then_some((start, child))
+            }
+            _ => Some((start, end)),
+        })
+        .collect()
+}
+
 // text under ERROR is re-lexed markup; skip
 pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: &mut HtmlScan) {
     let src = prepared.as_bytes();

@@ -23,6 +23,20 @@ fn effective_threads(requested: usize, available: usize) -> usize {
     requested.min(available.max(1) * MAX_THREADS_PER_CORE)
 }
 
+fn capped_threads(requested: usize) -> usize {
+    let available = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1);
+    let threads = effective_threads(requested, available);
+    if threads != requested {
+        eprintln!(
+            "stopslop: warning: -j {requested} exceeds {available} cores x {MAX_THREADS_PER_CORE}; \
+             using {threads} threads instead"
+        );
+    }
+    threads
+}
+
 pub fn run(cli: Cli) -> anyhow::Result<i32> {
     let started = std::time::Instant::now();
     if cli.help_config {
@@ -34,48 +48,18 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
     let base = config.glob_dir.as_deref().unwrap_or(&cwd);
     let custom_rules = custom::load(&config.custom_rule)?;
     let natlangs = config.natlangs()?;
-
-    let select = if !cli.select.is_empty() {
-        cli.select
-    } else {
-        config.select
-    };
-    let ignore = if !cli.ignore.is_empty() {
-        cli.ignore
-    } else {
-        config.ignore
-    };
-    let extend_select: Vec<String> = config
-        .extend_select
-        .into_iter()
-        .chain(cli.extend_select)
-        .collect();
-    let extend_ignore: Vec<String> = config
-        .extend_ignore
-        .into_iter()
-        .chain(cli.extend_ignore)
-        .collect();
-    let check_imports = cli.check_imports || config.check_imports;
     // parse before the walk so typos fail early
-    let fail_on = match cli.fail_on_tier.or(config.fail_on_tier) {
-        Some(s) => Tier::parse(&s).ok_or_else(|| {
-            anyhow::anyhow!("invalid fail-on-tier {s:?}, expected \"A\", \"B\" or \"C\"")
-        })?,
-        None => Tier::A,
-    };
-    let paths = if cli.paths.is_empty() {
-        vec![PathBuf::from(".")]
-    } else {
-        cli.paths
-    };
+    let fail_on = parse_fail_on(cli.fail_on_tier.as_ref().or(config.fail_on_tier.as_ref()))?;
 
+    let check_imports = cli.check_imports || config.check_imports;
+    let select = flag_or_config(&cli.select, &config.select);
     let custom_codes: Vec<&'static str> =
         custom_rules.iter().map(custom::CustomRule::code).collect();
     let enabled = engine::resolve_enabled(
-        &select,
-        &extend_select,
-        &ignore,
-        &extend_ignore,
+        select,
+        &[&config.extend_select[..], &cli.extend_select].concat(),
+        flag_or_config(&cli.ignore, &config.ignore),
+        &[&config.extend_ignore[..], &cli.extend_ignore].concat(),
         &custom_codes,
         check_imports,
     );
@@ -90,98 +74,108 @@ pub fn run(cli: Cli) -> anyhow::Result<i32> {
             select.join(", ")
         );
     }
-    let deps = if check_imports {
-        Some(DepIndex::discover_from(&paths, &config.exclude, &cwd, base))
+
+    let default_paths = [PathBuf::from(".")];
+    let paths = if cli.paths.is_empty() {
+        &default_paths
     } else {
-        None
+        &cli.paths[..]
     };
+    let deps = check_imports.then(|| DepIndex::discover_from(paths, &config.exclude, &cwd, base));
     let settings = engine::Settings {
         enabled,
         deps,
         custom_rules,
         natlangs,
     };
-
-    let scope = if cli.staged {
-        Some(git::Scope::Staged)
-    } else if cli.changed {
-        Some(git::Scope::Changed)
-    } else {
-        cli.since.map(git::Scope::Since)
-    };
-    let available = std::thread::available_parallelism()
-        .map(std::num::NonZeroUsize::get)
-        .unwrap_or(1);
-    let threads = effective_threads(cli.threads, available);
-    if threads != cli.threads {
-        eprintln!(
-            "stopslop: warning: -j {} exceeds {available} cores x {MAX_THREADS_PER_CORE}; \
-             using {threads} threads instead",
-            cli.threads,
-        );
-    }
-    let (diags, stats) = std::thread::scope(|warm| {
-        engine::prewarm(warm, &settings);
-        match scope {
-            Some(scope) => {
-                let files = git::changed_files(Path::new("."), &scope, &paths)?;
-                let staged = matches!(scope, git::Scope::Staged);
-                walk::lint_files_from(
-                    &files,
-                    &config.exclude,
-                    &settings,
-                    move |p| {
-                        if staged {
-                            git::staged_bytes(Path::new("."), p)
-                        } else {
-                            std::fs::read(p)
-                        }
-                    },
-                    base,
-                )
-            }
-            None => walk::lint_paths_from(&paths, &config.exclude, &settings, threads, base),
-        }
-    })?;
+    let (diags, stats) = lint(&cli, &config.exclude, &settings, paths, base)?;
     // before baseline, so ignored findings are not recorded
     let diags = apply_per_file_ignores(diags, &config.per_file_ignores, &cwd, base)?;
 
-    if let Some(path) = cli.write_baseline {
-        let n = Baseline::write(&path, &diags)?;
+    if let Some(path) = &cli.write_baseline {
+        let n = Baseline::write(path, &diags)?;
         eprintln!("stopslop: recorded {n} findings in {}", path.display());
         return Ok(0);
     }
-
-    let baseline_path = cli
-        .baseline
-        .or_else(|| config.baseline.filter(|p| !p.as_os_str().is_empty()));
-    let diags = match baseline_path {
-        Some(path) => Baseline::load(&path)?.filter(diags),
+    let configured_baseline = config.baseline.filter(|p| !p.as_os_str().is_empty());
+    let diags = match cli.baseline.as_ref().or(configured_baseline.as_ref()) {
+        Some(path) => Baseline::load(path)?.filter(diags),
         None => diags,
     };
 
     let panicked = stats.panicked;
     let stats = cli.stats.then(|| stats.with_wall(started.elapsed()));
-    let stdout = std::io::stdout();
-    let mut w = stdout.lock();
-    output::emit(
-        cli.format,
-        &diags,
-        &settings.enabled,
-        stats.as_ref(),
-        &mut w,
-    )?;
-    if let (Some(s), Format::Text | Format::Markdown) = (stats, cli.format) {
-        eprint!("{}", output::render_stats(&s, &diags));
-    }
-    if matches!(cli.format, Format::Text) {
-        update_notice();
-    }
-
+    report(cli.format, &diags, &settings, stats.as_ref())?;
     if panicked > 0 {
         eprintln!("stopslop: {panicked} file(s) skipped after a rule panicked");
     }
     Ok(exit_code(&diags, fail_on, panicked))
+}
+
+fn parse_fail_on(tier: Option<&String>) -> anyhow::Result<Tier> {
+    tier.map_or(Ok(Tier::A), |s| {
+        Tier::parse(s).ok_or_else(|| {
+            anyhow::anyhow!("invalid fail-on-tier {s:?}, expected \"A\", \"B\" or \"C\"")
+        })
+    })
+}
+
+fn flag_or_config<'a>(flag: &'a [String], config: &'a [String]) -> &'a [String] {
+    if flag.is_empty() {
+        config
+    } else {
+        flag
+    }
+}
+
+fn lint(
+    cli: &Cli,
+    exclude: &[String],
+    settings: &engine::Settings,
+    paths: &[PathBuf],
+    base: &Path,
+) -> anyhow::Result<(Vec<Diagnostic>, walk::Stats)> {
+    let scope = if cli.staged {
+        Some(git::Scope::Staged)
+    } else if cli.changed {
+        Some(git::Scope::Changed)
+    } else {
+        cli.since.clone().map(git::Scope::Since)
+    };
+    let threads = capped_threads(cli.threads);
+    std::thread::scope(|warm| {
+        engine::prewarm(warm, settings);
+        let Some(scope) = scope else {
+            return walk::lint_paths_from(paths, exclude, settings, threads, base);
+        };
+        let files = git::changed_files(Path::new("."), &scope, paths)?;
+        let staged = matches!(scope, git::Scope::Staged);
+        let read = move |p: &Path| {
+            if staged {
+                git::staged_bytes(Path::new("."), p)
+            } else {
+                std::fs::read(p)
+            }
+        };
+        walk::lint_files_from(&files, exclude, settings, read, base)
+    })
+}
+
+fn report(
+    format: Format,
+    diags: &[Diagnostic],
+    settings: &engine::Settings,
+    stats: Option<&walk::Stats>,
+) -> anyhow::Result<()> {
+    let mut w = std::io::stdout().lock();
+    output::emit(format, diags, &settings.enabled, stats, &mut w)?;
+    if let (Some(s), Format::Text | Format::Markdown) = (stats, format) {
+        eprint!("{}", output::render_stats(s, diags));
+    }
+    if matches!(format, Format::Text) {
+        update_notice();
+    }
+    Ok(())
 }
 
 fn exit_code(diags: &[Diagnostic], fail_on: Tier, panicked: u64) -> i32 {
@@ -449,6 +443,36 @@ mod tests {
         let mut cli = default_cli(vec![dir.path().to_path_buf()]);
         cli.format = Format::Json;
         assert_eq!(run(cli).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_flag_replaces_the_config_list() {
+        let (flag, config) = (["A".to_string()], ["B".to_string()]);
+        assert_eq!(flag_or_config(&flag, &config), flag);
+        assert_eq!(flag_or_config(&[], &config), config);
+    }
+
+    #[test]
+    fn a_baseline_flag_wins_and_an_empty_config_baseline_is_ignored() {
+        let dir = fixture_dir();
+        let config_path = dir.path().join("stopslop.toml");
+        let cli = |baseline: &str| {
+            std::fs::write(&config_path, format!("baseline = {baseline:?}\n")).unwrap();
+            let mut cli = default_cli(vec![dir.path().to_path_buf()]);
+            cli.config = Some(config_path.clone());
+            cli.no_config = false;
+            cli
+        };
+        assert_eq!(run(cli("")).unwrap(), 1);
+        assert!(run(cli("missing.json")).is_err());
+
+        let recorded = dir.path().join("baseline.json");
+        let mut write = cli("");
+        write.write_baseline = Some(recorded.clone());
+        run(write).unwrap();
+        let mut flagged = cli("missing.json");
+        flagged.baseline = Some(recorded);
+        assert_eq!(run(flagged).unwrap(), 0);
     }
 
     #[test]
