@@ -2,9 +2,8 @@ use super::template::{RE_HTML_COMMENT, RE_HTML_COMMENT_PT_BR};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 const LANGS: &[Lang] = &[
     Lang::Ts,
@@ -26,33 +25,23 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// every pattern needs it; skipping saves the compiles
+// every pattern needs it
 const ELLIPSIS: &str = "..";
 
-static RE_A: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?im)^\s*(?://|#|\*+|<!--)\s*\.\.\.?\s*(rest|existing|other|remaining|unchanged|keep)(?-u:\b)",
-    )
-    .unwrap()
-});
-static RE_B: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\.\.\.\s*(existing code|rest of|unchanged|other methods|remaining)").unwrap()
-});
+pub(crate) static RE_A: Panel = Panel::new(&[
+    r"(?im)^\s*(?://|#|\*+|<!--)\s*\.\.\.?\s*(rest|existing|other|remaining|unchanged|keep)(?-u:\b)",
+]);
+pub(crate) static RE_B: Panel =
+    Panel::new(&[r"(?i)\.\.\.\s*(existing code|rest of|unchanged|other methods|remaining)"]);
 
 // every alternative ends ASCII, so boundary is safe
-static RE_A_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?im)^\s*(?://|#|\*+|<!--)\s*\.\.\.?\s*(?:o |a |os |as )?(?:resto|restante|demais|existente|inalterad[oa]s?|manter|mant[ée]m|continua|permanece|sem altera[çc][ãa]o|sem altera[çc][õo]es|sem mudan[çc]as?)(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static RE_A_PT_BR: Panel = Panel::new(&[
+    r"(?im)^\s*(?://|#|\*+|<!--)\s*\.\.\.?\s*(?:o |a |os |as )?(?:resto|restante|demais|existente|inalterad[oa]s?|manter|mant[ée]m|continua|permanece|sem altera[çc][ãa]o|sem altera[çc][õo]es|sem mudan[çc]as?)(?-u:\b)",
+]);
 
-static RE_B_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\.\.\.\s*(?:c[óo]digo existente|resto d[oa]|restante d[oa]|demais m[ée]todos|o restante|sem altera[çc][õo]es|inalterad[oa])",
-    )
-    .unwrap()
-});
+pub(crate) static RE_B_PT_BR: Panel = Panel::new(&[
+    r"(?i)\.\.\.\s*(?:c[óo]digo existente|resto d[oa]|restante d[oa]|demais m[ée]todos|o restante|sem altera[çc][õo]es|inalterad[oa])",
+]);
 
 fn is_first_on_line(source: &str, start_byte: usize) -> bool {
     let line_start = source[..start_byte].rfind('\n').map(|i| i + 1).unwrap_or(0);

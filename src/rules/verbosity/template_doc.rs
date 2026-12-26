@@ -2,10 +2,9 @@ use crate::comments::{blocks, body_of};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
 use crate::rules::artifact::stand_in;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP068",
@@ -18,15 +17,12 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static OPENER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:\w+ initializes a new(?-u:\b)|(?:(?:a|an|the) )?(?:main|helper|utility|wrapper|dummy|mock) function(?: (?:to|that|for|which)(?-u:\b)|[.:]?$))",
-    )
-    .unwrap()
-});
+pub(crate) static OPENER: Panel = Panel::new(&[
+    r"(?i)^(?:\w+ initializes a new(?-u:\b)|(?:(?:a|an|the) )?(?:main|helper|utility|wrapper|dummy|mock) function(?: (?:to|that|for|which)(?-u:\b)|[.:]?$))",
+]);
 
-static PADDING: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)represents the structure of(?-u:\b)").unwrap());
+pub(crate) static PADDING: Panel =
+    Panel::new(&[r"(?i)(?-u:\b)represents the structure of(?-u:\b)"]);
 
 // a pronoun describes a step, not a declaration
 fn opens_with_pronoun(body: &str) -> bool {

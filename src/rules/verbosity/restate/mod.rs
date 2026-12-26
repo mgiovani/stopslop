@@ -11,7 +11,7 @@ use crate::registry::RuleDef;
 use crate::rules::artifact::stand_in;
 use crate::rules::verbosity::{import_narration, template_doc};
 use anchor::{find_anchor, is_attribute_assignment, names_other_identifier};
-use exempt::{is_comment_kind, is_leading, should_skip};
+use exempt::{is_comment_kind, is_leading, should_skip, skips_anchor};
 use lexicon::{
     CODE_NOUNS, CODE_NOUNS_PT_BR, CODE_VERBS, CODE_VERBS_PT_BR, CONSTRUCT_VERBS, STOPWORDS,
     STOPWORDS_PT_BR,
@@ -149,9 +149,12 @@ fn evaluate_block(
     }
     let body_raw = lines.join(" ");
     let body = body_raw.to_lowercase();
-    let (anchor, anchor_is_compound) = find_anchor(ctx, kids, i, j, scope)?;
     let raw_head = ctx.node_text(&kids[i]).trim_start().to_lowercase();
-    if should_skip(&body, &anchor, &raw_head, pt_br) || names_other_identifier(&body_raw, &anchor) {
+    if should_skip(&body, &raw_head, pt_br) {
+        return None;
+    }
+    let (anchor, anchor_is_compound) = find_anchor(ctx, kids, i, j, scope)?;
+    if skips_anchor(&anchor) || names_other_identifier(&body_raw, &anchor) {
         return None;
     }
     let is_code_verb = |w: &str| CODE_VERBS.contains(w) || (pt_br && CODE_VERBS_PT_BR.contains(w));

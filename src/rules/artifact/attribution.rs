@@ -1,9 +1,8 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, CODE_LANGS};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP004",
@@ -17,32 +16,20 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // every pattern contains one; most comments stop here
-static HINT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)chat|gpt|copilot|claude|gemini|codex|cursor|bard|llm|contentReference|turn\d|🤖",
-    )
-    .unwrap()
-});
-static RE_TOOL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(generated|written|created|authored|suggested)\s+(by|with|using)\s+(chat\s?gpt|gpt-?[345o]?|copilot|claude(\s+code)?|gemini|codex|cursor|bard|llm)(?-u:\b)",
-    )
-    .unwrap()
-});
-static RE_TOOL_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?:(?:gerad|escrit|criad|sugerid|produzid)[oa]s?\s+(?:por|pel[oa]|com|usando|com (?:a )?ajuda d[oa]|com (?:o )?aux[íi]lio d[oa])|de autoria d[oa])\s+(?:o |a )?(?:chat\s?gpt|gpt-?[345o]?|copilot|claude(?:\s+code)?|gemini|codex|cursor|bard|llm)(?-u:\b)",
-    )
-    .unwrap()
-});
-static RE_SHARE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(claude\.ai/share|chat(gpt)?\.com/share|chat\.openai\.com/share)").unwrap()
-});
-static RE_OAICITE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r":contentReference\[oaicite").unwrap());
-static RE_TURN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"turn\d+search\d+").unwrap());
-static RE_EMOJI: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)🤖\s*generated with").unwrap());
+pub(crate) static HINT: Panel = Panel::new(&[
+    r"(?i)chat|gpt|copilot|claude|gemini|codex|cursor|bard|llm|contentReference|turn\d|🤖",
+]);
+pub(crate) static RE_TOOL: Panel = Panel::new(&[
+    r"(?i)(generated|written|created|authored|suggested)\s+(by|with|using)\s+(chat\s?gpt|gpt-?[345o]?|copilot|claude(\s+code)?|gemini|codex|cursor|bard|llm)(?-u:\b)",
+]);
+pub(crate) static RE_TOOL_PT_BR: Panel = Panel::new(&[
+    r"(?i)(?:(?:gerad|escrit|criad|sugerid|produzid)[oa]s?\s+(?:por|pel[oa]|com|usando|com (?:a )?ajuda d[oa]|com (?:o )?aux[íi]lio d[oa])|de autoria d[oa])\s+(?:o |a )?(?:chat\s?gpt|gpt-?[345o]?|copilot|claude(?:\s+code)?|gemini|codex|cursor|bard|llm)(?-u:\b)",
+]);
+pub(crate) static RE_SHARE: Panel =
+    Panel::new(&[r"(?i)(claude\.ai/share|chat(gpt)?\.com/share|chat\.openai\.com/share)"]);
+pub(crate) static RE_OAICITE: Panel = Panel::new(&[r":contentReference\[oaicite"]);
+pub(crate) static RE_TURN: Panel = Panel::new(&[r"turn\d+search\d+"]);
+pub(crate) static RE_EMOJI: Panel = Panel::new(&[r"(?i)🤖\s*generated with"]);
 
 // tokens are language-neutral, so never gate on natlang
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {

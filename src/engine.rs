@@ -10,8 +10,14 @@ use crate::{
     style::StyleDoc,
     suppress,
 };
+use std::cell::RefCell;
 use std::collections::HashSet;
 use tree_sitter::Parser;
+
+thread_local! {
+    // reuse keeps its buffers across files
+    static PARSER: RefCell<Parser> = RefCell::new(Parser::new());
+}
 
 pub struct Settings {
     pub enabled: HashSet<&'static str>, // rule codes to run
@@ -162,17 +168,14 @@ pub fn lint_file(
         debug_assert!(false, "lint_file called with Lang::Image; use lint_image");
         return Vec::new();
     }
-    let mut parser = Parser::new();
-    if parser.set_language(&lang::ts_language(lang)).is_err() {
-        return Vec::new();
-    }
     let parsed = fence::blank_fence_lines(source);
-    let tree = match parser.parse(&*parsed, None) {
-        Some(t) => t,
-        None => {
-            eprintln!("stopslop: parse failed, skipping {display_path}");
-            return Vec::new();
-        }
+    let tree = PARSER.with_borrow_mut(|parser| {
+        parser.set_language(&lang::ts_language(lang)).ok()?;
+        parser.parse(&*parsed, None)
+    });
+    let Some(tree) = tree else {
+        eprintln!("stopslop: parse failed, skipping {display_path}");
+        return Vec::new();
     };
     // error nodes are normal for pasted code
     let (comments, strings, index) = context::extract(&tree, source, lang);

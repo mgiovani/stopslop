@@ -1,7 +1,7 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang};
-use crate::prose::ProseDoc;
+use crate::prose::{html_comments, ProseDoc};
 use crate::registry::RuleDef;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -39,8 +39,6 @@ static SENTENCE_CASE_GUARD_RE: LazyLock<Regex> =
 static TABLE_SEPARATOR_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$").unwrap()
 });
-
-static HTML_COMMENT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<!--[\s\S]*?-->").unwrap());
 
 static SENTENCE_END_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[.!?]+").unwrap());
 
@@ -126,7 +124,7 @@ fn is_title_case_heading(text: &str, use_pt_br: bool) -> bool {
 }
 
 // masked inline code manufactures false marker positions
-fn marker_run(doc: &ProseDoc, source: &str, re: &Regex) -> Option<usize> {
+fn marker_run(doc: &ProseDoc, source: &str, re: &LazyLock<Regex>) -> Option<usize> {
     if doc.masked.is_ascii() {
         return None;
     }
@@ -134,7 +132,9 @@ fn marker_run(doc: &ProseDoc, source: &str, re: &Regex) -> Option<usize> {
     let mut first = None;
     for &(byte, line_end) in &doc.line_spans {
         let line = &doc.masked[byte..line_end];
-        if line.is_ascii() {
+        // every marker is beyond ASCII
+        let marker = line.trim_start_matches([' ', '\t', '#', '-', '*', '+']);
+        if !marker.starts_with(|c: char| !c.is_ascii()) {
             continue;
         }
         let Some(m) = re.find(line) else { continue };
@@ -172,6 +172,16 @@ fn title_case_run(doc: &ProseDoc, use_pt_br: bool) -> Option<(usize, String)> {
     Some((first.byte_start, message))
 }
 
+fn without_comments(text: &str) -> String {
+    let mut kept = String::new();
+    let mut at = 0;
+    for comment in html_comments(text) {
+        kept.push_str(&text[at..comment.start]);
+        at = comment.end;
+    }
+    kept + &text[at..]
+}
+
 fn thin_sections(doc: &ProseDoc, source: &str, use_pt_br: bool) -> Option<(usize, usize)> {
     if doc.paragraphs.is_some() {
         return None;
@@ -206,7 +216,7 @@ fn thin_sections(doc: &ProseDoc, source: &str, use_pt_br: bool) -> Option<(usize
         {
             continue;
         }
-        let body = HTML_COMMENT_RE.replace_all(&doc.masked[body_start..body_end], "");
+        let body = without_comments(&doc.masked[body_start..body_end]);
         let words = body.split_whitespace().take(25).count();
         if words < 25 && SENTENCE_END_RE.find_iter(&body).nth(1).is_none() {
             thin_count += 1;
@@ -221,9 +231,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let use_pt_br = ctx.natlangs.contains(&NatLang::PtBr);
 
     for (re, message) in [
-        (&*EMOJI_MARKER_RE, "emoji used as heading / list marker"),
+        (&EMOJI_MARKER_RE, "emoji used as heading / list marker"),
         (
-            &*SYMBOL_MARKER_RE,
+            &SYMBOL_MARKER_RE,
             "technical symbol used as heading / list marker",
         ),
     ] {
@@ -290,7 +300,7 @@ mod tests {
             let picked = (0..9).map(|i| lines[i * step % lines.len()]);
             let src = picked.collect::<Vec<_>>().join("\n");
             let doc = ProseDoc::parse(&src);
-            for (re, class) in [(&*EMOJI_MARKER_RE, EMOJI), (&*SYMBOL_MARKER_RE, SYMBOL)] {
+            for (re, class) in [(&EMOJI_MARKER_RE, EMOJI), (&SYMBOL_MARKER_RE, SYMBOL)] {
                 let whole = Regex::new(&format!("(?m){}", marker_re(class).as_str())).unwrap();
                 let hits = whole.find_iter(&doc.masked);
                 let hits: Vec<_> = hits
@@ -456,5 +466,15 @@ mod tests {
         let diags = diagnostics_for_natlangs(src, &[NatLang::En]);
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "SLOP021");
+    }
+
+    #[test]
+    fn comment_words_do_not_fill_a_thin_section() {
+        let note = format!("<!-- {} -->", "word ".repeat(30));
+        let thin = format!("## One\n\n{note}\n\n## Two\n\n{note}\n\nShort.\n");
+        assert_eq!(diagnostics_for(&thin).len(), 1);
+        let tail = "word ".repeat(30);
+        let full = format!("## One\n\n<!-- a --> {tail}\n\n## Two\n\n<!-- a --> {tail}\n");
+        assert!(diagnostics_for(&full).is_empty());
     }
 }

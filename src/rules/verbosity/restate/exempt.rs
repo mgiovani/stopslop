@@ -58,7 +58,11 @@ const BANNER_PREFIXES: &[char] = &['-', '=', '*', '#', '~', '_', '+', '|'];
 static URL_OR_ISSUE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"https?://|www\.|#\d+").unwrap());
 
-pub(super) fn should_skip(body: &str, anchor: &str, raw_head: &str, pt_br: bool) -> bool {
+pub(super) fn skips_anchor(anchor: &str) -> bool {
+    is_symbol_dense(anchor) || REGEX_MARKERS.iter().any(|m| anchor.contains(m))
+}
+
+pub(super) fn should_skip(body: &str, raw_head: &str, pt_br: bool) -> bool {
     let body = body.trim();
     if body.ends_with('?') {
         return true;
@@ -89,10 +93,7 @@ pub(super) fn should_skip(body: &str, anchor: &str, raw_head: &str, pt_br: bool)
     {
         return true;
     }
-    if body.contains("n't") || body.contains("n\u{2019}t") || names_url_or_issue(body) {
-        return true;
-    }
-    is_symbol_dense(anchor) || REGEX_MARKERS.iter().any(|m| anchor.contains(m))
+    body.contains("n't") || body.contains("n\u{2019}t") || names_url_or_issue(body)
 }
 
 // the literals spare most files the regex compile

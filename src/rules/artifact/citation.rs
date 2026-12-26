@@ -1,10 +1,8 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
-use crate::prose::first_byte_per_line;
+use crate::prose::{first_byte_per_line, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP012",
@@ -17,21 +15,30 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static RE_TOKENS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"turn\d+(search|view|news|forecast|image|product)\d+|:?contentReference\[oaicite:\s*\d+\]|(?-u:\b)oai_citation(?-u:\b)|\[attached_file:\d+\]|(?-u:\b)grok_card(?-u:\b)|(?-u:\b)grok_render_citation_card_json(?-u:\b)|【\d+†[Ll]\d+(?:-L?\d+)?】|\[cite:\s*\d+(?:\s*,\s*\d+)*\]|utm_source=chatgpt\.com|:::writing|(?-u:\b)attributableIndex(?-u:\b)").unwrap()
-});
+pub(crate) static RE_TOKENS: Panel = Panel::new(&[
+    r"turn\d+(search|view|news|forecast|image|product)\d+|:?contentReference\[oaicite:\s*\d+\]|(?-u:\b)oai_citation(?-u:\b)|\[attached_file:\d+\]|(?-u:\b)grok_card(?-u:\b)|(?-u:\b)grok_render_citation_card_json(?-u:\b)|【\d+†[Ll]\d+(?:-L?\d+)?】|\[cite:\s*\d+(?:\s*,\s*\d+)*\]|utm_source=chatgpt\.com|:::writing|(?-u:\b)attributableIndex(?-u:\b)",
+]);
 
 // repeated or end-anchored, else v2+1 would match
-static RE_CITATION_COUNT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)(?-u:\b)[A-Z][A-Za-z.]{2,}\+\d+(?:[A-Z][A-Za-z.]{2,}\+\d+)+(?-u:\b)|(?-u:\b)[A-Z][A-Za-z.]{2,}\+\d+\s*$")
-        .unwrap()
-});
+pub(crate) static RE_CITATION_COUNT: Panel = Panel::new(&[
+    r"(?m)(?-u:\b)[A-Z][A-Za-z.]{2,}\+\d+(?:[A-Z][A-Za-z.]{2,}\+\d+)+(?-u:\b)|(?-u:\b)[A-Z][A-Za-z.]{2,}\+\d+\s*$",
+]);
+
+// a plus between a name and a digit
+fn joined_counts(text: &str) -> Vec<usize> {
+    let joins = |at: &usize| {
+        let name = |c: char| c.is_ascii_alphabetic() || c == '.';
+        text[..*at].ends_with(name) && text[at + 1..].starts_with(char::is_numeric)
+    };
+    let pluses = text.match_indices('+').map(|(at, _)| at);
+    pluses.filter(joins).collect()
+}
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
-    let bytes = [&*RE_TOKENS, &*RE_CITATION_COUNT]
-        .into_iter()
-        .flat_map(|re| re.find_iter(&doc.masked).map(|m| m.start()));
+    let counts = RE_CITATION_COUNT.find_near(doc, &joined_counts(&doc.masked));
+    let bytes = RE_TOKENS.find_in(doc).into_iter().chain(counts);
+    let bytes = bytes.map(|m| m.start());
     let by_line = first_byte_per_line(doc, bytes);
     for &byte in by_line.values() {
         let (line, col) = doc.line_col(byte);
@@ -103,5 +110,12 @@ mod tests {
             "Body text.\n```\n:contentReference[oaicite:9]\n```\nMore body text follows.\n",
         );
         assert!(diags.is_empty());
+    }
+
+    #[test]
+    fn a_single_count_mid_line_is_quiet() {
+        assert!(diagnostics_for("We cite Reuters+3 in the text below.\n").is_empty());
+        let at_end = diagnostics_for("The claim is widely sourced. Reuters+3\n");
+        assert_eq!(at_end.len(), 1);
     }
 }

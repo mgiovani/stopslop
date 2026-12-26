@@ -1,10 +1,9 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, CODE_LANGS};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
 use crate::suppress::comment_body;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP051",
@@ -17,23 +16,17 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-// both patterns open like this; cheaper to compile
-static HINT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) )?(?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic|test) ",
-    )
-    .unwrap()
-});
+// both patterns open like this
+pub(crate) static HINT: Panel = Panel::new(&[
+    r"(?i)^(?:(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) )?(?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic|test) ",
+]);
 
-static USAGE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(?:(?:example|sample|test) usage|example \d+:)").unwrap());
+pub(crate) static USAGE: Panel =
+    Panel::new(&[r"(?i)^(?:(?:example|sample|test) usage|example \d+:)"]);
 
-static DATA_ANNOUNCEMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:(?:(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) )?(?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic) (?:data|dataset|dataframe|input|inputs|values|records|users|payload|response|responses|config|configuration|entries|database)|(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) (?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic) )",
-    )
-    .unwrap()
-});
+pub(crate) static DATA_ANNOUNCEMENT: Panel = Panel::new(&[
+    r"(?i)^(?:(?:(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) )?(?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic) (?:data|dataset|dataframe|input|inputs|values|records|users|payload|response|responses|config|configuration|entries|database)|(?:creat|generat|defin|build|initiali[sz]|instantiat|mak)(?:e|ing) (?:some |a |an |the )?(?:sample|example|dummy|mock|synthetic) )",
+]);
 
 pub(crate) fn owns(body: &str) -> bool {
     HINT.is_match(body) && (USAGE.is_match(body) || DATA_ANNOUNCEMENT.is_match(body))

@@ -1,11 +1,10 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{NatLang, CODE_LANGS};
+use crate::prose::Panel;
 use crate::prose_words::REASONING_CHAIN_FRAGMENT;
 use crate::registry::RuleDef;
 use crate::rules::artifact::residue::REASONING_CHAIN_FRAGMENT_PT_BR;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP002",
@@ -18,19 +17,17 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?im)^\s*(?://|#|\*+)\s*(certainly[!,]|sure[!,]|here'?s the (updated|revised|complete|new|fixed)|below is the (updated|complete|full)|as an ai(?-u:\b)|i hope this helps|step 1:|{REASONING_CHAIN_FRAGMENT})",
-    ))
-    .unwrap()
-});
+pub(crate) static RE: Panel = Panel::new(&[
+    r"(?im)^\s*(?://|#|\*+)\s*(certainly[!,]|sure[!,]|here'?s the (updated|revised|complete|new|fixed)|below is the (updated|complete|full)|as an ai(?-u:\b)|i hope this helps|step 1:|",
+    REASONING_CHAIN_FRAGMENT,
+    r")",
+]);
 
-static RE_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?im)^\s*(?://|#|\*+)\s*(?:claro[!,]|com certeza[!,]|certamente[!,]|aqui est[áa] [oa] \w+ (?:atualizad|revisad|complet|nov|corrigid)|segue (?:abaixo )?[oa] \w+ (?:atualizad|revisad|complet|nov|corrigid)|abaixo est[áa] [oa] \w+ (?:atualizad|complet)|como uma ia(?-u:\b)|como (?:um[a]? )?(?:intelig[êe]ncia artificial|modelo de linguagem)|espero que (?:isso )?ajude|espero ter ajudado|passo 1:|etapa 1:|{REASONING_CHAIN_FRAGMENT_PT_BR})",
-    ))
-    .unwrap()
-});
+pub(crate) static RE_PT_BR: Panel = Panel::new(&[
+    r"(?im)^\s*(?://|#|\*+)\s*(?:claro[!,]|com certeza[!,]|certamente[!,]|aqui est[áa] [oa] \w+ (?:atualizad|revisad|complet|nov|corrigid)|segue (?:abaixo )?[oa] \w+ (?:atualizad|revisad|complet|nov|corrigid)|abaixo est[áa] [oa] \w+ (?:atualizad|complet)|como uma ia(?-u:\b)|como (?:um[a]? )?(?:intelig[êe]ncia artificial|modelo de linguagem)|espero que (?:isso )?ajude|espero ter ajudado|passo 1:|etapa 1:|",
+    REASONING_CHAIN_FRAGMENT_PT_BR,
+    r")",
+]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let en = ctx.natlangs.contains(&NatLang::En);

@@ -3,6 +3,7 @@ use crate::imports_data::DepIndex; // re-exported via rules::imports_data
 use crate::lang::{Lang, NatLang};
 use crate::prose::ProseDoc;
 use crate::style::StyleDoc;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::{LanguageRef, Node, Tree, TreeCursor};
 
@@ -33,7 +34,7 @@ pub struct LintContext<'a> {
 }
 
 impl<'a> LintContext<'a> {
-    pub fn nodes(&self, kinds: &[&str]) -> Vec<Node<'a>> {
+    pub fn nodes(&self, kinds: &[&'static str]) -> Vec<Node<'a>> {
         self.index.map_or_else(Vec::new, |index| index.nodes(kinds))
     }
     pub fn pos(&self, node: &Node) -> (usize, usize) {
@@ -57,36 +58,49 @@ pub(crate) fn is_leading(source: &str, start_byte: usize, col: usize) -> bool {
     source[line_start..start_byte].trim().is_empty()
 }
 
+thread_local! {
+    // tree-sitter compares against every kind name
+    static KIND_IDS: RefCell<HashMap<(Lang, &'static str), u16>> = RefCell::default();
+}
+
 pub struct NodeIndex<'t> {
-    lang: LanguageRef<'t>,
+    lang: Lang,
+    grammar: LanguageRef<'t>,
     all: Vec<Node<'t>>,
-    by_kind: HashMap<u16, Vec<usize>>, // kind id -> positions in `all`
-    commented: HashSet<usize>,         // ids of nodes with a comment child
+    by_kind: Vec<Vec<usize>>,  // kind slot -> positions in `all`
+    commented: HashSet<usize>, // ids of nodes with a comment child
 }
 
 impl<'t> NodeIndex<'t> {
-    pub fn nodes(&self, kinds: &[&str]) -> Vec<Node<'t>> {
-        let mut positions: Vec<usize> = kinds
-            .iter()
-            .filter_map(|k| self.kind_id(k))
-            .filter_map(|id| self.by_kind.get(&id))
-            .flatten()
-            .copied()
+    pub fn nodes(&self, kinds: &[&'static str]) -> Vec<Node<'t>> {
+        let ids = kinds.iter().filter_map(|k| self.kind_id(k));
+        let found: Vec<&Vec<usize>> = ids
+            .map(|id| &self.by_kind[self.slot(id)])
+            .filter(|positions| !positions.is_empty())
             .collect();
-        positions.sort_unstable();
-        positions.dedup();
+        let mut positions: Vec<usize> = found.iter().copied().flatten().copied().collect();
+        if found.len() > 1 {
+            positions.sort_unstable();
+            positions.dedup();
+        }
         positions.into_iter().map(|i| self.all[i]).collect()
+    }
+
+    // ERROR's id lies far past the grammar's kinds
+    fn slot(&self, id: u16) -> usize {
+        usize::from(id).min(self.by_kind.len() - 1)
     }
 
     pub(crate) fn has_comment_child(&self, node: &Node) -> bool {
         self.commented.contains(&node.id())
     }
 
-    fn kind_id(&self, kind: &str) -> Option<u16> {
-        match self.lang.id_for_node_kind(kind, true) {
-            0 => None,
-            id => Some(id),
-        }
+    fn kind_id(&self, kind: &'static str) -> Option<u16> {
+        let id = KIND_IDS.with_borrow_mut(|ids| {
+            let find = || self.grammar.id_for_node_kind(kind, true);
+            *ids.entry((self.lang, kind)).or_insert_with(find)
+        });
+        (id != 0).then_some(id)
     }
 }
 
@@ -95,7 +109,7 @@ pub fn extract<'t, 'a>(
     source: &'a str,
     lang: Lang,
 ) -> (Vec<TextNode<'a>>, Vec<TextNode<'a>>, NodeIndex<'t>) {
-    let (comment_kinds, string_kinds): (&[&str], &[&str]) = match lang {
+    let (comment_kinds, string_kinds): (&[&'static str], &[&'static str]) = match lang {
         Lang::Ts | Lang::Tsx => (&["comment"], &["string", "template_string"]),
         Lang::Python => (&["comment"], &["string"]),
         Lang::Go => (
@@ -111,9 +125,10 @@ pub fn extract<'t, 'a>(
     };
 
     let mut index = NodeIndex {
-        lang: tree.language(),
+        lang,
+        grammar: tree.language(),
         all: Vec::new(),
-        by_kind: HashMap::new(),
+        by_kind: vec![Vec::new(); tree.language().node_kind_count() + 1],
         commented: HashSet::new(),
     };
     let comment_ids: Vec<u16> = comment_kinds
@@ -133,7 +148,8 @@ pub fn extract<'t, 'a>(
             return true;
         }
         let id = node.kind_id();
-        index.by_kind.entry(id).or_default().push(index.all.len());
+        let slot = index.slot(id);
+        index.by_kind[slot].push(index.all.len());
         index.all.push(node);
         if comment_ids.contains(&id) {
             index.commented.extend(parent.map(|p| p.id()));
@@ -282,11 +298,12 @@ mod tests {
                 }
                 true
             });
-            let kinds: Vec<&str> = preorder
+            let kinds: Vec<&'static str> = preorder
                 .iter()
                 .map(|n| n.kind())
                 .collect::<BTreeSet<_>>()
                 .into_iter()
+                .map(|kind| &*kind.to_string().leak())
                 .collect();
             for &k in &kinds {
                 let expected: Vec<Node> =

@@ -24,7 +24,7 @@ pub static RULE_OF_THREE: Panel = Panel::new(&[
     r"(?-u:\b)(?:\w+\s+){0,3}\w+,\s+(?:\w+\s+){0,3}\w+,\s+(?:and|or)\s+(?:\w+\s+){0,3}\w+(?-u:\b)",
 ]);
 // verbs and pronouns mark clauses, not list items
-pub static CLAUSE_MARKER: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static CLAUSE_MARKER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?-u:\b)(is|are|was|were|be|been|being|has|have|had|does|do|did|will|would|shall|should|can|could|may|might|must|it|they|we|you|i)(?-u:\b)").unwrap()
 });
 

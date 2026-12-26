@@ -36,6 +36,10 @@ check: build
     cargo test
     {{bin}} .
 
+# Rewrite the literal table after changing a listed panel. The test suite fails while it is stale.
+panel-literals:
+    STOPSLOP_WRITE_PANEL_LITERALS=1 cargo test --lib the_literal_table_is_current
+
 # .github/workflows/release.yml publishes when the tag lands; --atomic keeps a rejected
 # main push from leaving the tag behind to publish anyway.
 # Release `version` (X.Y.Z): bump, retitle Unreleased in CHANGELOG.md, commit, tag, push.

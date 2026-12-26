@@ -39,6 +39,34 @@ pub(crate) static NEGATIVE_LISTING_PT_BR: Panel = Panel::new(&[
     r#"(?im)(?:^[ \t>*_#-]*|[.!?]["')\]]?[ \t]+)((?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!][ \t]*\r?\n?[ \t]*(?:n[ãa]o|nem|nenhum|nenhuma|sem|zero) [^.!?,\n]{1,40}[.!])"#,
 ]);
 
+// stops between two sentences that open by negating
+fn paired_negations(text: &str) -> Vec<usize> {
+    let stops = ['.', '!'].into_iter().flat_map(|c| text.match_indices(c));
+    stops
+        .map(|(stop, _)| stop)
+        .filter(|&stop| negates(after_line_wrap(&text[stop + 1..])))
+        .filter(|&stop| {
+            let start = text[..stop].rfind(['.', '!', '?', '\n']);
+            let sentence = &text[start.map_or(0, |start| start + 1)..stop];
+            negates(sentence.trim_start_matches(|c| " \t>*_#-\"')]".contains(c)))
+        })
+        .collect()
+}
+
+fn after_line_wrap(text: &str) -> &str {
+    let text = text.trim_start_matches([' ', '\t']);
+    let text = text.strip_prefix('\r').unwrap_or(text);
+    let text = text.strip_prefix('\n').unwrap_or(text);
+    text.trim_start_matches([' ', '\t'])
+}
+
+fn negates(text: &str) -> bool {
+    ["no ", "not "].iter().any(|word| {
+        let start = text.as_bytes().get(..word.len());
+        start.is_some_and(|start| start.eq_ignore_ascii_case(word.as_bytes()))
+    })
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
@@ -47,7 +75,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         bytes.extend(BINARY_CONTRAST.find_in(doc).iter().map(|m| m.start()));
         bytes.extend(
             NEGATIVE_LISTING
-                .captures_in(doc)
+                .captures_near(doc, &paired_negations(&doc.masked))
                 .iter()
                 .map(|c| c.get(1).unwrap().start()),
         );
@@ -90,6 +118,15 @@ mod tests {
             diagnostics_for("It's not a caching bug. It's a race in the invalidation path.\n");
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "SLOP023");
+    }
+
+    #[test]
+    fn flags_negative_listing_across_any_line_break() {
+        for wrap in [" ", "\n", "\r\n", "\r", " \t\r\n  "] {
+            let diags = diagnostics_for(&format!("Intro. No fluff at all.{wrap}Not a filler.\n"));
+            assert_eq!(diags.len(), 1, "{wrap:?}");
+        }
+        assert!(diagnostics_for("Intro. No fluff at all.\n\nNot a filler.\n").is_empty());
     }
 
     #[test]
@@ -284,5 +321,18 @@ mod tests {
         assert!(
             crate::testing::lint_natlangs(&RULE, Lang::Md, src_en, &[NatLang::PtBr]).is_empty()
         );
+    }
+
+    #[test]
+    fn negative_listing_survives_bangs_wraps_and_markers() {
+        for src in [
+            "No magic! No config!\n",
+            "Not a framework.\r\nNot a library.\r\n",
+            "No magic.\n\tNo config.\n",
+            "> - No magic. No config.\n",
+            "Fine.\" No magic. NO config.\n",
+        ] {
+            assert_eq!(diagnostics_for(src).len(), 1, "{src:?}");
+        }
     }
 }

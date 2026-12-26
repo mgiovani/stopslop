@@ -96,6 +96,23 @@ impl Reach {
         }
     }
 
+    // the table's spelling, read back by read
+    #[cfg(test)]
+    pub(super) fn written(self) -> String {
+        let gaps = self.gaps.map_or("*".to_string(), |gaps| gaps.to_string());
+        gaps + if self.rest_of_line { "+" } else { "" }
+    }
+
+    pub(super) fn read(written: &str) -> Reach {
+        let gaps = written.strip_suffix('+');
+        Reach {
+            gaps: gaps.unwrap_or(written).parse().ok(),
+            rest_of_line: gaps.is_some(),
+            // only composing reaches asks this
+            crosses_lines: true,
+        }
+    }
+
     fn or(self, other: Reach) -> Reach {
         Reach {
             gaps: self.gaps.zip(other.gaps).map(|(a, b)| a.max(b)),

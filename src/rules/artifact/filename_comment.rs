@@ -2,9 +2,8 @@ use crate::comments::{body_of, is_generated, opens_block};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP061",
@@ -17,12 +16,10 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static SCRIPT_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(?:[\w.@()\[\]-]+/)*[\w.@\[\]-]+\.(?:ts|tsx|js|jsx|mjs|cjs)$").unwrap()
-});
+pub(crate) static SCRIPT_NAME: Panel =
+    Panel::new(&[r"^(?:[\w.@()\[\]-]+/)*[\w.@\[\]-]+\.(?:ts|tsx|js|jsx|mjs|cjs)$"]);
 
-static GO_NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:[\w.-]+/)*[\w.-]+\.go$").unwrap());
+pub(crate) static GO_NAME: Panel = Panel::new(&[r"^(?:[\w.-]+/)*[\w.-]+\.go$"]);
 
 // names of libraries, not files
 const LIBRARIES: [&str; 8] = [

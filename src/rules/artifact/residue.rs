@@ -4,8 +4,6 @@ use crate::lang::{NatLang, PROSE_LANGS};
 use crate::prose::{first_byte_per_line, Panel, ProseDoc};
 use crate::prose_words::REASONING_CHAIN_FRAGMENT;
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP011",
@@ -48,16 +46,12 @@ pub(crate) static RE_MIDLINE_STEP: Panel = Panel::new(&[r"(?i)(?-u:\b)step \d+:"
 pub(crate) static ACK_HINT: Panel =
     Panel::new(&[r"(?i)re\s+asking\s+(?:about|for)|your\s+question|sua\s+pergunta"]);
 
-static RE_ACK_LOOP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:you(?:'|\u{2019})re asking (?:about|for)|to (?:answer|address) your question)(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static RE_ACK_LOOP: Panel = Panel::new(&[
+    r"(?i)^(?:you(?:'|\u{2019})re asking (?:about|for)|to (?:answer|address) your question)(?-u:\b)",
+]);
 
-static RE_ACK_LOOP_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:para responder|respondendo) [àa] sua pergunta(?-u:\b)").unwrap()
-});
+pub(crate) static RE_ACK_LOOP_PT_BR: Panel =
+    Panel::new(&[r"(?i)^(?:para responder|respondendo) [àa] sua pergunta(?-u:\b)"]);
 
 pub(crate) static RE_OPENER: Panel = Panel::new(&[
     r"(?im)^[ \t]*(certainly|sure|absolutely|of course|great question|excellent question)[!,.]|^[ \t]*(you'?re absolutely right|that'?s an excellent (?:point|question)|happy to help)(?-u:\b)|^[ \t]*here(?: is|['\u{2019}]s) (?:the|your) (?:updated|revised|corrected|fixed|modified|refactored|improved) (?:version of (?:the|your) )?(?:[a-z0-9_+#.-]+ ){0,2}(?:code|script|function|program|implementation|snippet|component):",
@@ -76,7 +70,7 @@ pub(crate) static RE_CLOSER_PT_BR: Panel = Panel::new(&[
     r"(?im)(?-u:\b)(espero (?:que (?:isso |isto )?)?(?:ajude|tenha ajudado)|me avise se precisar de (mais )?(alguma coisa|algo|ajuda)|se precisar de mais alguma coisa)(?-u:\b)(?:[!.]|\s*$)",
 ]);
 
-fn ack_loop_bytes(doc: &ProseDoc, re: &Regex) -> Vec<usize> {
+fn ack_loop_bytes(doc: &ProseDoc, re: &Panel) -> Vec<usize> {
     if ACK_HINT.find_in(doc).is_empty() {
         return Vec::new();
     }

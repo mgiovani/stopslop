@@ -5,9 +5,9 @@ migration notes live here.
 
 ## Unreleased
 
-- Faster runs, with the same findings. A small code file takes about a twentieth
-  of the CPU time, a small Markdown file about a sixth, and a large Markdown or
-  reStructuredText folder about a third. Peak memory is lower too.
+- Faster runs, with the same findings. One small source, Markdown or HTML file
+  takes about a tenth of the CPU time, and a large Markdown or reStructuredText
+  folder about a third. Peak memory is lower too.
 - The gradient and violet rules (SLOP052, SLOP053, SLOP054 and SLOP056) read
   uppercase CSS and ignore commented-out values. Expect new findings in
   uppercase CSS; others are unaffected.

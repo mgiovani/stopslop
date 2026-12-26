@@ -1,9 +1,8 @@
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, Lang};
+use crate::prose::{Panel, ProseDoc};
 use crate::registry::RuleDef;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP019",
@@ -16,19 +15,17 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static BOLD_SPAN_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\*\*[^*\n]+\*\*|__[^_\n]+__").unwrap());
+pub(crate) static BOLD_SPAN_RE: Panel = Panel::new(&[r"\*\*[^*\n]+\*\*|__[^_\n]+__"]);
 
-static BOLD_LEAD_IN_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*(?:[-*+]\s+\*\*[^*\n]+\*\*\s*[:—-]|\d+[.)]\s+\*\*[^*\n]+\*\*\s*:)").unwrap()
-});
+pub(crate) static BOLD_LEAD_IN_RE: Panel =
+    Panel::new(&[r"^\s*(?:[-*+]\s+\*\*[^*\n]+\*\*\s*[:—-]|\d+[.)]\s+\*\*[^*\n]+\*\*\s*:)"]);
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(doc) = ctx.prose else { return };
 
     let mut bold_count = 0usize;
     let mut first_bold_byte = None;
-    let markdown_bold = BOLD_SPAN_RE.find_iter(&doc.masked).map(|m| m.start());
+    let markdown_bold = BOLD_SPAN_RE.find_in(doc).into_iter().map(|m| m.start());
     for byte in markdown_bold.chain(doc.bold_spans.iter().copied()) {
         if doc.in_heading(byte) || doc.in_frontmatter(byte) {
             continue;
@@ -59,7 +56,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     }
 }
 
-fn first_bold_lead_in_run(doc: &crate::prose::ProseDoc<'_>) -> Option<(usize, usize)> {
+fn first_bold_lead_in_run(doc: &ProseDoc<'_>) -> Option<(usize, usize)> {
     for block in &doc.list_blocks {
         let mut run_start = 0usize;
         let mut run_len = 0usize;

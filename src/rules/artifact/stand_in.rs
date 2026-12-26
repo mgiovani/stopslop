@@ -3,10 +3,9 @@ use crate::comments::{blocks, body_of};
 use crate::context::{LintContext, TextNode};
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, NatLang, CODE_LANGS};
+use crate::prose::Panel;
 use crate::registry::RuleDef;
 use crate::suppress::comment_body;
-use regex::Regex;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP050",
@@ -20,33 +19,21 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // every pattern contains one; most comments stop here
-static HINT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?-u:\b)here|replace with|in a real|demonstration|simulat|illustration|placeholder|implement (?:the|this|your) ",
-    )
-    .unwrap()
-});
+pub(crate) static HINT: Panel = Panel::new(&[
+    r"(?i)(?-u:\b)here|replace with|in a real|demonstration|simulat|illustration|placeholder|implement (?:the|this|your) ",
+]);
 
-static RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(would go (?-u:\b)here(?-u:\b)|(logic|code|implementation) goes (?-u:\b)here(?-u:\b)|replace with (real|actual|your) |in a real(-world)? (scenario|application|world|system)|for demonstration( purposes)?|simulated? (data|response|delay|the (data|response|process))|for illustration|(this is a )?placeholder (for the (actual|real)|implementation|function|(?-u:\b)logic(?-u:\b))|implement (the|this|your) \w+( \w+){0,4} ((?-u:\b)logic(?-u:\b)|(?-u:\b)here(?-u:\b))|your (code|(?-u:\b)logic(?-u:\b)|implementation) (?-u:\b)here(?-u:\b))",
-    )
-    .unwrap()
-});
+pub(crate) static RE: Panel = Panel::new(&[
+    r"(?i)(would go (?-u:\b)here(?-u:\b)|(logic|code|implementation) goes (?-u:\b)here(?-u:\b)|replace with (real|actual|your) |in a real(-world)? (scenario|application|world|system)|for demonstration( purposes)?|simulated? (data|response|delay|the (data|response|process))|for illustration|(this is a )?placeholder (for the (actual|real)|implementation|function|(?-u:\b)logic(?-u:\b))|implement (the|this|your) \w+( \w+){0,4} ((?-u:\b)logic(?-u:\b)|(?-u:\b)here(?-u:\b))|your (code|(?-u:\b)logic(?-u:\b)|implementation) (?-u:\b)here(?-u:\b))",
+]);
 
-static INVITATION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?:can|could|may|would) be (?:added|implemented|placed|inserted|extended) here(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static INVITATION: Panel = Panel::new(&[
+    r"(?i)(?:can|could|may|would) be (?:added|implemented|placed|inserted|extended) here(?-u:\b)",
+]);
 
-static OPENER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:simulat(?:e|es|ed|ing)|here,? (?:you|we)(?:'d|'ll)? (?:would|could|might|typically|normally))(?-u:\b)",
-    )
-    .unwrap()
-});
+pub(crate) static OPENER: Panel = Panel::new(&[
+    r"(?i)^(?:simulat(?:e|es|ed|ing)|here,? (?:you|we)(?:'d|'ll)? (?:would|could|might|typically|normally))(?-u:\b)",
+]);
 
 fn has_phrase(comment: &str) -> bool {
     RE.is_match(comment)

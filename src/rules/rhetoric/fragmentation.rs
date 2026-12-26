@@ -2,11 +2,9 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{self, PROSE_LANGS};
 use crate::prose::hits::earliest_qualifying;
-use crate::prose::Block;
+use crate::prose::{Block, Panel};
 use crate::registry::RuleDef;
-use regex::Regex;
 use std::collections::HashMap;
-use std::sync::LazyLock;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP030",
@@ -19,10 +17,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static STOCK_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:that'?s it|that'?s the whole thing|simple as that|full stop|period|end of story)[.!]?$")
-        .unwrap()
-});
+pub(crate) static STOCK_FRAGMENT: Panel = Panel::new(&[
+    r"(?i)^(?:that'?s it|that'?s the whole thing|simple as that|full stop|period|end of story)[.!]?$",
+]);
 const STOCK_FRAGMENT_WORDS: usize = 4;
 
 const RHYTHM_SPREAD: usize = 2;
@@ -83,8 +80,8 @@ pub(crate) fn split_sentences(text: &str) -> Vec<&str> {
             }
             let at_boundary = j >= bytes.len() || bytes[j] == b' ' || bytes[j] == b'\t';
             let after_abbreviation =
-                bytes[i] == b'.' && j == i + 1 && is_abbreviation(preceding_token(text, i));
-            if at_boundary && !after_abbreviation {
+                || bytes[i] == b'.' && j == i + 1 && is_abbreviation(preceding_token(text, i));
+            if at_boundary && !after_abbreviation() {
                 let sentence = text[start..j].trim();
                 if !sentence.is_empty() {
                     out.push(sentence);
@@ -224,6 +221,7 @@ mod tests {
     use crate::lang::Lang;
     use crate::prose::ProseDoc;
     use crate::testing::lint;
+    use regex::Regex;
 
     fn counted<'s>(sentences: &[&'s str]) -> Vec<(&'s str, usize)> {
         sentences.iter().map(|s| (*s, word_count(s))).collect()

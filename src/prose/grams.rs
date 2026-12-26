@@ -18,8 +18,7 @@ pub(super) struct Grams {
 }
 
 struct Short {
-    mask: u32,
-    key: u32,
+    text: String,
     id: usize,
 }
 
@@ -28,8 +27,13 @@ fn slot(gram: u32) -> (usize, u32) {
     ((hash >> 5) as usize, 1 << (hash & 31))
 }
 
+// folds case, and some symbols too
+fn fold(b: u8) -> u32 {
+    u32::from(b | 0x20)
+}
+
 fn pack(gram: &[u8]) -> u32 {
-    gram.iter().fold(0, |key, &b| (key << 8) | u32::from(b))
+    gram.iter().fold(0, |key, &b| (key << 8) | fold(b))
 }
 
 impl Grams {
@@ -49,11 +53,8 @@ impl Grams {
                 .min_by_key(|(_, gram)| common(gram));
             let Some((start, gram)) = rarest else {
                 let last = bytes[bytes.len() - 1];
-                grams.short[usize::from(last)].push(Short {
-                    mask: (1 << (8 * bytes.len())) - 1,
-                    key: pack(bytes),
-                    id,
-                });
+                let text = literal.to_string();
+                grams.short[fold(last) as usize].push(Short { text, id });
                 continue;
             };
             let key = pack(gram);
@@ -72,16 +73,18 @@ impl Grams {
 
     // found receives a literal id and end
     pub(super) fn scan(&self, text: &str, mut found: impl FnMut(usize, usize)) {
+        let text = text.as_bytes();
         let mut gram = 0u32;
-        for (i, b) in text.bytes().enumerate() {
-            let b = b.to_ascii_lowercase();
-            gram = (gram << 8) | u32::from(b);
+        for (i, &b) in text.iter().enumerate() {
+            gram = (gram << 8) | fold(b);
             let (word, bit) = slot(gram);
             if self.filter[word] & bit != 0 {
-                self.compare(gram, text.as_bytes(), i + 1, &mut found);
+                self.compare(gram, text, i + 1, &mut found);
             }
-            for short in &self.short[usize::from(b)] {
-                if gram & short.mask == short.key {
+            for short in &self.short[fold(b) as usize] {
+                let start = (i + 1).checked_sub(short.text.len());
+                let here = start.map(|start| &text[start..=i]);
+                if here.is_some_and(|h| h.eq_ignore_ascii_case(short.text.as_bytes())) {
                     found(short.id, i + 1);
                 }
             }
