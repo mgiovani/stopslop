@@ -3,7 +3,7 @@ use crate::imports_data::DepIndex; // re-exported via rules::imports_data
 use crate::lang::{Lang, NatLang};
 use crate::prose::ProseDoc;
 use crate::style::StyleDoc;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::{LanguageRef, Node, Tree, TreeCursor};
 
 #[derive(Debug, Clone)]
@@ -61,6 +61,7 @@ pub struct NodeIndex<'t> {
     lang: LanguageRef<'t>,
     all: Vec<Node<'t>>,
     by_kind: HashMap<u16, Vec<usize>>, // kind id -> positions in `all`
+    commented: HashSet<usize>,         // ids of nodes with a comment child
 }
 
 impl<'t> NodeIndex<'t> {
@@ -75,6 +76,10 @@ impl<'t> NodeIndex<'t> {
         positions.sort_unstable();
         positions.dedup();
         positions.into_iter().map(|i| self.all[i]).collect()
+    }
+
+    pub(crate) fn has_comment_child(&self, node: &Node) -> bool {
+        self.commented.contains(&node.id())
     }
 
     fn kind_id(&self, kind: &str) -> Option<u16> {
@@ -109,6 +114,7 @@ pub fn extract<'t, 'a>(
         lang: tree.language(),
         all: Vec::new(),
         by_kind: HashMap::new(),
+        commented: HashSet::new(),
     };
     let comment_ids: Vec<u16> = comment_kinds
         .iter()
@@ -122,7 +128,7 @@ pub fn extract<'t, 'a>(
     let mut comments = Vec::new();
     let mut strings = Vec::new();
     let mut c = tree.walk();
-    walk_tree(&mut c, &mut |node| {
+    walk_with_parent(&mut c, &mut |node, parent| {
         if !node.is_named() {
             return true;
         }
@@ -130,13 +136,14 @@ pub fn extract<'t, 'a>(
         index.by_kind.entry(id).or_default().push(index.all.len());
         index.all.push(node);
         if comment_ids.contains(&id) {
+            index.commented.extend(parent.map(|p| p.id()));
             comments.push(make_text_node(
                 node,
                 source,
                 is_doc_comment(lang, &source[node.byte_range()]),
             ));
         } else if string_ids.contains(&id) {
-            strings.push(make_text_node(node, source, is_doc_string(lang, node)));
+            strings.push(make_text_node(node, source, is_doc_string(lang, parent)));
         }
         true
     });
@@ -176,16 +183,27 @@ fn scss_line_comments<'a>(source: &'a str, block_comments: &[TextNode<'a>]) -> V
     out
 }
 
-// iterative: recursion overflowed the stack on deep nesting
 pub(crate) fn walk_tree<'t>(c: &mut TreeCursor<'t>, f: &mut impl FnMut(Node<'t>) -> bool) {
+    walk_with_parent(c, &mut |node, _| f(node));
+}
+
+// iterative: recursion overflowed the stack on deep nesting
+fn walk_with_parent<'t>(
+    c: &mut TreeCursor<'t>,
+    f: &mut impl FnMut(Node<'t>, Option<Node<'t>>) -> bool,
+) {
+    let mut ancestors = Vec::new();
     loop {
-        if f(c.node()) && c.goto_first_child() {
+        let node = c.node();
+        if f(node, ancestors.last().copied()) && c.goto_first_child() {
+            ancestors.push(node);
             continue;
         }
         while !c.goto_next_sibling() {
             if !c.goto_parent() {
                 return;
             }
+            ancestors.pop();
         }
     }
 }
@@ -217,14 +235,9 @@ pub(crate) fn is_doc_comment(lang: Lang, text: &str) -> bool {
     }
 }
 
-fn is_doc_string(lang: Lang, node: Node) -> bool {
-    match lang {
-        Lang::Python => node
-            .parent()
-            .map(|p| p.kind() == "expression_statement")
-            .unwrap_or(false),
-        _ => false,
-    }
+// Node::parent searches from the root
+fn is_doc_string(lang: Lang, parent: Option<Node>) -> bool {
+    lang == Lang::Python && parent.is_some_and(|p| p.kind() == "expression_statement")
 }
 
 #[cfg(test)]
@@ -237,10 +250,10 @@ mod tests {
     #[test]
     fn nodes_query_matches_a_kind_filtered_preorder_walk() {
         let samples = [
-            (Lang::Ts, "const f = (a: number) => { try { g(42) } catch (e) {} };\n"),
-            (Lang::Python, "import os\nf = lambda: 0\nclass A(B):\n    def f(self):\n        try:\n            pass\n        except Exception:\n            pass\n"),
-            (Lang::Go, "package p\nimport \"fmt\"\nfunc f() { if err != nil { } }\n"),
-            (Lang::Rust, "use std::io;\nfn f() -> i32 { match g() { Err(_) => {} Ok(_) => {} } }\n"),
+            (Lang::Ts, "const f = (a: number) => { /* a */ try { g(42) } catch (e) {} }; // b\n"),
+            (Lang::Python, "import os\nf = lambda: 0  # a\nclass A(B):\n    def f(self):\n        try:\n            pass\n        except Exception:\n            pass\n"),
+            (Lang::Go, "package p\nimport \"fmt\"\nfunc f() { // a\n if err != nil { } }\n"),
+            (Lang::Rust, "use std::io;\n// a\nfn f() -> i32 { /* b */ match g() { Err(_) => {} Ok(_) => {} } }\n"),
         ];
         for (lang, src) in samples {
             let mut p = Parser::new();
@@ -282,6 +295,12 @@ mod tests {
             }
             assert_eq!(ctx.nodes(&kinds), preorder, "{lang:?} every kind at once");
             assert!(ctx.nodes(&["no_such_kind"]).is_empty());
+            for n in &preorder {
+                let direct = n
+                    .named_children(&mut n.walk())
+                    .any(|c| c.kind().ends_with("comment"));
+                assert_eq!(index.has_comment_child(n), direct, "{lang:?} {n:?}");
+            }
         }
     }
 
@@ -349,6 +368,20 @@ mod tests {
             true
         });
         assert!(visited > 20_000, "visited {visited} nodes");
+    }
+
+    #[test]
+    fn the_walk_hands_down_the_same_parent_as_a_root_search() {
+        let src = "def f():\n    \"\"\"Doc.\"\"\"\n    g('a', [x for x in 'b'])\n    'c', 'd'\nclass (:\n  'e'\n";
+        let mut p = Parser::new();
+        p.set_language(&crate::lang::ts_language(Lang::Python))
+            .unwrap();
+        let tree = p.parse(src, None).unwrap();
+        assert!(tree.root_node().has_error());
+        walk_with_parent(&mut tree.walk(), &mut |node, parent| {
+            assert_eq!(parent, node.parent(), "{node:?}");
+            true
+        });
     }
 
     #[test]
