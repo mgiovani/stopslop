@@ -71,6 +71,14 @@ fn non_comment_children<'a>(node: Node<'a>) -> Vec<Node<'a>> {
         .collect()
 }
 
+fn definition_parts(node: Node) -> Option<(Node, Node, Node)> {
+    Some((
+        node.child_by_field_name("name")?,
+        node.child_by_field_name("parameters")?,
+        node.child_by_field_name("body")?,
+    ))
+}
+
 fn try_flag(
     rule: &'static RuleDef,
     ctx: &LintContext,

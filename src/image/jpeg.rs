@@ -43,47 +43,26 @@ pub(super) fn parse_jpeg(bytes: &[u8]) -> Vec<MetaField> {
         let Some(payload) = bytes.get(payload_start..payload_end) else {
             break;
         };
-        match marker {
-            0xE1 if payload.starts_with(JPEG_EXIF_PREFIX) => {
-                push_field(
-                    &mut fields,
-                    "Exif".to_string(),
-                    printable(&payload[JPEG_EXIF_PREFIX.len()..]),
-                    seg_start,
-                    false,
-                );
-            }
-            0xE1 if payload.starts_with(JPEG_XMP_PREFIX) => {
-                // u16 segment length already bounds the payload
-                push_field(
-                    &mut fields,
-                    "XMP".to_string(),
-                    String::from_utf8_lossy(&payload[JPEG_XMP_PREFIX.len()..]).into_owned(),
-                    seg_start,
-                    false,
-                );
-            }
-            0xEB if payload.starts_with(JPEG_C2PA_PREFIX) => {
-                push_field(
-                    &mut fields,
-                    "c2pa".to_string(),
-                    printable(&payload[JPEG_C2PA_PREFIX.len()..]),
-                    seg_start,
-                    false,
-                );
-            }
-            0xED if payload.starts_with(JPEG_IPTC_PREFIX) => {
-                push_field(
-                    &mut fields,
-                    "IPTC".to_string(),
-                    printable(&payload[JPEG_IPTC_PREFIX.len()..]),
-                    seg_start,
-                    false,
-                );
-            }
-            _ => {}
+        if let Some((key, value)) = segment_field(marker, payload) {
+            push_field(&mut fields, key.to_string(), value, seg_start, false);
         }
         pos = payload_end;
     }
     fields
+}
+
+fn segment_field(marker: u8, payload: &[u8]) -> Option<(&'static str, String)> {
+    match marker {
+        0xE1 => {
+            if let Some(exif) = payload.strip_prefix(JPEG_EXIF_PREFIX) {
+                return Some(("Exif", printable(exif)));
+            }
+            // u16 segment length already bounds the payload
+            let xmp = payload.strip_prefix(JPEG_XMP_PREFIX)?;
+            Some(("XMP", String::from_utf8_lossy(xmp).into_owned()))
+        }
+        0xEB => Some(("c2pa", printable(payload.strip_prefix(JPEG_C2PA_PREFIX)?))),
+        0xED => Some(("IPTC", printable(payload.strip_prefix(JPEG_IPTC_PREFIX)?))),
+        _ => None,
+    }
 }

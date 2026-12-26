@@ -15,10 +15,16 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
+type Abstractions<'a, 't> = Vec<(&'a str, Node<'t>)>;
+struct Reference<'a> {
+    base: String,
+    implementor: &'a str,
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    match ctx.lang {
-        Lang::Ts | Lang::Tsx => check_ts(rule, ctx, out),
-        Lang::Python => check_python(rule, ctx, out),
+    let (abstractions, refs) = match ctx.lang {
+        Lang::Ts | Lang::Tsx => collect_ts(ctx),
+        Lang::Python => collect_python(ctx),
         Lang::Go
         | Lang::Rust
         | Lang::Md
@@ -27,43 +33,49 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         | Lang::Rst
         | Lang::Html
         | Lang::Css
-        | Lang::Image => {} // rule.langs excludes these; never reached
+        | Lang::Image => return, // rule.langs excludes these; never reached
+    };
+    for (name, def_node) in &abstractions {
+        let Some(only) = sole_implementor(name, &refs) else {
+            continue;
+        };
+        let (line, col) = ctx.pos(def_node);
+        out.push(Diagnostic::at_fix(
+            rule,
+            ctx,
+            line,
+            col,
+            format!("`{name}` has a single implementation (`{only}`)"),
+            "inline it; reintroduce the abstraction when a second implementation exists",
+        ));
     }
 }
 
-fn flag(
-    rule: &'static RuleDef,
-    ctx: &LintContext,
-    def_node: Node,
-    name: &str,
-    implementor: &str,
-    out: &mut Vec<Diagnostic>,
-) {
-    let (line, col) = ctx.pos(&def_node);
-    out.push(Diagnostic::at_fix(
-        rule,
-        ctx,
-        line,
-        col,
-        format!("`{name}` has a single implementation (`{implementor}`)"),
-        "inline it; reintroduce the abstraction when a second implementation exists",
-    ));
+fn sole_implementor<'a>(name: &str, refs: &[Reference<'a>]) -> Option<&'a str> {
+    let mut matches = refs
+        .iter()
+        .filter(|r| r.base == name && r.implementor != name)
+        .map(|r| r.implementor);
+    matches.next().filter(|_| matches.next().is_none())
 }
 
 // --- TypeScript / TSX ---
 
-fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    let mut abstractions: Vec<(&str, Node)> = Vec::new();
+fn collect_ts<'a, 't>(ctx: &LintContext<'a>) -> (Abstractions<'a, 't>, Vec<Reference<'a>>)
+where
+    'a: 't,
+{
+    let mut abstractions = Vec::new();
     for node in ctx.nodes(&["interface_declaration", "abstract_class_declaration"]) {
         if let Some(name) = node.child_by_field_name("name") {
             abstractions.push((ctx.node_text(&name), node));
         }
     }
     if abstractions.is_empty() {
-        return;
+        return Default::default();
     }
 
-    let mut refs: Vec<(String, &str)> = Vec::new();
+    let mut refs = Vec::new();
     for node in ctx.nodes(&["class_declaration", "abstract_class_declaration"]) {
         let Some(impl_name_node) = node.child_by_field_name("name") else {
             continue;
@@ -79,13 +91,19 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
                 match h.kind() {
                     "extends_clause" => {
                         if let Some(v) = h.named_child(0) {
-                            refs.push((ts_base_name(ctx, v), impl_name));
+                            refs.push(Reference {
+                                base: ts_base_name(ctx, v),
+                                implementor: impl_name,
+                            });
                         }
                     }
                     "implements_clause" => {
                         let mut ic = h.walk();
                         for t in h.named_children(&mut ic) {
-                            refs.push((ts_base_name(ctx, t), impl_name));
+                            refs.push(Reference {
+                                base: ts_base_name(ctx, t),
+                                implementor: impl_name,
+                            });
                         }
                     }
                     _ => {}
@@ -94,16 +112,7 @@ fn check_ts(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>
         }
     }
 
-    for (name, def_node) in &abstractions {
-        let matches: Vec<&str> = refs
-            .iter()
-            .filter(|(n, im)| n == name && im != name)
-            .map(|(_, im)| *im)
-            .collect();
-        if let [only] = matches[..] {
-            flag(rule, ctx, *def_node, name, only, out);
-        }
-    }
+    (abstractions, refs)
 }
 
 fn ts_base_name(ctx: &LintContext, node: Node) -> String {
@@ -113,8 +122,8 @@ fn ts_base_name(ctx: &LintContext, node: Node) -> String {
 
 // --- Python ---
 
-fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
-    let mut abstractions: Vec<(&str, Node)> = Vec::new();
+fn collect_python<'a>(ctx: &LintContext<'a>) -> (Abstractions<'a, 'a>, Vec<Reference<'a>>) {
+    let mut abstractions = Vec::new();
     for node in ctx.nodes(&["class_definition"]) {
         if python_is_abstraction(ctx, node) {
             if let Some(name) = node.child_by_field_name("name") {
@@ -123,10 +132,10 @@ fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnos
         }
     }
     if abstractions.is_empty() {
-        return;
+        return Default::default();
     }
 
-    let mut refs: Vec<(String, &str)> = Vec::new();
+    let mut refs = Vec::new();
     for node in ctx.nodes(&["class_definition"]) {
         let Some(name_node) = node.child_by_field_name("name") else {
             continue;
@@ -140,20 +149,14 @@ fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnos
             if base.kind() == "keyword_argument" {
                 continue; // e.g. `metaclass=ABCMeta`: not a base-class reference
             }
-            refs.push((python_base_name(ctx, base), impl_name));
+            refs.push(Reference {
+                base: python_base_name(ctx, base),
+                implementor: impl_name,
+            });
         }
     }
 
-    for (name, def_node) in &abstractions {
-        let matches: Vec<&str> = refs
-            .iter()
-            .filter(|(n, im)| n == name && im != name)
-            .map(|(_, im)| *im)
-            .collect();
-        if let [only] = matches[..] {
-            flag(rule, ctx, *def_node, name, only, out);
-        }
-    }
+    (abstractions, refs)
 }
 
 fn python_is_abstraction(ctx: &LintContext, class_node: Node) -> bool {

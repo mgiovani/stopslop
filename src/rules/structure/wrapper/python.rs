@@ -1,4 +1,4 @@
-use super::{non_comment_children, try_flag};
+use super::{definition_parts, non_comment_children, try_flag};
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
 use crate::registry::RuleDef;
@@ -14,13 +14,7 @@ pub(super) fn check_python(rule: &'static RuleDef, ctx: &LintContext, out: &mut 
         {
             continue; // decorated forwarder is doing something
         }
-        let Some(name_node) = node.child_by_field_name("name") else {
-            continue;
-        };
-        let Some(params_node) = node.child_by_field_name("parameters") else {
-            continue;
-        };
-        let Some(body_node) = node.child_by_field_name("body") else {
+        let Some((name_node, params_node, body_node)) = definition_parts(node) else {
             continue;
         };
         let wrapper_name = ctx.node_text(&name_node);

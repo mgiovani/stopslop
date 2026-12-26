@@ -1,4 +1,5 @@
-use super::{is_gradient_utility, report};
+use super::gradient_text::gradient_clip;
+use super::report;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -30,9 +31,7 @@ const FIX: &str = "use the project's brand color token";
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for list in &style.class_lists {
-        let clips_gradient = list.iter().any(|t| t.utility == "bg-clip-text")
-            && list.iter().any(|t| is_gradient_utility(t.utility));
-        if clips_gradient {
+        if gradient_clip(list).is_some() {
             continue;
         }
         if let Some(token) = list.iter().find(|t| ACCENT.is_match(t.utility)) {

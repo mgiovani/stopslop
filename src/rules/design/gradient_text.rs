@@ -3,6 +3,7 @@ use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{ALL_NATLANGS, STYLE_LANGS};
 use crate::registry::RuleDef;
+use crate::style::ClassToken;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP052",
@@ -24,6 +25,15 @@ fn clips_to_text(value: &str) -> bool {
         .any(|item| item.trim().eq_ignore_ascii_case("text"))
 }
 
+// the violet accent rule defers on these
+pub(crate) fn gradient_clip<'l, 'a>(
+    list: &'l [ClassToken<'a>],
+) -> Option<(&'l ClassToken<'a>, &'l ClassToken<'a>)> {
+    let clip = list.iter().find(|t| t.utility == "bg-clip-text")?;
+    let gradient = list.iter().find(|t| is_gradient_utility(t.utility))?;
+    Some((clip, gradient))
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {
@@ -39,9 +49,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         }
     }
     for list in &style.class_lists {
-        let clip = list.iter().find(|t| t.utility == "bg-clip-text");
-        let gradient = list.iter().find(|t| is_gradient_utility(t.utility));
-        if let Some((clip, gradient)) = clip.zip(gradient) {
+        if let Some((clip, gradient)) = gradient_clip(list) {
             let message = format!(
                 "text is filled with a gradient through {} and {}",
                 clip.text, gradient.text

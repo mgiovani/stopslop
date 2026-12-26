@@ -74,8 +74,13 @@ pub(crate) static RE_HTML_COMMENT_PT_BR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)<!--\s*(?:(?:adicionar|adicione|inserir|insira|preencher|preencha|substituir|substitua|descrever|descreva)(?-u:\b)[^>]*|(?:\w+\s+)?(?:seu|sua)\s+(?:\w+\s+){1,3}aqui[.!]?\s*)-->").unwrap()
 });
 
-fn bracket_open_bytes(masked: &str, re: &Regex, bytes: &mut Vec<usize>) {
-    for m in re.find_iter(masked) {
+fn panel_bytes(
+    masked: &str,
+    bracket_open: &Regex,
+    whole: [&LazyLock<Regex>; 3],
+    bytes: &mut Vec<usize>,
+) {
+    for m in bracket_open.find_iter(masked) {
         let Some(close) = find_bracket_close(masked, m.end()) else {
             continue;
         };
@@ -84,6 +89,9 @@ fn bracket_open_bytes(masked: &str, re: &Regex, bytes: &mut Vec<usize>) {
             continue;
         }
         bytes.push(m.start());
+    }
+    for re in whole {
+        bytes.extend(re.find_iter(masked).map(|m| m.start()));
     }
 }
 
@@ -95,16 +103,12 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let pt = ctx.natlangs.contains(&NatLang::PtBr);
 
     if en {
-        bracket_open_bytes(masked, &RE_BRACKET_OPEN, &mut bytes);
-        for re in [&*RE_ALLCAPS, &*RE_DATE, &*RE_HTML_COMMENT] {
-            bytes.extend(re.find_iter(masked).map(|m| m.start()));
-        }
+        let panel = [&RE_ALLCAPS, &RE_DATE, &RE_HTML_COMMENT];
+        panel_bytes(masked, &RE_BRACKET_OPEN, panel, &mut bytes);
     }
     if pt {
-        bracket_open_bytes(masked, &RE_BRACKET_OPEN_PT_BR, &mut bytes);
-        for re in [&*RE_ALLCAPS_PT_BR, &*RE_DATE_PT_BR, &*RE_HTML_COMMENT_PT_BR] {
-            bytes.extend(re.find_iter(masked).map(|m| m.start()));
-        }
+        let panel = [&RE_ALLCAPS_PT_BR, &RE_DATE_PT_BR, &RE_HTML_COMMENT_PT_BR];
+        panel_bytes(masked, &RE_BRACKET_OPEN_PT_BR, panel, &mut bytes);
     }
 
     let by_line = first_byte_per_line(doc, bytes.into_iter());

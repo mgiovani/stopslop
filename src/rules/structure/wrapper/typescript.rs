@@ -1,4 +1,4 @@
-use super::{non_comment_children, try_flag};
+use super::{definition_parts, non_comment_children, try_flag};
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
 use crate::registry::RuleDef;
@@ -21,13 +21,7 @@ fn check_ts_function_declaration(
     node: Node,
     out: &mut Vec<Diagnostic>,
 ) {
-    let Some(name_node) = node.child_by_field_name("name") else {
-        return;
-    };
-    let Some(params_node) = node.child_by_field_name("parameters") else {
-        return;
-    };
-    let Some(body_node) = node.child_by_field_name("body") else {
+    let Some((name_node, params_node, body_node)) = definition_parts(node) else {
         return;
     };
     let wrapper_name = ctx.node_text(&name_node);
