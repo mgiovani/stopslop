@@ -124,32 +124,13 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use crate::prose::ProseDoc;
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        diagnostics_for_natlangs(src, crate::lang::ALL_NATLANGS)
+        crate::testing::lint(&RULE, Lang::Md, src)
     }
 
     fn diagnostics_for_natlangs(src: &str, natlangs: &'static [NatLang]) -> Vec<Diagnostic> {
-        let doc = ProseDoc::parse(src);
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang: Lang::Md,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint_natlangs(&RULE, Lang::Md, src, natlangs)
     }
 
     #[test]

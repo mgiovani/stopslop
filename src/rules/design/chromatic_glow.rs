@@ -63,11 +63,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint;
 
     fn css(shadow: &str) -> usize {
-        run(&RULE, Lang::Css, &format!(".a {{ box-shadow: {shadow}; }}")).len()
+        lint(&RULE, Lang::Css, &format!(".a {{ box-shadow: {shadow}; }}")).len()
     }
 
     #[test]
@@ -85,7 +85,7 @@ mod tests {
             "h1 { text-shadow: 0 0 10px rgba(102, 178, 255, 0.5); }",
             "a { -webkit-box-shadow: 0 0 20px #7c3aed; }",
         ] {
-            assert_eq!(run(&RULE, Lang::Css, src).len(), 1, "{src}");
+            assert_eq!(lint(&RULE, Lang::Css, src).len(), 1, "{src}");
         }
     }
 
@@ -121,13 +121,13 @@ mod tests {
             "a { filter: drop-shadow(0 0 2em #646cff); }",
             ":root { --glow: 0 0 20px #646cff; }",
         ] {
-            assert!(run(&RULE, Lang::Css, src).is_empty(), "{src}");
+            assert!(lint(&RULE, Lang::Css, src).is_empty(), "{src}");
         }
     }
 
     #[test]
     fn flags_a_style_attribute_in_html() {
         let src = "<p style=\"box-shadow: 0 0 20px #7c3aed\">x</p>\n";
-        assert_eq!(run(&RULE, Lang::Html, src).len(), 1);
+        assert_eq!(lint(&RULE, Lang::Html, src).len(), 1);
     }
 }

@@ -19,6 +19,8 @@ pub mod registry;
 pub mod rules;
 pub mod style;
 pub mod suppress;
+#[cfg(test)]
+mod testing;
 pub mod walk;
 
 pub use baseline::Baseline;

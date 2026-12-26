@@ -64,8 +64,7 @@ fn masked_spans(ctx: &LintContext) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context;
-    use tree_sitter::Parser;
+    use crate::testing::with_context;
 
     fn email_pattern() -> String {
         let at = '@';
@@ -73,65 +72,27 @@ mod tests {
     }
 
     fn lint(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(lang)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, strings, index) = context::extract(&tree, src, lang);
-        let ctx = LintContext {
-            display_path: "t".into(),
-            source: src,
-            index: Some(&index),
-            lang,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint(&RULE, lang, src)
     }
 
     #[test]
     fn in_span_matches_the_linear_scan_for_every_byte() {
         let src =
             "// lead\nconst a = `outer ${ 'inner' } tail`;\nconst b = \"plain\"; /* trail */\n";
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(Lang::Ts)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, strings, index) = context::extract(&tree, src, Lang::Ts);
-        let ctx = LintContext {
-            display_path: "t".into(),
-            source: src,
-            index: Some(&index),
-            lang: Lang::Ts,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let spans = masked_spans(&ctx);
-        assert!(
-            spans.windows(2).all(|w| w[0].1 <= w[1].0),
-            "merged spans must be disjoint"
-        );
-        for byte in 0..=src.len() {
-            assert_eq!(
-                prose::span_contains(&spans, byte),
-                ctx.in_comment_or_string(byte),
-                "byte {byte}"
+        with_context(Lang::Ts, src, |ctx| {
+            let spans = masked_spans(&ctx);
+            assert!(
+                spans.windows(2).all(|w| w[0].1 <= w[1].0),
+                "merged spans must be disjoint"
             );
-        }
+            for byte in 0..=src.len() {
+                assert_eq!(
+                    prose::span_contains(&spans, byte),
+                    ctx.in_comment_or_string(byte),
+                    "byte {byte}"
+                );
+            }
+        });
     }
 
     // --- TS ---

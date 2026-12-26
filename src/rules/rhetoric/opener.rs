@@ -87,14 +87,14 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use crate::prose::ProseDoc;
+    use crate::testing::lint;
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        diagnostics_in(ProseDoc::parse(src), src, Lang::Md)
+        lint(&RULE, Lang::Md, src)
     }
 
     fn diagnostics_for_html(src: &str) -> Vec<Diagnostic> {
-        diagnostics_in(ProseDoc::parse_html(src), src, Lang::Html)
+        lint(&RULE, Lang::Html, src)
     }
 
     #[test]
@@ -105,27 +105,6 @@ mod tests {
             diagnostics_for_html("<p>Does it work offline? Yes.</p>\n").len(),
             1
         );
-    }
-
-    fn diagnostics_in<'a>(doc: ProseDoc<'a>, src: &'a str, lang: Lang) -> Vec<Diagnostic> {
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
     }
 
     #[test]
@@ -356,24 +335,8 @@ mod tests {
 
     #[test]
     fn pt_br_gate_silences_portuguese_panel_when_only_english_selected() {
-        let doc = ProseDoc::parse("Na real, o deploy quebrou de novo.\n");
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: "Na real, o deploy quebrou de novo.\n",
-            index: None,
-            lang: Lang::Md,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs: &[NatLang::En],
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
+        let src = "Na real, o deploy quebrou de novo.\n";
+        let out = crate::testing::lint_natlangs(&RULE, Lang::Md, src, &[NatLang::En]);
         assert!(out.is_empty());
     }
 }

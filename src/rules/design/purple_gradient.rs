@@ -125,12 +125,12 @@ fn palette<'u>(utility: &'u str, prefix: &str, names: &[&str]) -> Option<&'u str
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
     use crate::lang::Lang;
+    use crate::testing::lint;
 
     fn diagnostics_for(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        run(&RULE, lang, src)
+        lint(&RULE, lang, src)
     }
 
     fn purple_blue(value: &str) -> bool {

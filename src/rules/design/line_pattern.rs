@@ -59,11 +59,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint;
 
     fn css(value: &str) -> usize {
-        run(
+        lint(
             &RULE,
             Lang::Css,
             &format!(".a {{ background-image: {value}; }}"),
@@ -102,7 +102,7 @@ mod tests {
     fn masks_stay_quiet() {
         let mask =
             ".a { mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 8px); }";
-        assert!(run(&RULE, Lang::Css, mask).is_empty());
+        assert!(lint(&RULE, Lang::Css, mask).is_empty());
     }
 
     #[test]
@@ -113,6 +113,6 @@ mod tests {
     #[test]
     fn reports_a_block_once_and_reads_html() {
         let src = "<style>.a { background: -webkit-repeating-linear-gradient(red, blue 4px); background: repeating-linear-gradient(red, blue 4px); }</style>\n";
-        assert_eq!(run(&RULE, Lang::Html, src).len(), 1);
+        assert_eq!(lint(&RULE, Lang::Html, src).len(), 1);
     }
 }

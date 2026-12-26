@@ -64,11 +64,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint;
 
     fn diagnostics_for(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        run(&RULE, lang, src)
+        lint(&RULE, lang, src)
     }
 
     fn theme(tokens: &str) -> String {

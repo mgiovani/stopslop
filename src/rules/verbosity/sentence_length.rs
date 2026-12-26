@@ -137,48 +137,18 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use crate::prose::ProseDoc;
+    use crate::testing::{lint, lint_natlangs};
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        diagnostics_in(ProseDoc::parse(src), src, Lang::Md)
+        lint(&RULE, Lang::Md, src)
     }
 
     fn diagnostics_for_html(src: &str) -> Vec<Diagnostic> {
-        diagnostics_in(ProseDoc::parse_html(src), src, Lang::Html)
-    }
-
-    fn diagnostics_in<'a>(doc: ProseDoc<'a>, src: &'a str, lang: Lang) -> Vec<Diagnostic> {
-        diagnostics_in_natlangs(doc, src, lang, crate::lang::ALL_NATLANGS)
+        lint(&RULE, Lang::Html, src)
     }
 
     fn diagnostics_for_natlangs(src: &str, natlangs: &[NatLang]) -> Vec<Diagnostic> {
-        diagnostics_in_natlangs(ProseDoc::parse(src), src, Lang::Md, natlangs)
-    }
-
-    fn diagnostics_in_natlangs<'a>(
-        doc: ProseDoc<'a>,
-        src: &'a str,
-        lang: Lang,
-        natlangs: &'a [NatLang],
-    ) -> Vec<Diagnostic> {
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        lint_natlangs(&RULE, Lang::Md, src, natlangs)
     }
 
     #[test]

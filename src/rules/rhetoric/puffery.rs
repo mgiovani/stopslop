@@ -112,32 +112,13 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use crate::prose::ProseDoc;
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        diagnostics_for_natlangs(src, crate::lang::ALL_NATLANGS)
+        crate::testing::lint(&RULE, Lang::Md, src)
     }
 
     fn diagnostics_for_natlangs(src: &str, natlangs: &[NatLang]) -> Vec<Diagnostic> {
-        let doc = ProseDoc::parse(src);
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang: Lang::Md,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint_natlangs(&RULE, Lang::Md, src, natlangs)
     }
 
     #[test]
@@ -236,24 +217,7 @@ mod tests {
         let puffery_diags = diagnostics_for(src);
         assert!(puffery_diags.is_empty());
 
-        let doc = ProseDoc::parse(src);
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang: Lang::Md,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut cliche_out = Vec::new();
-        (cliche::RULE.check)(&cliche::RULE, &ctx, &mut cliche_out);
+        let cliche_out = crate::testing::lint(&cliche::RULE, Lang::Md, src);
         assert_eq!(cliche_out.len(), 1);
         assert_eq!(cliche_out[0].code, "SLOP014");
     }
@@ -264,24 +228,7 @@ mod tests {
         let src = "Caching plays a vital role in keeping latency low.\n";
         assert!(diagnostics_for(src).is_empty());
 
-        let doc = ProseDoc::parse(src);
-        let ctx = LintContext {
-            display_path: "test.md".to_string(),
-            source: src,
-            index: None,
-            lang: Lang::Md,
-            comments: &doc.comments,
-            strings: &[],
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: Some(&doc),
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut hedging_out = Vec::new();
-        (hedging::RULE.check)(&hedging::RULE, &ctx, &mut hedging_out);
+        let hedging_out = crate::testing::lint(&hedging::RULE, Lang::Md, src);
         assert!(hedging_out.is_empty());
     }
 

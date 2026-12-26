@@ -43,12 +43,12 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint;
 
     fn html(class: &str) -> usize {
         let src = format!("<p class=\"{class}\">x</p>\n");
-        run(&RULE, Lang::Html, &src).len()
+        lint(&RULE, Lang::Html, &src).len()
     }
 
     #[test]
@@ -84,6 +84,6 @@ mod tests {
     #[test]
     fn reads_tsx_class_names() {
         let src = "const a = <p className={cn(\"text-[10px]\")} />;\n";
-        assert_eq!(run(&RULE, Lang::Tsx, src).len(), 1);
+        assert_eq!(lint(&RULE, Lang::Tsx, src).len(), 1);
     }
 }

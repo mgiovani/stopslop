@@ -52,31 +52,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 mod tests {
     use super::*;
     use crate::lang::Lang;
-    use tree_sitter::Parser;
 
     fn diagnostics_for(src: &str) -> Vec<Diagnostic> {
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(Lang::Ts)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, strings, index) = crate::context::extract(&tree, src, Lang::Ts);
-        let ctx = LintContext {
-            display_path: "test.ts".to_string(),
-            source: src,
-            index: Some(&index),
-            lang: Lang::Ts,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: None,
-            style: None,
-            natlangs: crate::lang::ALL_NATLANGS,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint(&RULE, Lang::Ts, src)
     }
 
     #[test]

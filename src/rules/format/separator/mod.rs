@@ -92,54 +92,9 @@ fn flanked(source: &str, start: usize, end: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::extract;
-    use crate::lang::ts_language;
-    use crate::prose::ProseDoc;
 
     fn diagnostics_for(lang: Lang, src: &str) -> Vec<Diagnostic> {
-        let mut out = Vec::new();
-        if lang.is_prose() {
-            let doc = if lang == Lang::Html {
-                ProseDoc::parse_html(src)
-            } else {
-                ProseDoc::parse(src)
-            };
-            let ctx = context(lang, src, &[], None, Some(&doc));
-            check(&RULE, &ctx, &mut out);
-            return out;
-        }
-        let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&ts_language(lang)).unwrap();
-        let tree = parser.parse(src, None).unwrap();
-        let (comments, strings, index) = extract(&tree, src, lang);
-        let mut ctx = context(lang, src, &strings, Some(&index), None);
-        ctx.comments = &comments;
-        check(&RULE, &ctx, &mut out);
-        out
-    }
-
-    fn context<'a>(
-        lang: Lang,
-        src: &'a str,
-        strings: &'a [crate::context::TextNode<'a>],
-        index: Option<&'a crate::context::NodeIndex<'a>>,
-        prose: Option<&'a ProseDoc<'a>>,
-    ) -> LintContext<'a> {
-        LintContext {
-            display_path: "t".into(),
-            source: src,
-            index,
-            lang,
-            comments: &[],
-            strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose,
-            image: None,
-            style: None,
-            natlangs: ALL_NATLANGS,
-        }
+        crate::testing::lint(&RULE, lang, src)
     }
 
     fn tsx(src: &str) -> Vec<Diagnostic> {

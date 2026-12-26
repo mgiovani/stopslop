@@ -69,11 +69,11 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::diagnostics_for as run;
     use super::*;
+    use crate::testing::lint;
 
     fn css(src: &str) -> usize {
-        run(&RULE, Lang::Css, src).len()
+        lint(&RULE, Lang::Css, src).len()
     }
 
     #[test]
@@ -152,8 +152,8 @@ mod tests {
     #[test]
     fn flags_a_style_element_in_html() {
         let src = "<style>body { background: #faf7f2; }</style>\n";
-        assert_eq!(run(&RULE, Lang::Html, src).len(), 1);
+        assert_eq!(lint(&RULE, Lang::Html, src).len(), 1);
         let src = "<ion-button style=\"--background: #faf7f2\">x</ion-button>\n";
-        assert!(run(&RULE, Lang::Html, src).is_empty());
+        assert!(lint(&RULE, Lang::Html, src).is_empty());
     }
 }

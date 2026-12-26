@@ -203,36 +203,13 @@ mod tests {
     use super::exempt::is_symbol_dense;
     use super::words::{stem, tokenize};
     use super::*;
-    use crate::lang::ts_language;
-    use tree_sitter::Parser;
 
     fn run(lang: Lang, src: &str) -> Vec<Diagnostic> {
         run_with_natlangs(lang, src, crate::lang::ALL_NATLANGS)
     }
 
     fn run_with_natlangs(lang: Lang, src: &str, natlangs: &[NatLang]) -> Vec<Diagnostic> {
-        let mut parser = Parser::new();
-        parser.set_language(&ts_language(lang)).unwrap();
-        let tree = parser.parse(src, None).unwrap();
-        let (comments, strings, index) = context::extract(&tree, src, lang);
-        let ctx = LintContext {
-            display_path: "test".into(),
-            source: src,
-            index: Some(&index),
-            lang,
-            comments: &comments,
-            strings: &strings,
-            is_test_path: false,
-            is_stub_file: false,
-            deps: None,
-            prose: None,
-            image: None,
-            style: None,
-            natlangs,
-        };
-        let mut out = Vec::new();
-        check(&RULE, &ctx, &mut out);
-        out
+        crate::testing::lint_natlangs(&RULE, lang, src, natlangs)
     }
 
     #[test]

@@ -77,7 +77,7 @@ fn docstrings(ctx: &LintContext) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::opinionated::flagged_lines;
+    use crate::testing::flagged_lines;
 
     #[test]
     fn python_flags_only_real_docstrings() {
