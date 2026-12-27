@@ -15,13 +15,14 @@ migration notes live here.
   Tier C and opt-in: pill above the page title (SLOP077), numbered section labels
   (SLOP078), text repeated inside one card (SLOP079), a clipped popover (SLOP080)
   and boxed text without padding (SLOP081).
-- Ten effect rules in the `design` group, Tier B and on by default:
+- Eleven effect rules in the `design` group, Tier B and on by default:
   - Frosted glass (SLOP082), `transition-all` (SLOP083) and hover zoom (SLOP084).
   - Endless animation (SLOP086) and a hairline border with a wide shadow (SLOP087).
   - A side accent bar (SLOP088) and three or more gradients in a file (SLOP089).
   - Scroll-in fades (SLOP090), the sparkles icon (SLOP091) and emoji in the
     interface (SLOP092), all JSX only.
-- Eleven more effect rules are Tier C and opt-in: color blobs (SLOP085) and SLOP093
+  - A pulsing status dot (SLOP093).
+- Ten more effect rules are Tier C and opt-in: color blobs (SLOP085) and SLOP094
   to SLOP102.
 - Output is buffered: a JSON report no longer costs one system call per line.
 - Faster runs, with the same findings. One small source, Markdown or HTML file

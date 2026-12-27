@@ -15,9 +15,9 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-const PREFIXES: [&str; 18] = [
+const PREFIXES: [&str; 19] = [
     "p", "px", "py", "pt", "pr", "pb", "pl", "m", "mx", "my", "mt", "mr", "mb", "ml", "gap",
-    "space-x", "space-y", "gap-y",
+    "space-x", "space-y", "gap-x", "gap-y",
 ];
 const MIN_VALUES: usize = 10;
 const MAX_DISTINCT: usize = 3;
@@ -56,7 +56,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::assert_class_counts;
+    use crate::testing::{assert_class_counts, assert_counts};
 
     #[test]
     fn needs_many_values_and_one_that_dominates() {
@@ -68,6 +68,20 @@ mod tests {
                 (same, 0),
                 (&format!("{same} mt-1 mb-2 ml-3"), 0),
                 ("p-4 m-4 gap-4 px-4 py-4 mx-2 my-2 pt-2 pb-2 mt-2", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<div class=\"p-4 m-4 gap-4 px-4 py-4 mx-4 my-4 mt-2 mb-2 ml-1\">x</div>", 1),
+                ("<div class=\"p-4 m-4 gap-4 px-4 py-4 mx-4 my-2 mt-2 mb-2 ml-2\">x</div>", 0),
+                ("<div class=\"p-4 m-4 gap-4 px-4 py-4 mx-4 my-4 pt-4 pb-4 mt-0\">x</div>", 0),
+                ("<div class=\"gap-x-4 gap-x-4 gap-x-4 gap-x-4 gap-x-4 gap-x-4 gap-x-4 gap-x-4 gap-x-4 gap-x-4\">x</div>", 1),
             ],
         );
     }

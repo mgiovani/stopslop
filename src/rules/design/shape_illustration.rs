@@ -54,7 +54,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     fn count(view: &str, body: &str) -> usize {
         let src = format!("<svg viewBox=\"0 0 {view} {view}\">{body}</svg>\n");
@@ -69,5 +69,24 @@ mod tests {
         assert_eq!(count("400", &"<rect/>".repeat(7)), 0);
         assert_eq!(count("400", &"<path d=\"M0 0\"/>".repeat(9)), 0);
         assert_eq!(count("400", &format!("{shapes}<text>May</text>")), 0);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<svg viewBox=\"0 0 100 100\"><rect/><rect/><rect/><rect/><rect/><rect/><rect/><rect/></svg>", 1),
+                ("<svg viewBox=\"0 0 99 99\"><rect/><rect/><rect/><rect/><rect/><rect/><rect/><rect/></svg>", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <svg viewBox=\"0 0 400 400\"><rect /><rect /><rect /><rect /><rect /><rect /><rect /><rect />{label}</svg>;", 0),
+            ],
+        );
     }
 }

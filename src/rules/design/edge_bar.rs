@@ -1,4 +1,4 @@
-use super::{declared, is_rounded, length_px, report, split_top};
+use super::{declared, is_rounded, length_px, report, side_border_px, split_top};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -30,10 +30,7 @@ fn is_rounded_corner(radius: &Decl) -> bool {
 }
 
 fn is_bar(token: &ClassToken) -> bool {
-    matches!(
-        token.utility,
-        "border-t-4" | "border-t-8" | "border-b-4" | "border-b-8"
-    )
+    side_border_px(token.utility, &["t", "b"]).is_some_and(|px| px >= MIN_PX)
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -81,6 +78,33 @@ mod tests {
                 ("border-t-4", 0),
                 ("rounded-full border-b-4 animate-spin", 0),
                 ("rounded-lg border-t", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { border-bottom: 3px solid #06c; border-radius: 8px }", 1),
+                ("a { border-top: 2px solid #06c; border-radius: 8px }", 0),
+                (
+                    "a { border-top: 4px solid transparent; border-radius: 8px }",
+                    0,
+                ),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<div class=\"rounded-lg border-b-4\">x</div>", 1),
+                ("<div class=\"rounded-lg border-t-8\">x</div>", 1),
+                ("<div class=\"rounded-lg border-t-[6px]\">x</div>", 1),
+                ("<div class=\"rounded-lg border-t-2\">x</div>", 0),
+                ("<div class=\"rounded-none border-t-4\">x</div>", 0),
             ],
         );
     }

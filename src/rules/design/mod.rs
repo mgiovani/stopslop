@@ -48,7 +48,7 @@ use crate::color::{colors_in, parse_hsl_triplet, Rgba};
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
 use crate::registry::RuleDef;
-use crate::style::{Decl, Element, StyleDoc};
+use crate::style::{ClassToken, Decl, Element, StyleDoc};
 
 pub(crate) const STOP_PREFIXES: [&str; 3] = ["from-", "via-", "to-"];
 
@@ -97,6 +97,22 @@ pub(crate) fn unprefixed(property: &str) -> &str {
 pub(crate) fn declared<'b, 'a>(block: &'b [Decl<'a>], property: &str) -> Option<&'b Decl<'a>> {
     // the last one wins the cascade
     block.iter().rfind(|d| unprefixed(&d.property) == property)
+}
+
+pub(crate) fn first_in_lists<'d, 'a>(
+    style: &'d StyleDoc<'a>,
+    hit: impl Fn(&ClassToken) -> bool + 'd,
+) -> impl Iterator<Item = &'d ClassToken<'a>> {
+    let lists = style.class_lists();
+    lists.filter_map(move |list| list.iter().find(|t| hit(t)))
+}
+
+// `border-l-4` on side `l` is 4
+pub(crate) fn side_border_px(utility: &str, sides: &[&str]) -> Option<f32> {
+    let (side, width) = utility.strip_prefix("border-")?.split_once('-')?;
+    let arbitrary = width.strip_prefix('[').and_then(|w| w.strip_suffix(']'));
+    let is_side = sides.contains(&side);
+    is_side.then(|| length_px(arbitrary.unwrap_or(width)))?
 }
 
 // masks shape content, they draw nothing

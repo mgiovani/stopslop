@@ -20,9 +20,9 @@ const FIX: &str = "keep one gradient and use flat fills elsewhere";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    let mut fills = style
-        .class_lists()
-        .filter_map(|list| list.iter().find(|t| is_gradient_utility(t.utility)));
+    let elements = style.markup.elements.iter();
+    let filled = elements.filter(|e| !e.has("bg-clip-text"));
+    let mut fills = filled.filter_map(|e| e.resting().find(|t| is_gradient_utility(t.utility)));
     if let Some(extra) = fills.nth(MAX_FILLS) {
         let count = MAX_FILLS + 1 + fills.count();
         let message = format!("{count} elements in this file have a gradient fill");
@@ -33,7 +33,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     #[test]
     fn flags_the_third_gradient_once() {
@@ -42,5 +42,19 @@ mod tests {
             let src = format!("const a = <p>{}</p>;\n", fill.repeat(times));
             assert_eq!(lint(&RULE, Lang::Tsx, &src).len(), count, "{times}");
         }
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <p><i className=\"bg-gradient-to-r bg-radial\" /><i className=\"bg-conic\" /></p>;", 0),
+                ("const a = <p><i className=\"bg-linear-to-r\" /><i className=\"bg-radial\" /><i className=\"bg-conic\" /></p>;", 1),
+                ("const a = <p><i className=\"bg-linear-to-r\" /><i className=\"bg-radial\" /><i className=\"hover:bg-conic\" /></p>;", 0),
+                ("const a = <p><i className=\"bg-linear-to-r\" /><i className=\"bg-radial\" /><i className=\"bg-conic bg-clip-text\" /></p>;", 0),
+            ],
+        );
     }
 }

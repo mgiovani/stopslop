@@ -1,12 +1,13 @@
 use super::{
-    call_args,
-    motion::{is_animation, motion_named, Motion},
+    first_in_lists,
+    motion::{is_animation, motion_named, overshoots, Motion},
     report,
 };
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::Decl;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP094",
@@ -20,31 +21,22 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const FIX: &str = "ease out and stop: cubic-bezier(0.2, 0, 0, 1)";
-const SETTLED: std::ops::RangeInclusive<f32> = -0.1..=1.1;
 
-// y past 0..1 overshoots, then comes back
-fn overshoots(curve: &str) -> bool {
-    let points = curve
-        .split(',')
-        .filter_map(|n| n.trim().parse::<f32>().ok());
-    points.skip(1).step_by(2).any(|y| !SETTLED.contains(&y))
+fn bounces(d: &Decl) -> bool {
+    let is_named = is_animation(&d.property) && motion_named(&d.normalized) == Motion::Bounce;
+    is_named || overshoots(&d.normalized)
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in &style.decls {
-        let value = &*d.normalized;
-        let is_named = is_animation(&d.property) && motion_named(value) == Motion::Bounce;
-        if is_named || call_args(value, "cubic-bezier").any(overshoots) {
-            let message = format!("{}: {} bounces", d.property, d.value);
-            report(rule, ctx, style, d.start, message, FIX, out);
-        }
+    let bouncing = style.blocks().filter_map(|b| b.iter().find(|d| bounces(d)));
+    for d in bouncing {
+        let message = format!("{}: {} bounces", d.property, d.value);
+        report(rule, ctx, style, d.start, message, FIX, out);
     }
-    for list in style.class_lists() {
-        if let Some(token) = list.iter().find(|t| t.utility == "animate-bounce") {
-            let message = format!("{} bounces without end", token.text);
-            report(rule, ctx, style, token.start, message, FIX, out);
-        }
+    for token in first_in_lists(style, |t| t.utility == "animate-bounce") {
+        let message = format!("{} bounces without end", token.text);
+        report(rule, ctx, style, token.start, message, FIX, out);
     }
 }
 
@@ -66,5 +58,24 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Css, &cases);
         assert_class_counts(&RULE, &[("animate-bounce", 1), ("animate-spin", 0)]);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { transition: top 1s cubic-bezier(0.3, 1.4, 0.6, 1) }", 1),
+                (
+                    "a { transition: top 1s cubic-bezier(0.3, -0.4, 0.6, 1) }",
+                    1,
+                ),
+                (
+                    "a { transition: top 1s cubic-bezier(0.3, 1.05, 0.6, 1) }",
+                    0,
+                ),
+            ],
+        );
     }
 }

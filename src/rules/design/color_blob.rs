@@ -69,4 +69,24 @@ mod tests {
             ],
         );
     }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                (".o { filter: blur(30px) }", 1),
+                (".o { filter: blur(29px) }", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<div class=\"fixed blur-2xl\">x</div>", 1),
+                ("<div class=\"absolute blur-xl\">x</div>", 0),
+            ],
+        );
+    }
 }

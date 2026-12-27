@@ -30,7 +30,15 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     {
         if let Some(emoji) = EMOJI_RE.find(text.text) {
             let message = format!("{} stands in for an icon", emoji.as_str());
-            report(rule, ctx, style, text.start, message, FIX, out);
+            report(
+                rule,
+                ctx,
+                style,
+                text.start + emoji.start(),
+                message,
+                FIX,
+                out,
+            );
         }
     }
 }
@@ -38,7 +46,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::assert_counts;
+    use crate::testing::{assert_counts, lint};
 
     #[test]
     fn flags_emoji_text_and_leaves_symbols_and_code_alone() {
@@ -50,5 +58,24 @@ mod tests {
             ("const a = <p>{icon ?? \"\u{1F680}\"}</p>;\n", 0),
         ];
         assert_counts(&RULE, Lang::Tsx, &cases);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <p>\u{1F680}\u{1F680} Go</p>;", 1),
+                ("const a = <p>\u{26A0} Careful</p>;", 1),
+            ],
+        );
+    }
+
+    #[test]
+    fn the_finding_points_at_the_emoji() {
+        let src = "const a = <p>\n  Go \u{1F680} now\n</p>;\n";
+        let found = lint(&RULE, Lang::Tsx, src);
+        assert_eq!((found[0].line, found[0].col), (2, 6));
     }
 }

@@ -1,4 +1,5 @@
 use super::{declared, length_px, report, split_top};
+use crate::color::colors_in;
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -19,7 +20,8 @@ const MIN_BLUR_PX: f32 = 30.0;
 const FIX: &str = "keep the border or the shadow, not both";
 
 fn is_hairline(border: &str) -> bool {
-    split_top(border, char::is_whitespace).any(|part| part == "1px") && !border.contains("none")
+    let is_drawn = !border.contains("none") && colors_in(border).iter().all(|c| c.a > 0.0);
+    is_drawn && split_top(border, char::is_whitespace).any(|part| length_px(part) == Some(1.0))
 }
 
 fn is_wide(shadow: &str) -> bool {
@@ -76,5 +78,30 @@ mod tests {
             ),
         ];
         assert_counts(&RULE, Lang::Css, &cases);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { border: 1px solid; box-shadow: 0 9px 30px #000 }", 1),
+                ("a { border: 1px solid; box-shadow: 0 9px 29px #000 }", 0),
+                ("a { border: 1px none; box-shadow: 0 9px 40px #000 }", 0),
+                (
+                    "a { border: .0625rem solid; box-shadow: 0 9px 40px #000 }",
+                    1,
+                ),
+                (
+                    "a { border: 1px solid transparent; box-shadow: 0 9px 40px #000 }",
+                    0,
+                ),
+                (
+                    "a { border: 1px solid rgba(0, 0, 0, 0); box-shadow: 0 9px 40px #000 }",
+                    0,
+                ),
+            ],
+        );
     }
 }

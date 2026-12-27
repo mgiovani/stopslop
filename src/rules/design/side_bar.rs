@@ -1,4 +1,4 @@
-use super::{length_px, report};
+use super::{report, side_border_px};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -16,22 +16,36 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const MIN_PX: f32 = 2.0;
-const SIDES: [&str; 4] = ["border-l-", "border-r-", "border-s-", "border-e-"];
+const NEUTRALS: [&str; 9] = [
+    "border",
+    "gray",
+    "input",
+    "muted",
+    "neutral",
+    "slate",
+    "stone",
+    "transparent",
+    "zinc",
+];
 const FIX: &str = "use a full border, a tint or an icon";
 
 fn is_bar(token: &ClassToken) -> bool {
-    let width = SIDES.iter().find_map(|s| token.utility.strip_prefix(s));
-    width
-        .map(|w| w.trim_start_matches('[').trim_end_matches(']'))
-        .and_then(length_px)
-        .is_some_and(|px| px >= MIN_PX)
+    let width = side_border_px(token.utility, &["l", "r", "s", "e"]);
+    width.is_some_and(|px| px >= MIN_PX)
+}
+
+// `border-gray-200` and `border-l-transparent` draw a divider
+fn is_neutral(token: &ClassToken) -> bool {
+    let border = token.utility.strip_prefix("border-");
+    border.is_some_and(|b| b.split(['-', '/']).any(|part| NEUTRALS.contains(&part)))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for element in &style.markup.elements {
+        let is_spinner = element.has("rounded-full") || element.has("animate-spin");
         // a quote bar is the convention
-        if element.is(&["blockquote"]) || element.has("border-transparent") {
+        if element.is(&["blockquote"]) || is_spinner || element.resting().any(is_neutral) {
             continue;
         }
         if let Some(bar) = element.resting().find(|t| is_bar(t)) {
@@ -61,5 +75,26 @@ mod tests {
         );
         let quote = "<blockquote class=\"border-l-4\">x</blockquote>";
         assert_counts(&RULE, Lang::Html, &[(quote, 0)]);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<div class=\"border-l-2\">x</div>", 1),
+                ("<div class=\"border-r-4\">x</div>", 1),
+                ("<div class=\"border-e-4 border-red-500\">x</div>", 1),
+                ("<div class=\"hover:border-l-4\">x</div>", 0),
+                (
+                    "<div class=\"border-l-4 border-t-transparent animate-spin\">x</div>",
+                    0,
+                ),
+                ("<div class=\"border-l-2 border-l-transparent\">x</div>", 0),
+                ("<div class=\"w-64 border-r-2 border-gray-200\">x</div>", 0),
+                ("<div class=\"border-l-4 rounded-full\">x</div>", 0),
+            ],
+        );
     }
 }

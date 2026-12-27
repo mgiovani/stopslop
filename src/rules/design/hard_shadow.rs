@@ -1,8 +1,9 @@
-use super::{length_px, report, split_top};
+use super::{declared, first_in_lists, length_px, report, split_top};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::ClassToken;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP097",
@@ -34,18 +35,15 @@ fn arbitrary_shadow(utility: &str) -> Option<&str> {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in style.decls.iter().filter(|d| d.property == "box-shadow") {
-        if split_top(&d.normalized, |c| c == ',').any(is_hard) {
-            let message = format!("{}: {} drops a hard, unblurred shadow", d.property, d.value);
-            report(rule, ctx, style, d.start, message, FIX, out);
-        }
+    let shadows = style.blocks().filter_map(|b| declared(b, "box-shadow"));
+    for d in shadows.filter(|d| split_top(&d.normalized, |c| c == ',').any(is_hard)) {
+        let message = format!("{}: {} drops a hard, unblurred shadow", d.property, d.value);
+        report(rule, ctx, style, d.start, message, FIX, out);
     }
-    for list in style.class_lists() {
-        let hard = |u: &str| arbitrary_shadow(u).is_some_and(is_hard);
-        if let Some(token) = list.iter().find(|t| hard(t.utility)) {
-            let message = format!("{} drops a hard, unblurred shadow", token.text);
-            report(rule, ctx, style, token.start, message, FIX, out);
-        }
+    let is_token_hard = |t: &ClassToken| arbitrary_shadow(t.utility).is_some_and(is_hard);
+    for token in first_in_lists(style, is_token_hard) {
+        let message = format!("{} drops a hard, unblurred shadow", token.text);
+        report(rule, ctx, style, token.start, message, FIX, out);
     }
 }
 
@@ -70,6 +68,25 @@ mod tests {
                 ("shadow-[4px_4px_0_0_#000]", 1),
                 ("shadow-[0_4px_0_#000]", 0),
                 ("shadow-lg", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { box-shadow: inset 6px 6px 0 #000 }", 0),
+                ("a { box-shadow: -6px -6px 0 #000 }", 1),
+                ("a { box-shadow: 4px 4px 0 #000 }", 1),
+                ("a { box-shadow: 3px 3px 0 #000 }", 0),
+                ("a { box-shadow: 0 0 0 #000, 6px 6px 0 #000 }", 1),
+                (
+                    "a { -webkit-box-shadow: 6px 6px 0 #000; box-shadow: 6px 6px 0 #000 }",
+                    1,
+                ),
             ],
         );
     }

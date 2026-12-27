@@ -1,5 +1,5 @@
 use super::{
-    motion::{is_endless, motion_named, Motion},
+    motion::{endless, motion_named, overshoots, Motion},
     report,
 };
 use crate::context::LintContext;
@@ -22,11 +22,10 @@ const FIX: &str = "play it once, or drop it";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in style.decls.iter().filter(|d| d.property == "animation") {
-        let is_loading = motion_named(&d.selector.to_ascii_lowercase()) == Motion::Loading;
+    for d in style.blocks().filter_map(endless) {
         // the other motions have their own rules
-        let is_decor = motion_named(&d.normalized) == Motion::Other;
-        if is_endless(&d.normalized) && is_decor && !is_loading {
+        let is_decor = motion_named(&d.normalized) == Motion::Other && !overshoots(&d.normalized);
+        if is_decor && motion_named(&d.selector.to_ascii_lowercase()) != Motion::Loading {
             let message = format!("{}: {} never stops", d.property, d.value);
             report(rule, ctx, style, d.start, message, FIX, out);
         }
@@ -48,5 +47,38 @@ mod tests {
             ("a { animation: marquee 9s infinite }", 0),
         ];
         assert_counts(&RULE, Lang::Css, &cases);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { animation: shimmer 2s infinite }", 0),
+                ("a { animation: progress 2s infinite }", 0),
+                ("a { animation: rotate 2s infinite }", 0),
+                ("a { animation: bounce 2s infinite }", 0),
+                ("a { animation: blink 2s infinite }", 0),
+                (".Loader { animation: pulse 2s infinite }", 0),
+                (".download { animation: float 2s infinite }", 1),
+                (
+                    "a { -webkit-animation: float 2s infinite; animation: float 2s infinite }",
+                    1,
+                ),
+                (
+                    "a { animation-name: float; animation-iteration-count: infinite }",
+                    1,
+                ),
+                (
+                    "a { animation-name: float; animation-iteration-count: 2 }",
+                    0,
+                ),
+                (
+                    "a { animation: float 2s cubic-bezier(.6, -.5, .2, 1.5) infinite }",
+                    0,
+                ),
+            ],
+        );
     }
 }

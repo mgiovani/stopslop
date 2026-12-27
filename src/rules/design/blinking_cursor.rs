@@ -1,5 +1,5 @@
 use super::{
-    motion::{is_animation, is_endless, motion_named, Motion},
+    motion::{endless, motion_named, Motion},
     report,
 };
 use crate::context::LintContext;
@@ -22,8 +22,8 @@ const FIX: &str = "drop it where nobody can type";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in style.decls.iter().filter(|d| is_animation(&d.property)) {
-        let blinks = motion_named(&d.normalized) == Motion::Cursor && is_endless(&d.normalized);
+    for d in style.blocks().filter_map(endless) {
+        let blinks = motion_named(&d.normalized) == Motion::Cursor;
         // editors draw their own caret
         if blinks && !d.selector.to_ascii_lowercase().contains("mirror") {
             let message = format!("{}: {} fakes a typing cursor", d.property, d.value);
@@ -46,5 +46,18 @@ mod tests {
             ("a { animation: pulse 1s infinite }", 0),
         ];
         assert_counts(&RULE, Lang::Css, &cases);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { animation: typing 1s infinite }", 1),
+                ("a { animation: caret 1s infinite }", 1),
+                ("a { animation: cursor 1s infinite }", 1),
+            ],
+        );
     }
 }
