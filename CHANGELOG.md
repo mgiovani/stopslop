@@ -9,6 +9,7 @@ migration notes live here.
   grammar, which cuts the design rules' CPU time by about four times on pages
   with inline CSS. SCSS mixins and interpolation no longer hide a neighboring
   declaration, and a trailing `//` comment now carries a suppression directive.
+- Output is buffered: a JSON report no longer costs one system call per line.
 - Faster runs, with the same findings. One small source, Markdown or HTML file
   takes about a tenth of the CPU time, and a large Markdown or reStructuredText
   folder about a third. Peak memory is lower too.

@@ -10,6 +10,7 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::imports_data::DepIndex;
 use crate::{custom, engine, git, groups, output, walk};
 use rules_table::render_rules;
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use update_notice::update_notice;
 
@@ -165,8 +166,10 @@ fn report(
     settings: &engine::Settings,
     stats: Option<&walk::Stats>,
 ) -> anyhow::Result<()> {
-    let mut w = std::io::stdout().lock();
+    // stdout alone flushes at every newline
+    let mut w = BufWriter::new(std::io::stdout().lock());
     output::emit(format, diags, &settings.enabled, stats, &mut w)?;
+    w.flush()?;
     if let (Some(s), Format::Text | Format::Markdown) = (stats, format) {
         eprint!("{}", output::render_stats(s, diags));
     }
