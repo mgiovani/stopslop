@@ -55,7 +55,7 @@ impl<'a> Element<'a> {
         }
     }
 
-    // state and breakpoint variants do not apply at rest
+    // `hover:` and `md:` do not apply
     pub fn resting(&self) -> impl Iterator<Item = &ClassToken<'a>> {
         self.classes.iter().filter(|t| t.variant.is_empty())
     }

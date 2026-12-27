@@ -20,7 +20,7 @@ pub(crate) use blocks::{
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
 use gaps::Gaps;
 pub(crate) use html::decode_entity;
-pub use html::HtmlTag;
+pub use html::StyleSpans;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{
@@ -85,10 +85,7 @@ pub struct ProseDoc<'a> {
     pub footers: Vec<(usize, usize)>,
     // only root <html> lang; inner ones mark quotations
     pub html_lang: Option<NatLang>,
-    pub style_ranges: Vec<(usize, usize)>,
-    pub tags: Vec<HtmlTag>,
-    pub text_spans: Vec<(usize, usize)>,
-    pub(crate) style_only_attrs: Vec<(usize, usize)>,
+    pub style: StyleSpans,
     blocks: OnceCell<Vec<Block>>,
     panel_hits: OnceCell<Option<PanelHits>>,
     gaps: OnceCell<Gaps>,
@@ -117,10 +114,7 @@ impl<'a> ProseDoc<'a> {
             bold_spans: Vec::new(),
             footers: Vec::new(),
             html_lang: None,
-            style_ranges: Vec::new(),
-            tags: Vec::new(),
-            text_spans: Vec::new(),
-            style_only_attrs: Vec::new(),
+            style: Default::default(),
             blocks: OnceCell::new(),
             panel_hits: OnceCell::new(),
             gaps: OnceCell::new(),
@@ -252,10 +246,7 @@ impl<'a> ProseDoc<'a> {
             html_lang: tree
                 .as_ref()
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
-            style_ranges: scan.style_ranges,
-            tags: scan.tags,
-            text_spans: scan.text_spans,
-            style_only_attrs: scan.style_only_attrs,
+            style: scan.style,
             ..ProseDoc::empty(source, line_starts)
         }
     }
@@ -468,10 +459,10 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            slices(&doc.style_only_attrs),
+            slices(&doc.style.extra_attrs),
             [r#"class="icon""#, r#"STYLE="fill: red""#]
         );
-        assert_eq!(slices(&doc.style_ranges), ["svg { color: red }"]);
+        assert_eq!(slices(&doc.style.stylesheets), ["svg { color: red }"]);
         assert_eq!(doc.masked.trim(), "Visible");
         assert!(
             doc.attr_values.is_empty()

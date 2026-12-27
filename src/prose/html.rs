@@ -15,10 +15,19 @@ pub struct HtmlTag {
     pub open_end: usize,
 }
 
+// what the style layer reads, hidden subtrees included
+#[derive(Debug, Default)]
+pub struct StyleSpans {
+    pub tags: Vec<HtmlTag>,
+    pub texts: Vec<(usize, usize)>,
+    pub stylesheets: Vec<(usize, usize)>,
+    // valueless, or in a hidden subtree
+    pub extra_attrs: Vec<(usize, usize)>,
+}
+
 #[derive(Default)]
 pub(super) struct HtmlScan {
-    pub(super) tags: Vec<HtmlTag>, // every element, hidden subtrees included
-    pub(super) text_spans: Vec<(usize, usize)>,
+    pub(super) style: StyleSpans,
     pub(super) headings: Vec<(usize, usize, usize)>, // (level, element start, element end)
     pub(super) url_spans: Vec<(usize, usize)>,
     pub(super) blocks: Vec<(usize, usize, bool)>, // (start, end, may be a paragraph), pre-order
@@ -27,13 +36,11 @@ pub(super) struct HtmlScan {
     pub(super) entities: Vec<(usize, char)>,
     pub(super) bold_spans: Vec<usize>,
     pub(super) footers: Vec<(usize, usize)>,
-    pub(super) style_ranges: Vec<(usize, usize)>,
-    pub(super) style_only_attrs: Vec<(usize, usize)>, // hidden or valueless
     pub(super) hidden_directives: Vec<(usize, usize)>,
 }
 
 impl HtmlTag {
-    // the start tag follows and fills in the rest
+    // the start tag fills in the rest
     fn of(element: Node) -> Self {
         let start = element.start_byte();
         HtmlTag {
@@ -48,6 +55,7 @@ impl HtmlTag {
 impl HtmlScan {
     fn close_open_tag(&mut self, open: Node) {
         let Some(tag) = self
+            .style
             .tags
             .last_mut()
             .filter(|t| t.start == open.start_byte())
@@ -133,14 +141,17 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
             true
         }
         "raw_text" if node.parent().is_some_and(|p| p.kind() == "style_element") => {
-            scan.style_ranges.push((node.start_byte(), node.end_byte()));
+            scan.style
+                .stylesheets
+                .push((node.start_byte(), node.end_byte()));
             false
         }
         "attribute" if node.start_byte() < hidden_until => {
             if attribute_parts(node, prepared)
                 .is_some_and(|(name, _)| has_tag(&["class", "style"], name))
             {
-                scan.style_only_attrs
+                scan.style
+                    .extra_attrs
                     .push((node.start_byte(), node.end_byte()));
             }
             false
@@ -154,12 +165,12 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
             true
         }
         "element" | "script_element" | "style_element" if node.start_byte() < hidden_until => {
-            scan.tags.push(HtmlTag::of(node));
+            scan.style.tags.push(HtmlTag::of(node));
             true
         }
         _ if node.start_byte() < hidden_until => true,
         "element" | "script_element" | "style_element" => {
-            scan.tags.push(HtmlTag::of(node));
+            scan.style.tags.push(HtmlTag::of(node));
             let tag = tag_name(node, prepared);
             if let Some(level) = heading_level(tag) {
                 scan.headings
@@ -199,7 +210,7 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
         "text" => {
             if !node.parent().is_some_and(|p| p.is_error()) {
                 let r = node.byte_range();
-                scan.text_spans.push((r.start, r.end));
+                scan.style.texts.push((r.start, r.end));
                 masked[r.clone()].copy_from_slice(&src[r]);
             }
             true
@@ -217,7 +228,8 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
                 }
                 scan.attrs.push((node.start_byte(), node.end_byte()));
             } else {
-                scan.style_only_attrs
+                scan.style
+                    .extra_attrs
                     .push((node.start_byte(), node.end_byte()));
             }
             true

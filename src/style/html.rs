@@ -9,6 +9,7 @@ pub(super) fn html_markup<'a>(
     sheet: &mut Sheet<'a>,
 ) -> Markup<'a> {
     let mut elements: Vec<Element> = doc
+        .style
         .tags
         .iter()
         .map(|t| Element {
@@ -18,13 +19,13 @@ pub(super) fn html_markup<'a>(
             ..Element::default()
         })
         .collect();
-    // attributes of a tag the parser gave up on
+    // the parser gave up on their tags
     let mut orphans = Vec::new();
     let visible = doc.attr_values.iter().map(|a| (a.start_byte, a.end_byte));
-    for (start, end) in visible.chain(doc.style_only_attrs.iter().copied()) {
-        let owner = doc.tags.partition_point(|t| t.start <= start);
+    for (start, end) in visible.chain(doc.style.extra_attrs.iter().copied()) {
+        let owner = doc.style.tags.partition_point(|t| t.start <= start);
         match owner.checked_sub(1) {
-            Some(i) if start < doc.tags[i].open_end => {
+            Some(i) if start < doc.style.tags[i].open_end => {
                 read_attribute(source, start, end, sheet, &mut elements[i]);
             }
             _ => {
@@ -42,7 +43,7 @@ pub(super) fn html_markup<'a>(
         elements.append(&mut orphans);
         elements.sort_by_key(|e| e.start);
     }
-    let texts = doc.text_spans.iter().map(|&(start, end)| Text {
+    let texts = doc.style.texts.iter().map(|&(start, end)| Text {
         text: source[start..end].trim(),
         start,
         is_dynamic: false,
