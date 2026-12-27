@@ -20,8 +20,8 @@ pub(crate) use blocks::{
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
 use gaps::Gaps;
 pub(crate) use html::decode_entity;
-pub use html::StyleSpans;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
+pub use html::{HtmlTag, StyleSpans};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{
     compute_line_col, compute_line_starts, count_words, span_contains, ColumnMemo,
@@ -30,8 +30,8 @@ use lines::{compute_line_spans, line_index};
 pub use panel::Panel;
 use scan::PanelHits;
 use structure::{scan_headings, scan_list_blocks};
-pub(crate) use tags::html_comments;
 use tags::{blank_template_syntax, detect_html_lang, scan_visible_comments};
+pub(crate) use tags::{heading_level, html_comments};
 pub(crate) use urls::merge_overlapping;
 use urls::scan_url_spans;
 
@@ -459,8 +459,12 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            slices(&doc.style.extra_attrs),
-            [r#"class="icon""#, r#"STYLE="fill: red""#]
+            slices(&doc.style.attrs),
+            [
+                r#"class="icon""#,
+                r#"STYLE="fill: red""#,
+                r#"href="/hidden""#
+            ]
         );
         assert_eq!(slices(&doc.style.stylesheets), ["svg { color: red }"]);
         assert_eq!(doc.masked.trim(), "Visible");

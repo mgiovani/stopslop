@@ -1,8 +1,9 @@
-use super::report;
+use super::{is_component, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::Element;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP075",
@@ -15,23 +16,36 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
+const TITLED: [&str; 4] = ["Header", "Heading", "Section", "Title"];
+
+// `<Section title>` may render the missing level
+fn may_hold_a_heading(element: &Element) -> bool {
+    let has_title = element.attr("title").is_some() || element.attr("heading").is_some();
+    is_component(element) && (has_title || TITLED.iter().any(|t| element.tag.ends_with(t)))
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    let mut previous = None;
-    for element in &style.markup.elements {
-        // another component starts its own outline
-        if element.parent.is_none() {
+    let elements = &style.markup.elements;
+    // each component and prop has its own outline
+    let mut roots = Vec::with_capacity(elements.len());
+    let mut previous: Option<(usize, usize)> = None;
+    for (i, element) in elements.iter().enumerate() {
+        let root = element.parent.map_or(i, |p| roots[p]);
+        roots.push(root);
+        if may_hold_a_heading(element) {
             previous = None;
         }
         let Some(level) = element.heading_level() else {
             continue;
         };
-        if let Some(before) = previous.filter(|p| level > p + 1) {
+        let before = previous.filter(|(r, before)| *r == root && level > before + 1);
+        if let Some((_, before)) = before {
             let message = format!("h{level} follows h{before}, skipping a heading level");
             let fix = format!("use h{} and set the size with classes", before + 1);
             report(rule, ctx, style, element.start, message, &fix, out);
         }
-        previous = Some(level);
+        previous = Some((root, level));
     }
 }
 
@@ -57,5 +71,23 @@ mod tests {
         assert_eq!(count("<h4>a</h4><h1>b</h1>"), 0);
         let two = "const a = <h1>x</h1>;\nconst b = <div><h3>y</h3></div>;\n";
         assert!(lint(&RULE, Lang::Tsx, two).is_empty());
+    }
+
+    #[test]
+    fn motion_tags_titled_components_and_props_fill_the_gap() {
+        assert_eq!(count("<h1>a</h1><motion.h2>b</motion.h2><h3>c</h3>"), 0);
+        assert_eq!(count("<h1>a</h1><motion.h3>c</motion.h3>"), 1);
+        assert_eq!(count("<h1>a</h1><Block title=\"b\"><h3>c</h3></Block>"), 0);
+        assert_eq!(count("<h1>a</h1><CardTitle>b</CardTitle><h3>c</h3>"), 0);
+        assert_eq!(
+            count("<h1>a</h1><Tabs head={<h2>b</h2>} foot={<h4>c</h4>} />"),
+            0
+        );
+        assert_eq!(count("<h1>a</h1><Zap /><h3>c</h3>"), 1);
+    }
+
+    #[test]
+    fn html_is_left_out() {
+        assert!(!RULE.langs.contains(&Lang::Html));
     }
 }

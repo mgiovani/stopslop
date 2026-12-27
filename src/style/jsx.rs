@@ -4,7 +4,7 @@ use super::markup::{Attr, Element, Markup, Text};
 use super::Decl;
 use crate::context::{NodeIndex, TextNode};
 use std::borrow::Cow;
-use tree_sitter::Node;
+use tree_sitter::{Node, TreeCursor};
 
 const ELEMENT_KINDS: [&str; 3] = [
     "jsx_element",
@@ -21,6 +21,8 @@ pub(super) fn jsx_markup<'a>(
 ) -> Markup<'a> {
     let mut elements: Vec<Element> = Vec::new();
     let mut texts = Vec::new();
+    let mut inline = Vec::new();
+    let mut cursor = None;
     for node in index.nodes(&ELEMENT_KINDS) {
         // the opening tag of the element just read
         if elements
@@ -30,39 +32,44 @@ pub(super) fn jsx_markup<'a>(
             continue;
         }
         let open = node.child_by_field_name("open_tag").unwrap_or(node);
-        elements.push(element(&node, &open, source, strings, decls));
+        let cursor = cursor.get_or_insert_with(|| node.walk());
+        let mut element = Element {
+            start: node.start_byte(),
+            end: node.end_byte(),
+            open_end: open.end_byte(),
+            ..Element::default()
+        };
+        read_open_tag(&open, source, strings, decls, cursor, &mut element);
+        elements.push(element);
         if node.kind() == "jsx_element" {
-            push_texts(&node, source, &mut texts);
+            read_children(&node, source, cursor, &mut texts, &mut inline);
         }
+    }
+    inline.sort_unstable();
+    for element in &mut elements {
+        element.is_inline = inline.binary_search(&element.start).is_ok();
     }
     texts.sort_by_key(|t: &Text| t.start);
     Markup::link(elements, texts)
 }
 
-fn element<'a>(
-    node: &Node,
-    open: &Node,
+fn read_open_tag<'t, 'a>(
+    open: &Node<'t>,
     source: &'a str,
     strings: &[TextNode<'a>],
     decls: &mut Vec<Decl<'a>>,
-) -> Element<'a> {
-    let mut element = Element {
-        tag: open
-            .child_by_field_name("name")
-            .map_or("", |n| &source[n.byte_range()]),
-        start: node.start_byte(),
-        end: node.end_byte(),
-        ..Element::default()
-    };
-    let mut cursor = open.walk();
-    for attr in open.named_children(&mut cursor) {
+    cursor: &mut TreeCursor<'t>,
+    element: &mut Element<'a>,
+) {
+    let name = open.child_by_field_name("name");
+    element.tag = name.map_or("", |n| &source[n.byte_range()]);
+    for attr in open.named_children(cursor) {
         match attr.kind() {
             "jsx_expression" => element.has_spread = true,
-            "jsx_attribute" => read_attribute(&attr, source, strings, decls, &mut element),
+            "jsx_attribute" => read_attribute(&attr, source, strings, decls, element),
             _ => {}
         }
     }
-    element
 }
 
 fn read_attribute<'a>(
@@ -77,9 +84,8 @@ fn read_attribute<'a>(
     };
     match name {
         "className" | "class" => {
-            let literals = strings_within(strings, attr).filter(|s| !has_template_syntax(s.text));
             element.classes.extend(
-                literals
+                strings_within(strings, attr)
                     .flat_map(|s| class_tokens(unquote(s.text), s.start_byte + 1, s.start_byte)),
             );
         }
@@ -101,9 +107,21 @@ fn read_attribute<'a>(
     });
 }
 
-fn push_texts<'a>(element: &Node, source: &'a str, texts: &mut Vec<Text<'a>>) {
-    let mut cursor = element.walk();
-    for child in element.named_children(&mut cursor) {
+fn read_children<'t, 'a>(
+    element: &Node<'t>,
+    source: &'a str,
+    cursor: &mut TreeCursor<'t>,
+    texts: &mut Vec<Text<'a>>,
+    inline: &mut Vec<usize>,
+) {
+    for child in element.named_children(cursor) {
+        if ELEMENT_KINDS.contains(&child.kind()) {
+            // its own opening tag is a child too
+            if child.start_byte() > element.start_byte() {
+                inline.push(child.start_byte());
+            }
+            continue;
+        }
         let raw = &source[child.byte_range()];
         let (text, is_dynamic) = match child.kind() {
             "jsx_text" | "html_character_reference" => (raw.trim(), false),

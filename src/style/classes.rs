@@ -12,22 +12,31 @@ pub(super) fn class_tokens(
     literal: usize,
 ) -> impl Iterator<Item = ClassToken<'_>> {
     let mut offset = 0;
-    text.split_inclusive(char::is_whitespace)
-        .filter_map(move |piece| {
-            let start = offset;
-            offset += piece.len();
-            let token = piece.trim_end();
-            (!token.is_empty() && !token.contains(['{', '}', '$'])).then(|| {
-                let (variant, utility) = split_variant(token);
-                ClassToken {
-                    text: token,
-                    start: base + start,
-                    variant,
-                    utility,
-                    literal,
-                }
-            })
+    let mut depth = 0usize;
+    // `${a ? "b" : "c"}` stays one piece, then drops
+    let ends_token = move |c: char| {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth == 0 && c.is_whitespace()
+    };
+    text.split_inclusive(ends_token).filter_map(move |piece| {
+        let start = offset;
+        offset += piece.len();
+        let token = piece.trim_end();
+        (!token.is_empty() && !token.contains(['{', '}', '$'])).then(|| {
+            let (variant, utility) = split_variant(token);
+            ClassToken {
+                text: token,
+                start: base + start,
+                variant,
+                utility,
+                literal,
+            }
         })
+    })
 }
 
 pub(super) fn strings_within<'s, 'a>(
