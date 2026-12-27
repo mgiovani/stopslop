@@ -1,0 +1,34 @@
+.panel {
+  backdrop-filter: none;
+}
+.card:hover {
+  transform: translateX(4px);
+}
+.orb {
+  filter: blur(2px);
+}
+.badge {
+  animation: drift 6s ease-in-out;
+}
+.spinner {
+  animation: spin 1s linear infinite;
+}
+.sheet {
+  border: 1px solid #ddd;
+  box-shadow: 0 1px 3px #0002;
+}
+.toast {
+  transition: top 0.4s cubic-bezier(0.2, 0, 0, 1);
+}
+.button {
+  box-shadow: 0 2px 4px #222;
+}
+.notch {
+  clip-path: polygon(0 0, 100% 0, 100% 80%, 50% 100%, 0 80%);
+}
+.tile {
+  border-top: 4px solid #0a7;
+}
+.hero {
+  background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.5)), url(pier.jpg);
+}
