@@ -25,6 +25,24 @@ pub fn hsl(c: Rgba) -> (f32, f32, f32) {
     (h * 60.0, s, l)
 }
 
+fn luminance(c: Rgba) -> f32 {
+    let linear = |byte: u8| {
+        let v = f32::from(byte) / 255.0;
+        if v <= 0.040_45 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+}
+
+// WCAG ratio, from 1 to 21
+pub fn contrast(a: Rgba, b: Rgba) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 pub(super) fn oklab_to_rgba(l: f32, a: f32, b: f32, alpha: f32) -> Rgba {
     let l_ = (l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
     let m_ = (l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
@@ -48,5 +66,27 @@ pub(super) fn oklab_to_rgba(l: f32, a: f32, b: f32, alpha: f32) -> Rgba {
         g: byte(linear[1]),
         b: byte(linear[2]),
         a: alpha,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contrast_matches_known_wcag_ratios() {
+        let ratio = |a, b| {
+            contrast(
+                crate::color::parse(a).unwrap(),
+                crate::color::parse(b).unwrap(),
+            )
+        };
+        for (a, b, want) in [
+            ("#000", "#fff", 21.0),
+            ("#777", "#fff", 4.48),
+            ("#fff", "#fff", 1.0),
+        ] {
+            assert!((ratio(a, b) - want).abs() < 0.01, "{a} on {b}");
+        }
     }
 }

@@ -24,6 +24,9 @@ migration notes live here.
   - A pulsing status dot (SLOP093).
 - Ten more effect rules are Tier C and opt-in: color blobs (SLOP085) and SLOP094
   to SLOP102.
+- Low contrast text (SLOP103) and hard-coded hex utilities (SLOP105) in the
+  `design` group, Tier B and on by default. Contrast is computed from Tailwind's
+  default palette. Gray text on a colored fill (SLOP104) is Tier C and opt-in.
 - Output is buffered: a JSON report no longer costs one system call per line.
 - Faster runs, with the same findings. One small source, Markdown or HTML file
   takes about a tenth of the CPU time, and a large Markdown or reStructuredText
