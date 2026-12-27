@@ -98,6 +98,27 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::design::repeated_text::RULE,      // SLOP079
     &crate::rules::design::clipped_popover::RULE,    // SLOP080
     &crate::rules::design::unpadded_box::RULE,       // SLOP081
+    &crate::rules::design::frosted_glass::RULE,      // SLOP082
+    &crate::rules::design::transition_all::RULE,     // SLOP083
+    &crate::rules::design::hover_zoom::RULE,         // SLOP084
+    &crate::rules::design::color_blob::RULE,         // SLOP085
+    &crate::rules::design::endless_animation::RULE,  // SLOP086
+    &crate::rules::design::hairline_shadow::RULE,    // SLOP087
+    &crate::rules::design::side_bar::RULE,           // SLOP088
+    &crate::rules::design::gradient_sprawl::RULE,    // SLOP089
+    &crate::rules::design::scroll_reveal::RULE,      // SLOP090
+    &crate::rules::design::sparkles_icon::RULE,      // SLOP091
+    &crate::rules::design::emoji_icon::RULE,         // SLOP092
+    &crate::rules::design::pulsing_dot::RULE,        // SLOP093
+    &crate::rules::design::bounce_motion::RULE,      // SLOP094
+    &crate::rules::design::marquee::RULE,            // SLOP095
+    &crate::rules::design::blinking_cursor::RULE,    // SLOP096
+    &crate::rules::design::hard_shadow::RULE,        // SLOP097
+    &crate::rules::design::organic_clip::RULE,       // SLOP098
+    &crate::rules::design::shape_illustration::RULE, // SLOP099
+    &crate::rules::design::edge_bar::RULE,           // SLOP100
+    &crate::rules::design::buried_image::RULE,       // SLOP101
+    &crate::rules::design::flat_spacing::RULE,       // SLOP102
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,

@@ -1,0 +1,38 @@
+.panel {
+  backdrop-filter: blur(12px); /* expect: SLOP082 */
+}
+.card:hover {
+  transform: translateY(-4px); /* expect: SLOP084 */
+}
+.orb {
+  filter: blur(80px); /* expect: SLOP085 */
+}
+.badge {
+  animation: drift 6s ease-in-out infinite; /* expect: SLOP086 */
+}
+.sheet {
+  border: 1px solid #ddd; /* expect: SLOP087 */
+  box-shadow: 0 20px 60px #0002;
+}
+.toast {
+  transition: top 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55); /* expect: SLOP094 */
+}
+.logos {
+  animation: marquee 30s linear infinite; /* expect: SLOP095 */
+}
+.prompt {
+  animation: blink 1s step-end infinite; /* expect: SLOP096 */
+}
+.button {
+  box-shadow: 6px 6px 0 #222; /* expect: SLOP097 */
+}
+.shore {
+  clip-path: polygon(0 3%, 9% 0, 21% 4%, 38% 1%, 55% 5%, 71% 2%, 88% 4%, 100% 0, 100% 100%, 0 100%); /* expect: SLOP098 */
+}
+.tile {
+  border-top: 4px solid #0a7; /* expect: SLOP100 */
+  border-radius: 12px;
+}
+.hero {
+  background: linear-gradient(rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.95)), url(pier.jpg); /* expect: SLOP101 */
+}

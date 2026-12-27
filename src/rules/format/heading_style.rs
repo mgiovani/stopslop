@@ -18,7 +18,8 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 // text-default emoji lack Emoji_Presentation, so are listed
-const EMOJI: &str = r"(?:\p{Emoji_Presentation}|[\u{27A1}\u{2714}\u{25AA}\u{26A0}\u{1F6E0}])";
+pub(crate) const EMOJI: &str =
+    r"(?:\p{Emoji_Presentation}|[\u{27A1}\u{2714}\u{25AA}\u{26A0}\u{1F6E0}])";
 
 // em dash is excluded: the emdash rule owns
 const SYMBOL: &str = r"[→⇒➔✓✗✘●▸★☆✦]";
