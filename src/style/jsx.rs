@@ -137,7 +137,7 @@ fn read_children<'t, 'a>(
         if !text.is_empty() {
             texts.push(Text {
                 text,
-                start: child.start_byte(),
+                start: child.start_byte() + raw.len() - raw.trim_start().len(),
                 is_dynamic,
                 owner: None,
             });

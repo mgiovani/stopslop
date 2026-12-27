@@ -44,11 +44,14 @@ pub(super) fn html_markup<'a>(
         elements.append(&mut orphans);
         elements.sort_by_key(|e| e.start);
     }
-    let texts = doc.style.texts.iter().map(|&(start, end)| Text {
-        text: source[start..end].trim(),
-        start,
-        is_dynamic: false,
-        owner: None,
+    let texts = doc.style.texts.iter().map(|&(start, end)| {
+        let text = source[start..end].trim_start();
+        Text {
+            text: text.trim_end(),
+            start: end - text.len(),
+            is_dynamic: false,
+            owner: None,
+        }
     });
     Markup::link(elements, texts.filter(|t| !t.text.is_empty()).collect())
 }

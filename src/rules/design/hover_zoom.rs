@@ -1,4 +1,6 @@
-use super::{call_args, length_px, report};
+use super::{
+    call_args, first_in_lists, length_px, motion::motion_prop, report, split_top, unprefixed,
+};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -17,8 +19,16 @@ pub static RULE: RuleDef = RuleDef {
 
 const FIX: &str = "change color or underline on hover, and keep the layout still";
 
-fn grows(factor: &str) -> bool {
-    factor.trim().parse::<f32>().is_ok_and(|n| n > 1.0)
+fn factor(text: &str) -> Option<f32> {
+    let text = text.trim();
+    match text.strip_suffix('%') {
+        Some(percent) => Some(percent.parse::<f32>().ok()? / 100.0),
+        None => text.parse().ok(),
+    }
+}
+
+fn grows(text: &str) -> bool {
+    factor(text).is_some_and(|f| f > 1.0)
 }
 
 fn lifts(offset: &str) -> bool {
@@ -27,39 +37,79 @@ fn lifts(offset: &str) -> bool {
 
 fn moves(d: &Decl) -> bool {
     let value = &*d.normalized;
-    let call = |name, test: fn(&str) -> bool| {
-        call_args(value, name).any(|args| args.split(',').next_back().is_some_and(test))
-    };
-    match &*d.property {
-        "scale" => grows(value),
+    // y is the second argument
+    let lifts_y =
+        |name| call_args(value, name).any(|args| args.split(',').nth(1).is_some_and(lifts));
+    match unprefixed(&d.property) {
+        "scale" => value.split_whitespace().any(grows),
+        "translate" => split_top(value, char::is_whitespace)
+            .nth(1)
+            .is_some_and(lifts),
         "transform" => {
-            call("scale", grows) || call("translatey", lifts) || call("translate", lifts)
+            call_args(value, "scale").any(|args| args.split(',').any(grows))
+                || call_args(value, "translatey").any(lifts)
+                || lifts_y("translate")
+                || lifts_y("translate3d")
         }
         _ => false,
     }
 }
 
+fn arbitrary(value: &str) -> Option<&str> {
+    value.strip_prefix('[')?.strip_suffix(']')
+}
+
 fn zooms(token: &ClassToken) -> bool {
-    let scale = token.utility.strip_prefix("scale-");
-    let factor = scale.and_then(|s| match s.strip_prefix('[') {
-        Some(arbitrary) => arbitrary.strip_suffix(']')?.parse().ok(),
-        None => s.parse::<f32>().ok().map(|percent| percent / 100.0),
-    });
-    token.variant.contains("hover:")
-        && (factor.is_some_and(|f| f > 1.0) || token.utility.starts_with("-translate-y-"))
+    let is_hover = token.variant.contains("hover:") && !token.variant.contains("not-hover:");
+    let scale = token
+        .utility
+        .strip_prefix("scale-")
+        .and_then(|s| match arbitrary(s) {
+            Some(value) => factor(value),
+            None => s.parse::<f32>().ok().map(|percent| percent / 100.0),
+        });
+    let up = token.utility.strip_prefix("-translate-y-");
+    let down = token
+        .utility
+        .strip_prefix("translate-y-")
+        .and_then(arbitrary);
+    let is_moved = up.is_some_and(|u| u != "0") || down.is_some_and(lifts);
+    is_hover && (scale.is_some_and(|f| f > 1.0) || is_moved)
+}
+
+fn is_hovered(selector: &str) -> bool {
+    selector.replace(":not(:hover)", "").contains(":hover")
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    let hovered = style.decls.iter().filter(|d| d.selector.contains(":hover"));
-    for d in hovered.filter(|d| moves(d)) {
-        let message = format!("{}: {} moves the element on hover", d.property, d.value);
-        report(rule, ctx, style, d.start, message, FIX, out);
+    for block in style.blocks().filter(|b| is_hovered(b[0].selector)) {
+        if let Some(d) = block.iter().find(|d| moves(d)) {
+            let message = format!("{}: {} moves the element on hover", d.property, d.value);
+            report(rule, ctx, style, d.start, message, FIX, out);
+        }
     }
-    for list in style.class_lists() {
-        if let Some(token) = list.iter().find(|t| zooms(t)) {
-            let message = format!("{} moves the element on hover", token.text);
-            report(rule, ctx, style, token.start, message, FIX, out);
+    for token in first_in_lists(style, zooms) {
+        let message = format!("{} moves the element on hover", token.text);
+        report(rule, ctx, style, token.start, message, FIX, out);
+    }
+    let props = style
+        .markup
+        .elements
+        .iter()
+        .filter_map(|e| e.attr("whileHover"));
+    for prop in props {
+        let number = |key| motion_prop(prop.value, key);
+        if number("scale").is_some_and(|f| f > 1.0) || number("y").is_some_and(|y| y < 0.0) {
+            report(
+                rule,
+                ctx,
+                style,
+                prop.start,
+                "whileHover moves the element",
+                FIX,
+                out,
+            );
         }
     }
 }
@@ -93,5 +143,46 @@ mod tests {
             let src = format!("const a = <a className=\"{class}\" />;\n");
             assert_eq!(lint(&RULE, Lang::Tsx, &src).len(), count, "{class}");
         }
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a:hover { transform: scale(1) }", 0),
+                ("a:hover { scale: 1 }", 0),
+                ("a:hover { scale: 105% }", 1),
+                ("a:hover { transform: scale(1.05, 1) }", 1),
+                ("a:hover { translate: 0 -4px }", 1),
+                ("a:hover { translate: -4px }", 0),
+                ("a:hover { transform: translate(-4px) }", 0),
+                ("a:hover { transform: translate3d(0, -4px, 0) }", 1),
+                (
+                    "a:hover { -webkit-transform: scale(1.1); transform: scale(1.1) }",
+                    1,
+                ),
+                ("a:not(:hover) { transform: scale(1.1) }", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <a className=\"hover:scale-100\" />;", 0),
+                ("const a = <a className=\"hover:-translate-y-0\" />;", 0),
+                ("const a = <a className=\"not-hover:scale-105\" />;", 0),
+                ("const a = <a className=\"hover:scale-[103%]\" />;", 1),
+                ("const a = <a className=\"hover:translate-y-[-4px]\" />;", 1),
+                ("const a = <a className=\"hover:translate-y-[4px]\" />;", 0),
+                ("const a = <m.a whileHover={{ scale: 1.05 }} />;", 1),
+                ("const a = <m.a whileHover={{ y: -4 }} />;", 1),
+                (
+                    "const a = <m.a whileHover={{ opacity: 1, scale: 0.98 }} />;",
+                    0,
+                ),
+            ],
+        );
     }
 }

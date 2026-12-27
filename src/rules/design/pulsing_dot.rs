@@ -7,10 +7,10 @@ use crate::registry::RuleDef;
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP093",
     name: "Pulsing status dot",
-    tier: Tier::C,
+    tier: Tier::B,
     langs: &[Lang::Html, Lang::Tsx],
     natlangs: ALL_NATLANGS,
-    default_on: false,
+    default_on: true,
     path_gated: false,
     check,
 };
@@ -37,7 +37,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::assert_class_counts;
+    use crate::testing::{assert_class_counts, assert_counts};
 
     #[test]
     fn flags_small_round_pulses_only() {
@@ -49,6 +49,32 @@ mod tests {
                 ("h-12 w-12 rounded-full animate-pulse", 0),
                 ("h-2 w-2 rounded animate-pulse", 0),
                 ("h-2 w-2 rounded-full", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                (
+                    "<div class=\"size-4 rounded-full animate-pulse\">x</div>",
+                    1,
+                ),
+                (
+                    "<div class=\"size-5 rounded-full animate-pulse\">x</div>",
+                    0,
+                ),
+                (
+                    "<div class=\"w-2 h-12 rounded-full animate-pulse\">x</div>",
+                    0,
+                ),
+                (
+                    "<div class=\"w-12 h-2 rounded-full animate-pulse\">x</div>",
+                    0,
+                ),
             ],
         );
     }

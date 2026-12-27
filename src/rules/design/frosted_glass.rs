@@ -1,8 +1,9 @@
-use super::{declared, report};
+use super::{call_args, declared, first_in_lists, length_px, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::ClassToken;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP082",
@@ -17,8 +18,14 @@ pub static RULE: RuleDef = RuleDef {
 
 const FIX: &str = "use a solid surface and a border or shadow";
 
+// `var()` radii count
 fn blurs(value: &str) -> bool {
-    value.contains("blur(") && !value.contains("blur(0")
+    call_args(value, "blur").any(|radius| length_px(radius.trim()) != Some(0.0))
+}
+
+fn frosts(token: &ClassToken) -> bool {
+    let size = token.utility.strip_prefix("backdrop-blur");
+    size.is_some_and(|s| !matches!(s, "-none" | "-0" | "-[0]" | "-[0px]"))
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -29,14 +36,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             report(rule, ctx, style, d.start, message, FIX, out);
         }
     }
-    for list in style.class_lists() {
-        let blur = list
-            .iter()
-            .find(|t| t.utility.starts_with("backdrop-blur") && !t.utility.ends_with("-none"));
-        if let Some(blur) = blur {
-            let message = format!("{} frosts whatever sits behind it", blur.text);
-            report(rule, ctx, style, blur.start, message, FIX, out);
-        }
+    for token in first_in_lists(style, frosts) {
+        let message = format!("{} frosts whatever sits behind it", token.text);
+        report(rule, ctx, style, token.start, message, FIX, out);
     }
 }
 
@@ -61,6 +63,29 @@ mod tests {
                 ("bg-white/10 backdrop-blur-md", 1),
                 ("backdrop-blur-none", 0),
                 ("blur-md", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { backdrop-filter: blur(0.5rem) }", 1),
+                ("a { backdrop-filter: blur(var(--b)) }", 1),
+                ("a { backdrop-filter: blur(0) }", 0),
+                ("a { backdrop-filter: blur(8px); backdrop-filter: none }", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<p class=\"backdrop-blur-0\">x</p>", 0),
+                ("<p class=\"backdrop-blur-[0px]\">x</p>", 0),
+                ("<p class=\"backdrop-blur-none md:backdrop-blur\">x</p>", 1),
             ],
         );
     }

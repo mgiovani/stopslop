@@ -851,7 +851,7 @@ shipped = "SLOP082"
 regex = '''backdrop-filter:\s*blur|\bbackdrop-blur\b'''
 relation = "SLOP082"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 113/1326 (8.5%), verified human 2/1000 (0.2%); CSS: AI 15/97 (15.5%), verified human 2/278 (0.7%); HTML: AI 0/32, Design2Code (unverified) 8/485 (1.6%). Hits come from 33 AI repos, 28 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 116/1326 (8.7%), verified human 2/1000 (0.2%); CSS: AI 15/97 (15.5%), verified human 2/278 (0.7%); HTML: AI 0/32, Design2Code (unverified) 8/485 (1.6%). Hits come from 34 AI repos, 28 files from the largest."
 
 [[candidate]]
 name = "Transition on every property"
@@ -862,7 +862,7 @@ shipped = "SLOP083"
 regex = '''\btransition-all\b'''
 relation = "SLOP083"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 121/1326 (9.1%), verified human 10/1000 (1.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 30 AI repos, 38 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 175/1326 (13.2%), verified human 10/1000 (1.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 34 AI repos, 49 files from the largest."
 
 [[candidate]]
 name = "Hover zoom or lift"
@@ -873,7 +873,7 @@ shipped = "SLOP084"
 regex = '''hover:(?:scale-1[0-9]{2}|-translate-y-)'''
 relation = "SLOP084"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 50/1326 (3.8%), verified human 1/1000 (0.1%); CSS: AI 18/97 (18.6%), verified human 1/278 (0.4%). Hits come from 25 AI repos, 8 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 61/1326 (4.6%), verified human 1/1000 (0.1%); CSS: AI 18/97 (18.6%), verified human 1/278 (0.4%). Hits come from 28 AI repos, 11 files from the largest."
 
 [[candidate]]
 name = "Blurred color blob"
@@ -895,7 +895,7 @@ shipped = "SLOP086"
 regex = '''animation:[^;]*\binfinite\b'''
 relation = "SLOP086"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. CSS: AI 18/97 (18.6%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 19/485 (3.9%). Hits come from 17 AI repos, 2 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. CSS: AI 18/97 (18.6%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 22/485 (4.5%). Hits come from 17 AI repos, 2 files from the largest."
 
 [[candidate]]
 name = "Hairline border with a wide shadow"
@@ -917,7 +917,7 @@ shipped = "SLOP088"
 regex = '''\bborder-[lrse]-[2-8]\b'''
 relation = "SLOP088"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 14/1326 (1.1%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 2/485 (0.4%). Hits come from 6 AI repos, 6 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 15/1326 (1.1%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 1/485 (0.2%). Hits come from 7 AI repos, 4 files from the largest."
 
 [[candidate]]
 name = "Three gradient fills in one file"
@@ -928,7 +928,7 @@ shipped = "SLOP089"
 regex = '''\bbg-(?:gradient|linear)-to-'''
 relation = "SLOP089"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 53/1326 (4.0%), verified human 0/1000 (0.0%). Hits come from 15 AI repos, 16 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 52/1326 (3.9%), verified human 0/1000 (0.0%). Hits come from 16 AI repos, 16 files from the largest."
 
 [[candidate]]
 name = "Three scroll-in fades in one file"
@@ -939,7 +939,7 @@ shipped = "SLOP090"
 regex = '''\bwhileInView\b|initial=\{\{\s*opacity:\s*0\b'''
 relation = "SLOP090"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 30/1326 (2.3%), verified human 0/1000 (0.0%). Hits come from 10 AI repos, 7 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 18/1326 (1.4%), verified human 0/1000 (0.0%). Hits come from 10 AI repos, 5 files from the largest."
 
 [[candidate]]
 name = "Sparkles icon"
@@ -971,8 +971,8 @@ scope = "line"
 shipped = "SLOP093"
 regex = '''rounded-full[^"]*animate-p(?:ulse|ing)'''
 relation = "SLOP093"
-tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 12/1326 (0.9%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 7 AI repos, 5 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+tier = "B"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 16/1326 (1.2%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 7 AI repos, 5 files from the largest."
 
 [[candidate]]
 name = "Bouncing motion"
@@ -983,7 +983,7 @@ shipped = "SLOP094"
 regex = '''\banimate-bounce\b|cubic-bezier\([^)]*(?:-0\.|1\.[1-9])'''
 relation = "SLOP094"
 tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 7/1326 (0.5%), verified human 0/1000 (0.0%); CSS: AI 3/97 (3.1%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 56/485 (11.5%). Hits come from 6 AI repos, 5 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 8/1326 (0.6%), verified human 0/1000 (0.0%); CSS: AI 3/97 (3.1%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 56/485 (11.5%). Hits come from 6 AI repos, 5 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
 [[candidate]]
 name = "Auto-scrolling strip"
@@ -1005,7 +1005,7 @@ shipped = "SLOP096"
 regex = '''animation:[^;]*(?:blink|caret|cursor)[^;]*infinite'''
 relation = "SLOP096"
 tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. CSS: AI 2/97 (2.1%), verified human 1/278 (0.4%); HTML: AI 0/32, Design2Code (unverified) 3/485 (0.6%). Hits come from 2 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. CSS: AI 2/97 (2.1%), verified human 2/278 (0.7%); HTML: AI 0/32, Design2Code (unverified) 3/485 (0.6%). Hits come from 2 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
 [[candidate]]
 name = "Hard offset shadow"
@@ -1049,7 +1049,7 @@ shipped = "SLOP100"
 regex = '''\brounded-\w+[^"]*\bborder-[tb]-[48]\b'''
 relation = "SLOP100"
 tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); CSS: AI 0/97 (0.0%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 5/485 (1.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 1/1326 (0.1%), verified human 0/1000 (0.0%); CSS: AI 0/97 (0.0%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 5/485 (1.0%). Hits come from 1 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
 [[candidate]]
 name = "Image under a near-opaque gradient"
@@ -1071,7 +1071,7 @@ shipped = "SLOP102"
 regex = '''\b(?:p|m|gap)-4\b'''
 relation = "SLOP102"
 tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 13/1326 (1.0%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 2/485 (0.4%). Hits come from 8 AI repos, 5 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 10/1326 (0.8%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 2/485 (0.4%). Hits come from 7 AI repos, 4 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
 [[miss]]
 rule = "SLOP011"

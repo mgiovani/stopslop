@@ -59,4 +59,16 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Css, &cases);
     }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { background-image: linear-gradient(rgba(0,0,0,.85), rgba(0,0,0,.85)), url(a.jpg) }", 1),
+                ("a { background: linear-gradient(rgba(0,0,0,.84), rgba(0,0,0,.9)), url(a.jpg) }", 0),
+            ],
+        );
+    }
 }

@@ -1,4 +1,4 @@
-use super::report;
+use super::{motion::motion_prop, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -19,12 +19,11 @@ const MAX_REVEALS: usize = 2;
 const FIX: &str = "show content at once and animate one moment";
 
 fn reveals(element: &Element) -> bool {
-    let hides = |value: &str| {
-        let value = value.replace(char::is_whitespace, "");
-        let opacity = value.split_once("opacity:").map(|(_, rest)| rest);
-        opacity.is_some_and(|o| o.starts_with('0') && !o.starts_with("0."))
-    };
-    element.attr("whileInView").is_some() || element.attr("initial").is_some_and(|a| hides(a.value))
+    let initial = element.attr("initial");
+    let is_hidden = initial.is_some_and(|a| motion_prop(a.value, "opacity") == Some(0.0));
+    // modals and tabs fade out again
+    let is_toggled = element.attr("exit").is_some();
+    element.attr("whileInView").is_some() || is_hidden && !is_toggled
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -40,7 +39,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     fn count(tag: &str, times: usize) -> usize {
         let src = format!("const a = <main>{}</main>;\n", tag.repeat(times));
@@ -58,5 +57,19 @@ mod tests {
             0
         );
         assert_eq!(count("<motion.p initial={false}>x</motion.p>", 3), 0);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <p><m.p initial={{ opacity: 0 }} /><m.p initial={{ opacity: 0 }} /><m.p initial={{ opacity: 0 }} /></p>;", 1),
+                ("const a = <p><m.p initial={{ opacity: 1 }} /><m.p initial={{ opacity: 1 }} /><m.p initial={{ opacity: 1 }} /></p>;", 0),
+                ("const a = <p><m.p initial={{ opacity: 0.5 }} /><m.p initial={{ opacity: 0.5 }} /><m.p initial={{ opacity: 0.5 }} /></p>;", 0),
+                ("const a = <p><m.p initial={{ opacity: 0 }} exit={{ opacity: 0 }} /><m.p initial={{ opacity: 0 }} exit={{ opacity: 0 }} /><m.p initial={{ opacity: 0 }} exit={{ opacity: 0 }} /></p>;", 0),
+            ],
+        );
     }
 }
