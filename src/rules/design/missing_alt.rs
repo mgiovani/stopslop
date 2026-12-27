@@ -54,4 +54,18 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Tsx, &tsx);
     }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<img src=\"/p.jpg\" aria-label=\"Pier\">", 0),
+                ("<img src=\"/p.jpg\" aria-labelledby=\"cap\">", 0),
+                ("<img src=\"/p.jpg\" role=\"presentation\">", 0),
+                ("<img src=\"/p.jpg\" [alt]=\"name\">", 0),
+            ],
+        );
+    }
 }

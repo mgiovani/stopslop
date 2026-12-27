@@ -25,12 +25,7 @@ fn is_filled_later(img: &Element) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for img in style
-        .markup
-        .elements
-        .iter()
-        .filter(|e| e.tag.eq_ignore_ascii_case("img"))
-    {
+    for img in style.markup.elements.iter().filter(|e| e.is(&["img"])) {
         let source = img.attr("src").map_or("", |a| a.value.trim());
         if matches!(source, "" | "#") && !is_filled_later(img) {
             let message = "this image has no source, so it renders broken";
@@ -59,5 +54,18 @@ mod tests {
             ("const a = <img alt=\"Pier\" {...props} />;\n", 0),
         ];
         assert_counts(&RULE, Lang::Tsx, &tsx);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<img srcset=\"/a.jpg 2x\" alt=\"Pier\">", 0),
+                ("<img src=\" \" alt=\"Pier\">", 1),
+                ("<img :src=\"photo\" alt=\"Pier\">", 0),
+            ],
+        );
     }
 }

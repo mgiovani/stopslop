@@ -1,8 +1,9 @@
-use super::report;
+use super::{findings::declared_or_classed, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::Decl;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP124",
@@ -15,30 +16,15 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-const FIX: &str = "use 100%";
+const FIX: &str = "use width: 100% or w-full";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    let sized = style
-        .decls
-        .iter()
-        .filter(|d| matches!(&*d.property, "width" | "min-width"));
-    let declared = sized.filter(|d| d.normalized == "100vw").map(|d| d.start);
-    let utilities = style
-        .class_lists()
-        .flatten()
-        .filter(|t| t.utility == "w-screen")
-        .map(|t| t.start);
-    for start in declared.chain(utilities) {
-        report(
-            rule,
-            ctx,
-            style,
-            start,
-            "100vw includes the scrollbar, so the page scrolls sideways",
-            FIX,
-            out,
-        );
+    let is_declared =
+        |d: &Decl| matches!(&*d.property, "width" | "min-width") && d.normalized == "100vw";
+    for (start, _) in declared_or_classed(style, is_declared, |t| t.utility == "w-screen") {
+        let message = "100vw includes the scrollbar, so the page scrolls sideways";
+        report(rule, ctx, style, start, message, FIX, out);
     }
 }
 
@@ -56,5 +42,10 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Css, &cases);
         assert_class_counts(&RULE, &[("w-screen", 1), ("w-full", 0)]);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(&RULE, Lang::Css, &[("a { min-width: 100vw }", 1)]);
     }
 }

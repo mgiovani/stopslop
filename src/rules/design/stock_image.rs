@@ -55,4 +55,16 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Html, &cases);
     }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[(
+                "<img src=\"https://images.pexels.com/photos/1.jpg\" alt=\"\">",
+                1,
+            )],
+        );
+    }
 }

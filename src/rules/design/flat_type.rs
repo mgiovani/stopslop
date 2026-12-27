@@ -41,7 +41,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     fn count(sizes: &[&str]) -> usize {
         let rule = |s: &&str| format!("a {{ font-size: {s} }}\n");
@@ -55,5 +55,20 @@ mod tests {
         assert_eq!(count(&["13px", "14px", "15px", "1rem", "32px"]), 0);
         assert_eq!(count(&["13px", "14px", "15px", "15px", "15px"]), 0);
         assert_eq!(count(&["90%", "110%", "1vw", "2vw", "3vw"]), 0);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a { font-size: 13px } a { font-size: 14px } a { font-size: 15px } a { font-size: 16px }", 0),
+                ("a { font-size: 13px } a { font-size: 14px } a { font-size: 15px } a { font-size: 16px } a { font-size: 1rem }", 0),
+                ("a { font-size: 12px } a { font-size: 13px } a { font-size: 14px } a { font-size: 15px } a { font-size: 17.9px }", 1),
+                ("a { font-size: 12px } a { font-size: 13px } a { font-size: 14px } a { font-size: 15px } a { font-size: 18px }", 0),
+                ("a { font-size: 0 } a { font-size: 13px } a { font-size: 14px } a { font-size: 15px } a { font-size: 16px }", 0),
+            ],
+        );
     }
 }

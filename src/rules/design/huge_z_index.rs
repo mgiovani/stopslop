@@ -15,7 +15,8 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-const MIN_LAYER: u32 = 100;
+// the stock toast sits at 100
+const MAX_LAYER: u32 = 100;
 const FIX: &str = "name a few layers and give each a small number";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
@@ -25,7 +26,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             .utility
             .strip_prefix("z-[")
             .and_then(|z| z.strip_suffix(']'));
-        if layer.is_some_and(|z| z.parse::<u32>().is_ok_and(|z| z >= MIN_LAYER)) {
+        if layer.is_some_and(|z| z.parse::<u32>().is_ok_and(|z| z > MAX_LAYER)) {
             let message = format!("{} tries to outbid every layer", token.text);
             report(rule, ctx, style, token.start, message, FIX, out);
         }
@@ -35,13 +36,26 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     #[test]
     fn flags_layers_far_above_the_scale() {
-        for (class, count) in [("z-[100]", 1), ("z-[9999]", 1), ("z-[60]", 0), ("z-50", 0)] {
+        for (class, count) in [("z-[101]", 1), ("z-[9999]", 1), ("z-[60]", 0), ("z-50", 0)] {
             let src = format!("const a = <p className=\"{class}\" />;\n");
             assert_eq!(lint(&RULE, Lang::Tsx, &src).len(), count, "{class}");
         }
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <p className=\"z-[100]\" />;", 0),
+                ("const a = <p className=\"z-[101]\" />;", 1),
+                ("const a = <p className=\"z-[9999]\" />;", 1),
+            ],
+        );
     }
 }

@@ -1,8 +1,9 @@
-use super::report;
+use super::{findings::declared_or_classed, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::Decl;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP113",
@@ -19,16 +20,8 @@ const FIX: &str = "align it to the start";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    let aligned = style.decls.iter().filter(|d| d.property == "text-align");
-    let declared = aligned
-        .filter(|d| d.normalized.starts_with("justify"))
-        .map(|d| d.start);
-    let utilities = style
-        .class_lists()
-        .flatten()
-        .filter(|t| t.utility == "text-justify")
-        .map(|t| t.start);
-    for start in declared.chain(utilities) {
+    let is_declared = |d: &Decl| d.property == "text-align" && d.normalized.starts_with("justify");
+    for (start, _) in declared_or_classed(style, is_declared, |t| t.utility == "text-justify") {
         let message = "justified text opens uneven gaps between words";
         report(rule, ctx, style, start, message, FIX, out);
     }
@@ -48,5 +41,15 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Css, &cases);
         assert_class_counts(&RULE, &[("text-justify", 1), ("justify-between", 0)]);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(&RULE, Lang::Css, &[("p { text-align: justify-all }", 1)]);
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[("<p class=\"md:text-justify\">x</p>", 1)],
+        );
     }
 }

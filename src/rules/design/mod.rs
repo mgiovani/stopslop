@@ -14,6 +14,7 @@ pub mod default_font;
 pub mod edge_bar;
 pub mod emoji_icon;
 pub mod endless_animation;
+mod findings;
 pub mod flat_spacing;
 pub mod flat_type;
 pub mod frosted_glass;

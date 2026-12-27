@@ -57,4 +57,24 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Html, &cases);
     }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<p class=\"text-3xl font-serif italic\">x</p>", 1),
+                ("<p class=\"text-4xl font-serif italic\">x</p>", 1),
+                ("<p class=\"text-6xl font-serif italic\">x</p>", 1),
+                ("<p class=\"text-7xl font-serif italic\">x</p>", 1),
+                ("<p class=\"text-8xl font-serif italic\">x</p>", 1),
+                ("<p class=\"text-9xl font-serif italic\">x</p>", 1),
+                ("<p class=\"text-2xl font-serif italic\">x</p>", 0),
+                ("<h2 class=\"font-serif italic\">x</h2>", 1),
+                ("<h3 class=\"font-serif italic\">x</h3>", 0),
+                ("<h1 class=\"font-serif hover:italic\">x</h1>", 0),
+            ],
+        );
+    }
 }

@@ -41,11 +41,32 @@ pub struct Markup<'a> {
     pub texts: Vec<Text<'a>>,
 }
 
+// Vue, Alpine and Angular bind attributes
+fn bound_name(name: &str) -> &str {
+    if let Some(inner) = name.strip_prefix('[').and_then(|n| n.strip_suffix(']')) {
+        return inner.strip_prefix("attr.").unwrap_or(inner);
+    }
+    let prefixes = [":", "v-bind:", "x-bind:"];
+    let bound = prefixes.iter().find_map(|p| name.strip_prefix(p));
+    bound.unwrap_or(name)
+}
+
+impl Text<'_> {
+    // source indentation renders as one space
+    pub fn rendered_chars(&self) -> usize {
+        let words = self.text.split_whitespace();
+        words
+            .map(|w| w.chars().count() + 1)
+            .sum::<usize>()
+            .saturating_sub(1)
+    }
+}
+
 impl<'a> Element<'a> {
     pub fn attr(&self, name: &str) -> Option<&Attr<'a>> {
         self.attrs
             .iter()
-            .find(|a| a.name.eq_ignore_ascii_case(name))
+            .find(|a| bound_name(a.name).eq_ignore_ascii_case(name))
     }
 
     pub fn is(&self, tags: &[&str]) -> bool {
@@ -249,6 +270,29 @@ mod tests {
             assert_eq!(markup.own_texts(0).count(), 3);
             assert_eq!(markup.texts_within(1).len(), 1);
         });
+    }
+
+    #[test]
+    fn template_bindings_count_as_the_attribute_they_set() {
+        for name in [
+            ":alt",
+            "v-bind:alt",
+            "x-bind:alt",
+            "[alt]",
+            "[attr.alt]",
+            "ALT",
+        ] {
+            assert!(
+                super::bound_name(name).eq_ignore_ascii_case("alt"),
+                "{name}"
+            );
+        }
+        for name in ["data-alt", "alt:x", "[alt", "@alt"] {
+            assert!(
+                !super::bound_name(name).eq_ignore_ascii_case("alt"),
+                "{name}"
+            );
+        }
     }
 
     #[test]
