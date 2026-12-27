@@ -7,7 +7,7 @@ use crate::{
     paths,
     registry::RULES,
     rules::artifact::fence,
-    style::StyleDoc,
+    style::{CssFile, StyleDoc},
     suppress,
 };
 use std::cell::RefCell;
@@ -164,6 +164,9 @@ pub fn lint_file(
     if lang.is_prose() {
         return lint_prose(display_path, source, lang, settings);
     }
+    if lang == Lang::Css {
+        return lint_css(display_path, source, settings);
+    }
     if lang.is_image() {
         debug_assert!(false, "lint_file called with Lang::Image; use lint_image");
         return Vec::new();
@@ -179,9 +182,7 @@ pub fn lint_file(
     };
     // error nodes are normal for pasted code
     let (comments, strings, index) = context::extract(&tree, source, lang);
-    let style = wants_style(settings, lang)
-        .then(|| StyleDoc::for_code(lang, &index, source, &strings))
-        .flatten();
+    let style = wants_style(settings, lang).then(|| StyleDoc::from_jsx(&index, source, &strings));
     let is_test = paths::is_test_path(&display_path);
     let is_stub = display_path.ends_with(".pyi");
     let ctx = LintContext {
@@ -197,6 +198,27 @@ pub fn lint_file(
         prose: None,
         image: None,
         style: style.as_ref(),
+        natlangs: &settings.natlangs,
+    };
+    run_rules(&ctx, settings)
+}
+
+fn lint_css(display_path: String, source: &str, settings: &Settings) -> Vec<Diagnostic> {
+    let file = CssFile::parse(source);
+    let is_test = paths::is_test_path(&display_path);
+    let ctx = LintContext {
+        display_path,
+        source,
+        index: None,
+        lang: Lang::Css,
+        comments: &file.comments,
+        strings: &file.strings,
+        is_test_path: is_test,
+        is_stub_file: false,
+        deps: None,
+        prose: None,
+        image: None,
+        style: Some(&file.style),
         natlangs: &settings.natlangs,
     };
     run_rules(&ctx, settings)

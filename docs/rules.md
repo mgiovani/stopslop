@@ -174,10 +174,9 @@ and `.js`. In
 `.html` that includes markup the prose rules skip, such as `<svg>`,
 `<template>`, `<pre>` and `<code>`. One
 `StyleDoc` per file holds the declarations and the utility-class lists, so a
-rule never re-parses a stylesheet. SCSS parses with the plain CSS grammar:
-nesting and plain declarations work, but `$variables` and `@include` can hide a
-neighboring declaration. Minified files (`.min.css`, `.min.js`) are skipped. A suppression directive works in
-`/* */` inside a `.css` file, in a `//` comment that opens its line in a `.scss`
+rule never re-parses a stylesheet. SCSS nesting, mixins and interpolation are
+read, but a `$variable` is never resolved to its value. Minified files (`.min.css`, `.min.js`) are skipped. A suppression directive works in
+`/* */` inside a `.css` file, in a `//` comment in a `.scss`
 file, and in an HTML comment for `.html`; a `/* */` comment inside a `<style>`
 body is not read as a directive.
 

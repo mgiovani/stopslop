@@ -120,8 +120,9 @@ pub fn extract<'t, 'a>(
             &["line_comment", "block_comment"],
             &["string_literal", "raw_string_literal"],
         ),
-        Lang::Css => (&["comment"], &["string_value"]),
-        Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Image => (&[], &[]),
+        Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Css | Lang::Image => {
+            (&[], &[])
+        }
     };
 
     let mut index = NodeIndex {
@@ -163,40 +164,7 @@ pub fn extract<'t, 'a>(
         }
         true
     });
-    if lang == Lang::Css {
-        let block_comments = comments.len();
-        let line_comments = scss_line_comments(source, &comments[..block_comments]);
-        comments.extend(line_comments);
-    }
     (comments, strings, index)
-}
-
-// tree-sitter-css lacks line comments
-fn scss_line_comments<'a>(source: &'a str, block_comments: &[TextNode<'a>]) -> Vec<TextNode<'a>> {
-    let mut out = Vec::new();
-    let mut offset = 0;
-    for (i, line) in source.split_inclusive('\n').enumerate() {
-        let trimmed = line.trim_start();
-        let lead = line.len() - trimmed.len();
-        let inside_block = {
-            let at = offset + lead;
-            let i = block_comments.partition_point(|c| c.start_byte <= at);
-            i > 0 && at < block_comments[i - 1].end_byte
-        };
-        if trimmed.starts_with("//") && !inside_block {
-            let text = trimmed.trim_end();
-            out.push(TextNode {
-                text,
-                start_byte: offset + lead,
-                end_byte: offset + lead + text.len(),
-                line: i + 1,
-                col: line[..lead].chars().count() + 1,
-                is_doc: false,
-            });
-        }
-        offset += line.len();
-    }
-    out
 }
 
 pub(crate) fn walk_tree<'t>(c: &mut TreeCursor<'t>, f: &mut impl FnMut(Node<'t>) -> bool) {
@@ -246,8 +214,9 @@ pub(crate) fn is_doc_comment(lang: Lang, text: &str) -> bool {
                 || text.starts_with("/**")
                 || text.starts_with("/*!")
         }
-        Lang::Css => false,
-        Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Image => false,
+        Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Html | Lang::Css | Lang::Image => {
+            false
+        }
     }
 }
 
@@ -319,37 +288,6 @@ mod tests {
                 assert_eq!(index.has_comment_child(n), direct, "{lang:?} {n:?}");
             }
         }
-    }
-
-    fn css_comments(src: &str) -> Vec<String> {
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(Lang::Css))
-            .unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, _, _) = extract(&tree, src, Lang::Css);
-        comments.iter().map(|c| c.text.to_string()).collect()
-    }
-
-    #[test]
-    fn scss_line_comments_are_extracted_for_suppression() {
-        let src = "// ai-slop-ignore SLOP053\n  // second\na { color: red }\n";
-        let mut p = Parser::new();
-        p.set_language(&crate::lang::ts_language(Lang::Css))
-            .unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (comments, _, _) = extract(&tree, src, Lang::Css);
-        let found: Vec<_> = comments.iter().map(|c| (c.line, c.col, c.text)).collect();
-        assert!(found.contains(&(1, 1, "// ai-slop-ignore SLOP053")));
-        assert!(found.contains(&(2, 3, "// second")));
-    }
-
-    #[test]
-    fn a_double_slash_line_inside_a_block_comment_is_not_a_scss_comment() {
-        let src = "/*\n// ai-slop-ignore SLOP053\n*/\n// real\na { color: red }\n";
-        assert_eq!(
-            css_comments(src),
-            ["/*\n// ai-slop-ignore SLOP053\n*/", "// real"]
-        );
     }
 
     #[test]
