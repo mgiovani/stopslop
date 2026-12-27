@@ -89,6 +89,15 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::design::default_font::RULE,       // SLOP070
     &crate::rules::design::spaced_caps::RULE,        // SLOP071
     &crate::rules::design::tiny_text::RULE,          // SLOP072
+    &crate::rules::design::nested_cards::RULE,       // SLOP073
+    &crate::rules::design::identical_cards::RULE,    // SLOP074
+    &crate::rules::design::skipped_heading::RULE,    // SLOP075
+    &crate::rules::design::icon_tile::RULE,          // SLOP076
+    &crate::rules::design::title_pill::RULE,         // SLOP077
+    &crate::rules::design::numbered_label::RULE,     // SLOP078
+    &crate::rules::design::repeated_text::RULE,      // SLOP079
+    &crate::rules::design::clipped_popover::RULE,    // SLOP080
+    &crate::rules::design::unpadded_box::RULE,       // SLOP081
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,

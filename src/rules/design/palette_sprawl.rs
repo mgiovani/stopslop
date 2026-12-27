@@ -16,7 +16,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-const HUES: [&str; 17] = [
+pub(crate) const HUES: [&str; 17] = [
     "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
     "indigo", "violet", "purple", "fuchsia", "pink", "rose",
 ];

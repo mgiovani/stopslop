@@ -78,7 +78,7 @@ impl<'a> CssDoc<'a> {
 impl<'a> StyleDoc<'a> {
     pub fn from_html(doc: &ProseDoc<'a>, source: &'a str) -> Self {
         let mut sheet = Sheet::default();
-        for &(start, end) in &doc.style_ranges {
+        for &(start, end) in &doc.style.stylesheets {
             scan(source, start..end, "", 0, &mut sheet);
         }
         let markup = html_markup(doc, source, &mut sheet);

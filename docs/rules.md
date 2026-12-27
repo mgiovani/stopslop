@@ -128,6 +128,15 @@ file under `[per-file-ignores]`. A file that has to stay long takes
 | SLOP070 | design | Default generated font | B, on | CSS, SCSS, HTML | en, pt-BR | A `font-family`, `font` or `--font-*` declaration whose first family is Fraunces, JetBrains Mono, Cormorant Garamond or Manrope (variable versions included). Inter is left out: human sites use it too often. Fallback positions, `@font-face` blocks and font stylesheet URLs are not read. One finding per file |
 | SLOP071 | design | Spaced uppercase label | B, on | JSX, TSX, HTML | en, pt-BR | One class list with `uppercase` and `tracking-wider`, `tracking-widest` or an arbitrary `tracking-[…em]` of 0.05em or more. A list that also holds `normal-case` stays quiet |
 | SLOP072 | design | Tiny arbitrary text | B, on | JSX, TSX, HTML | en, pt-BR | An arbitrary `text-[…px]` or `text-[…rem]` size below 12px, with or without a line height (`text-[10px]/4`). Scale steps such as `text-xs`, CSS `font-size` and `text-[0px]` stay quiet |
+| SLOP073 | design | Nested cards | B, on | JSX, TSX, HTML | en, pt-BR | A card inside a card, reported once per outer card. A card is a `Card` component, or an element whose resting classes round it, draw a border or shadow and pad it by 12px or more. Tinted notices (`bg-red-50`) and links, buttons and inline tags are not cards |
+| SLOP074 | design | Row of identical cards | B, on | JSX, TSX, HTML | en, pt-BR | Three sibling cards in a row written out with the same tag and the same classes. Cards rendered from a `map` count once |
+| SLOP075 | design | Skipped heading level | B, on | JSX, TSX | en, pt-BR | A heading two or more levels below the one before it in the same component, such as `h1` then `h3`. HTML is left out: human pages skip levels too often for the rule to separate |
+| SLOP076 | design | Icon tile above a heading | B, on | JSX, TSX, HTML | en, pt-BR | A rounded, filled square of 32 to 80px that holds one icon and nothing else, directly before a heading or `CardTitle`. Circles stay quiet |
+| SLOP077 | design | Pill above the page title | C, off | JSX, TSX, HTML | en, pt-BR | A `rounded-full` label with padding and `text-xs` or `text-sm`, directly before the `h1`. Uppercase pills are left to SLOP071 |
+| SLOP078 | design | Numbered section labels | C, off | JSX, TSX, HTML | en, pt-BR | Two or more elements whose whole text is `01`, `02` and so on. Reported once per file |
+| SLOP079 | design | Text repeated inside one card | C, off | JSX, TSX, HTML | en, pt-BR | The same label of four characters or more, alone in its element, three times inside one card |
+| SLOP080 | design | Popover clipped by its container | C, off | JSX, TSX, HTML | en, pt-BR | An `absolute` element placed at `top-full`, `bottom-full`, `left-full` or `right-full` inside an `overflow-hidden` or `overflow-clip` ancestor |
+| SLOP081 | design | Boxed text without padding | C, off | JSX, TSX, HTML | en, pt-BR | Text written directly in a rounded element with a fill or border and no padding or size utility at any breakpoint |
 | OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Tool directives (`/** @type`, `//export`), license headers, `# Safety` sections and generated files are exempt |
 | OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Shebangs, linter and compiler directives, `SAFETY:` notes, license headers, PEP 723 script blocks, cgo preambles, Go example `Output:` blocks and generated files are exempt |
 | OPN003 | opinionated | File over 300 lines | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A file with more than 300 lines, blank lines included. Rust's inline `#[cfg(test)]` modules do not count, and generated files are exempt. For another cap, use a `max-lines` [custom rule](configuration.md#file-rules) |
@@ -173,20 +182,21 @@ The `design` group reads three places a generated UI keeps its styling:
 and `.js`. In
 `.html` that includes markup the prose rules skip, such as `<svg>`,
 `<template>`, `<pre>` and `<code>`. One
-`StyleDoc` per file holds the declarations and the utility-class lists, so a
-rule never re-parses a stylesheet. SCSS nesting, mixins and interpolation are
+`StyleDoc` per file holds the declarations and an element tree with classes,
+attributes and text, so a rule never re-parses a file. SCSS nesting, mixins and interpolation are
 read, but a `$variable` is never resolved to its value. Minified files (`.min.css`, `.min.js`) are skipped. A suppression directive works in
 `/* */` inside a `.css` file, in a `//` comment in a `.scss`
 file, and in an HTML comment for `.html`; a `/* */` comment inside a `<style>`
 body is not read as a directive.
 
-SLOP052, SLOP053, SLOP055, SLOP056, SLOP063 to SLOP067 and SLOP070 to SLOP072 are Tier B and on by
-default: they fire on files from AI app builders and almost never on verified
-human ones. The verified human stylesheets are mostly library and highlighting
-themes, so the CSS rates rest on a thin baseline. The newer fonts SLOP070 names
-postdate most of the human pages, so part of their rarity there is age. SLOP054
-stays Tier C and opt-in (`--extend-select SLOP054`). `bench/candidates.toml`
-holds the measured rates.
+The Tier B design rules are on by default: they fire on files from AI app
+builders and almost never on verified human ones. The verified human stylesheets
+are mostly library and highlighting themes, so the CSS rates rest on a thin
+baseline. The newer fonts SLOP070 names postdate most of the human pages, so
+part of their rarity there is age. The Tier C ones name a tell that is too rare,
+or too common in human code, to separate the two. They stay opt-in:
+`--extend-select SLOP077` adds one, and `--extend-select design` adds the whole
+group. `bench/candidates.toml` holds the measured rates.
 
 Findings that have one concrete replacement print it on a second line:
 
