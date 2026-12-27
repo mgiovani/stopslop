@@ -41,7 +41,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         );
         report(rule, ctx, style, d.start, message, FIX, out);
     }
-    for list in &style.class_lists {
+    for list in style.class_lists() {
         if let Some((from, rest)) = palette_pair(list) {
             let message = format!(
                 "{} into {} runs between purple, violet or indigo and a neighboring hue",

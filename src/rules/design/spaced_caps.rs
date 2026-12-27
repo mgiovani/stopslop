@@ -30,7 +30,7 @@ fn is_wide(utility: &str) -> bool {
 // shortcut: merges ternary branches; split lists per string
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for list in &style.class_lists {
+    for list in style.class_lists() {
         let has = |utility| list.iter().any(|t| t.utility == utility);
         if !has("uppercase") || has("normal-case") {
             continue;

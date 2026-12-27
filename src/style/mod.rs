@@ -1,12 +1,15 @@
 mod classes;
 mod css;
+mod html;
 mod jsx;
+mod markup;
 
 use crate::context::{NodeIndex, TextNode};
 use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
-use classes::{class_tokens, has_template_syntax, strings_within, unquote};
-use css::{html_attribute, scan, Sheet};
-use jsx::jsx_style_object;
+use css::{scan, Sheet};
+use html::html_markup;
+use jsx::jsx_markup;
+pub use markup::{Attr, Element, Markup, Text};
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -29,11 +32,13 @@ pub struct ClassToken<'a> {
     pub start: usize,
     pub variant: &'a str,
     pub utility: &'a str,
+    // which string: branches of a condition differ
+    pub literal: usize,
 }
 
 pub struct StyleDoc<'a> {
     pub decls: Vec<Decl<'a>>,
-    pub class_lists: Vec<Vec<ClassToken<'a>>>,
+    pub markup: Markup<'a>,
     source: &'a str,
     line_starts: Vec<usize>,
     col_memo: ColumnMemo,
@@ -50,7 +55,7 @@ impl<'a> CssDoc<'a> {
         let mut sheet = Sheet::default();
         scan(source, 0..source.len(), "", 0, &mut sheet);
         let line_starts = compute_line_starts(source);
-        let style = StyleDoc::finish(source, sheet.decls, Vec::new(), line_starts);
+        let style = StyleDoc::finish(source, sheet.decls, Markup::default(), line_starts);
         let text_node = |span: &Range<usize>| {
             let (line, col) = style.line_col(span.start);
             TextNode {
@@ -76,56 +81,35 @@ impl<'a> StyleDoc<'a> {
         for &(start, end) in &doc.style_ranges {
             scan(source, start..end, "", 0, &mut sheet);
         }
-        let mut class_lists = Vec::new();
-        let visible = doc.attr_values.iter().map(|a| a.start_byte..a.end_byte);
-        let hidden = doc.hidden_style_attrs.iter().map(|&(s, e)| s..e);
-        for span in visible.chain(hidden) {
-            html_attribute(source, span, &mut sheet, &mut class_lists);
-        }
-        Self::finish(
-            source,
-            sheet.decls,
-            class_lists,
-            compute_line_starts(source),
-        )
+        let markup = html_markup(doc, source, &mut sheet);
+        Self::finish(source, sheet.decls, markup, compute_line_starts(source))
     }
 
     pub fn from_jsx(index: &NodeIndex<'_>, source: &'a str, strings: &[TextNode<'a>]) -> Self {
         let mut decls = Vec::new();
-        let mut class_lists = Vec::new();
-        for attr in index.nodes(&["jsx_attribute"]) {
-            let Some(name) = attr.named_child(0).map(|n| &source[n.byte_range()]) else {
-                continue;
-            };
-            match name {
-                "className" | "class" => {
-                    let tokens = strings_within(strings, &attr)
-                        .filter(|s| !has_template_syntax(s.text))
-                        .flat_map(|s| class_tokens(unquote(s.text), s.start_byte + 1))
-                        .collect();
-                    class_lists.push(tokens);
-                }
-                "style" => jsx_style_object(&attr, source, &mut decls),
-                _ => {}
-            }
-        }
-        Self::finish(source, decls, class_lists, compute_line_starts(source))
+        let markup = jsx_markup(index, source, strings, &mut decls);
+        Self::finish(source, decls, markup, compute_line_starts(source))
     }
 
     fn finish(
         source: &'a str,
         mut decls: Vec<Decl<'a>>,
-        class_lists: Vec<Vec<ClassToken<'a>>>,
+        markup: Markup<'a>,
         line_starts: Vec<usize>,
     ) -> Self {
         decls.sort_by_key(|d| d.block);
         StyleDoc {
             decls,
-            class_lists,
+            markup,
             source,
             line_starts,
             col_memo: ColumnMemo::default(),
         }
+    }
+
+    pub fn class_lists(&self) -> impl Iterator<Item = &[ClassToken<'a>]> {
+        let lists = self.markup.elements.iter().map(|e| &*e.classes);
+        lists.filter(|list| !list.is_empty())
     }
 
     pub fn blocks(&self) -> impl Iterator<Item = &[Decl<'a>]> {
@@ -168,6 +152,10 @@ mod tests {
 
     fn css(src: &str) -> StyleDoc<'_> {
         CssDoc::parse(src).style
+    }
+
+    fn class_list<'d, 'a>(doc: &'d StyleDoc<'a>, n: usize) -> &'d [ClassToken<'a>] {
+        doc.class_lists().nth(n).unwrap()
     }
 
     fn html(src: &str) -> StyleDoc<'_> {
@@ -301,9 +289,9 @@ mod tests {
             "<p style=\"color: red; background: url(a;b)\" class=\"md:hover:p-4 !m-2\">x</p>\n";
         let doc = html(src);
         assert_eq!(pairs(&doc), [("color", "red"), ("background", "url(a;b)")]);
-        let tokens: Vec<_> = doc.class_lists[0].iter().map(|t| t.text).collect();
+        let tokens: Vec<_> = class_list(&doc, 0).iter().map(|t| t.text).collect();
         assert_eq!(tokens, ["md:hover:p-4", "!m-2"]);
-        let t = doc.class_lists[0][1];
+        let t = class_list(&doc, 0)[1];
         assert_eq!(&src[t.start..t.start + 4], "!m-2");
     }
 
@@ -311,7 +299,7 @@ mod tests {
     fn html_template_syntax_in_style_is_skipped() {
         let doc = html("<p style=\"color: {{ c }}\" class=\"a {{ b }} c\">x</p>\n");
         assert!(doc.decls.is_empty());
-        let tokens: Vec<_> = doc.class_lists[0].iter().map(|t| t.text).collect();
+        let tokens: Vec<_> = class_list(&doc, 0).iter().map(|t| t.text).collect();
         assert_eq!(tokens, ["a", "b", "c"]);
     }
 
@@ -334,10 +322,10 @@ mod tests {
     fn jsx_class_lists_read_every_string_and_skip_interpolation() {
         let src = "const a = <p className={cn(\"bg-clip-text\", x && 'text-transparent', `a ${b}`)} />;\nconst b = <i className=\"p-4\" />;\n";
         let doc = tsx(src);
-        let first: Vec<_> = doc.class_lists[0].iter().map(|t| t.text).collect();
+        let first: Vec<_> = class_list(&doc, 0).iter().map(|t| t.text).collect();
         assert_eq!(first, ["bg-clip-text", "text-transparent"]);
-        assert_eq!(doc.class_lists[1][0].text, "p-4");
-        let t = doc.class_lists[0][0];
+        assert_eq!(class_list(&doc, 1)[0].text, "p-4");
+        let t = class_list(&doc, 0)[0];
         assert_eq!(&src[t.start..t.start + 12], "bg-clip-text");
     }
 
@@ -352,7 +340,7 @@ mod tests {
     #[test]
     fn spaces_around_the_equals_sign_do_not_drop_the_attribute() {
         let doc = html("<p class = \"a b\" style = 'color: red'>x</p>\n");
-        let tokens: Vec<_> = doc.class_lists[0].iter().map(|t| t.text).collect();
+        let tokens: Vec<_> = class_list(&doc, 0).iter().map(|t| t.text).collect();
         assert_eq!(tokens, ["a", "b"]);
         assert_eq!(pairs(&doc), [("color", "red")]);
     }
@@ -400,7 +388,7 @@ mod tests {
     #[test]
     fn class_tokens_carry_their_variant_and_utility() {
         let doc = html("<p class=\"md:hover:!bg-violet-600 plain\">x</p>\n");
-        let [first, second] = doc.class_lists[0][..] else {
+        let [first, second] = class_list(&doc, 0)[..] else {
             panic!("two tokens")
         };
         assert_eq!(
