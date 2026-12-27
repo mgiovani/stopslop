@@ -1,0 +1,23 @@
+.title {
+  letter-spacing: -0.02em;
+  font-size: 48px;
+}
+.story {
+  text-align: start;
+  max-width: 68ch;
+}
+.nav a:hover {
+  text-decoration: underline;
+}
+.field:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #06c;
+}
+.shell {
+  height: 100dvh;
+  width: 100%;
+}
+.a { font-size: 13px; }
+.b { font-size: 14px; }
+.c { font-size: 15px; }
+.d { font-size: 16px; }

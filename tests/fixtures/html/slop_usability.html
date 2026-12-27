@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Harbor tide tables</title>
+<meta name="viewport" content="width=device-width, user-scalable=no"> <!-- expect: SLOP125 -->
+<style>
+.a { font-size: 13px; }
+.b { font-size: 14px; }
+.c { font-size: 15px; }
+.d { font-size: 16px; }
+.e { font-size: 18px; } /* expect: SLOP108 */
+</style>
+</head>
+<body class="h-screen"> <!-- expect: SLOP123 -->
+<h1 class="text-7xl">Tide tables for every small harbor on the coast</h1> <!-- expect: SLOP106 -->
+<h2>Tides, <em class="font-serif italic">simply</em></h2> <!-- expect: SLOP107 -->
+<p class="uppercase">Every small harbor on the coast keeps its own tide table, copied by hand each spring from the port office.</p> <!-- expect: SLOP109 -->
+<p class="tracking-[-0.08em]">Neap tide</p> <!-- expect: SLOP110 -->
+<p class="leading-tight">Every small harbor on the coast keeps its own tide table, copied by hand each spring from the port office.</p> <!-- expect: SLOP111 -->
+<p class="tracking-wide">Every small harbor on the coast keeps its own tide table, copied by hand each spring from the port office.</p> <!-- expect: SLOP112 -->
+<p class="text-justify">Spring tide</p> <!-- expect: SLOP113 -->
+<p class="max-w-[96ch]">Slack water</p> <!-- expect: SLOP114 -->
+<a class="hover:font-bold" href="/dover">Dover</a> <!-- expect: SLOP115 -->
+<img src="" alt="Pier"> <!-- expect: SLOP116 -->
+<img src="/pier.jpg"> <!-- expect: SLOP117 -->
+<button><svg></svg></button> <!-- expect: SLOP118 -->
+<div onclick="show()">Show the table</div> <!-- expect: SLOP119 -->
+<a class="focus:outline-none" href="/hythe">Hythe</a> <!-- expect: SLOP120 -->
+<div class="w-screen">Map</div> <!-- expect: SLOP124 -->
+<img src="https://picsum.photos/400" alt="Pier"> <!-- expect: SLOP126 -->
+</body>
+</html>

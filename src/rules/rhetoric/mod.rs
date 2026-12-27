@@ -9,3 +9,4 @@ pub mod parallelism;
 pub mod promo;
 pub mod puffery;
 pub mod recap;
+pub mod theater;
