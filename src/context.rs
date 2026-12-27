@@ -20,7 +20,7 @@ pub struct TextNode<'a> {
 pub struct LintContext<'a> {
     pub display_path: String,
     pub source: &'a str,
-    pub index: Option<&'a NodeIndex<'a>>, // None for prose langs (no tree)
+    pub index: Option<&'a NodeIndex<'a>>, // Some only for tree-sitter langs
     pub lang: Lang,
     pub comments: &'a [TextNode<'a>],
     pub strings: &'a [TextNode<'a>],

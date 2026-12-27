@@ -7,7 +7,7 @@ use crate::{
     paths,
     registry::RULES,
     rules::artifact::fence,
-    style::{CssFile, StyleDoc},
+    style::{CssDoc, StyleDoc},
     suppress,
 };
 use std::cell::RefCell;
@@ -204,21 +204,21 @@ pub fn lint_file(
 }
 
 fn lint_css(display_path: String, source: &str, settings: &Settings) -> Vec<Diagnostic> {
-    let file = CssFile::parse(source);
+    let doc = CssDoc::parse(source);
     let is_test = paths::is_test_path(&display_path);
     let ctx = LintContext {
         display_path,
         source,
         index: None,
         lang: Lang::Css,
-        comments: &file.comments,
-        strings: &file.strings,
+        comments: &doc.comments,
+        strings: &doc.strings,
         is_test_path: is_test,
         is_stub_file: false,
         deps: None,
         prose: None,
         image: None,
-        style: Some(&file.style),
+        style: Some(&doc.style),
         natlangs: &settings.natlangs,
     };
     run_rules(&ctx, settings)

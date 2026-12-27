@@ -4,7 +4,7 @@ use crate::image::ImageDoc;
 use crate::lang::{ts_language, Lang, NatLang, ALL_NATLANGS};
 use crate::prose::ProseDoc;
 use crate::registry::RuleDef;
-use crate::style::{CssFile, StyleDoc};
+use crate::style::{CssDoc, StyleDoc};
 use tree_sitter::Parser;
 
 pub(crate) fn lint(rule: &'static RuleDef, lang: Lang, src: &str) -> Vec<Diagnostic> {
@@ -44,11 +44,11 @@ pub(crate) fn with_context<R>(lang: Lang, src: &str, f: impl FnOnce(LintContext)
         return with_prose_context(lang, src, f);
     }
     if lang == Lang::Css {
-        let file = CssFile::parse(src);
+        let doc = CssDoc::parse(src);
         return f(LintContext {
-            comments: &file.comments,
-            strings: &file.strings,
-            style: Some(&file.style),
+            comments: &doc.comments,
+            strings: &doc.strings,
+            style: Some(&doc.style),
             ..bare_context(lang, src)
         });
     }
