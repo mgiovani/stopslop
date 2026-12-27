@@ -1,7 +1,9 @@
 mod convert;
+mod palette;
 mod parse;
 
-pub use convert::hsl;
+pub use convert::{contrast, hsl};
+pub use palette::tailwind;
 pub use parse::parse_hsl_triplet;
 
 use parse::{function_args, parse_hex, parse_hsl, parse_oklab, parse_oklch, parse_rgb};
