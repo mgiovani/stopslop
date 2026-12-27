@@ -1,8 +1,131 @@
-use super::classes::has_template_syntax;
+use super::classes::{class_tokens, has_template_syntax, strings_within, unquote};
 use super::css::{lowercase, INLINE};
+use super::markup::{Attr, Element, Markup, Text};
 use super::Decl;
+use crate::context::{NodeIndex, TextNode};
 use std::borrow::Cow;
 use tree_sitter::Node;
+
+const ELEMENT_KINDS: [&str; 3] = [
+    "jsx_element",
+    "jsx_self_closing_element",
+    // alone only where the parser gave up
+    "jsx_opening_element",
+];
+
+pub(super) fn jsx_markup<'a>(
+    index: &NodeIndex<'_>,
+    source: &'a str,
+    strings: &[TextNode<'a>],
+    decls: &mut Vec<Decl<'a>>,
+) -> Markup<'a> {
+    let mut elements: Vec<Element> = Vec::new();
+    let mut texts = Vec::new();
+    for node in index.nodes(&ELEMENT_KINDS) {
+        // the opening tag of the element just read
+        if elements
+            .last()
+            .is_some_and(|e| e.start == node.start_byte())
+        {
+            continue;
+        }
+        let open = node.child_by_field_name("open_tag").unwrap_or(node);
+        elements.push(element(&node, &open, source, strings, decls));
+        if node.kind() == "jsx_element" {
+            push_texts(&node, source, &mut texts);
+        }
+    }
+    texts.sort_by_key(|t: &Text| t.start);
+    Markup::link(elements, texts)
+}
+
+fn element<'a>(
+    node: &Node,
+    open: &Node,
+    source: &'a str,
+    strings: &[TextNode<'a>],
+    decls: &mut Vec<Decl<'a>>,
+) -> Element<'a> {
+    let mut element = Element {
+        tag: open
+            .child_by_field_name("name")
+            .map_or("", |n| &source[n.byte_range()]),
+        start: node.start_byte(),
+        end: node.end_byte(),
+        ..Element::default()
+    };
+    let mut cursor = open.walk();
+    for attr in open.named_children(&mut cursor) {
+        match attr.kind() {
+            "jsx_expression" => element.has_spread = true,
+            "jsx_attribute" => read_attribute(&attr, source, strings, decls, &mut element),
+            _ => {}
+        }
+    }
+    element
+}
+
+fn read_attribute<'a>(
+    attr: &Node,
+    source: &'a str,
+    strings: &[TextNode<'a>],
+    decls: &mut Vec<Decl<'a>>,
+    element: &mut Element<'a>,
+) {
+    let Some(name) = attr.named_child(0).map(|n| &source[n.byte_range()]) else {
+        return;
+    };
+    match name {
+        "className" | "class" => {
+            let literals = strings_within(strings, attr).filter(|s| !has_template_syntax(s.text));
+            element.classes.extend(
+                literals
+                    .flat_map(|s| class_tokens(unquote(s.text), s.start_byte + 1, s.start_byte)),
+            );
+        }
+        "style" => jsx_style_object(attr, source, decls),
+        _ => {}
+    }
+    let value = attr.named_child(1).map_or("", |n| {
+        let text = &source[n.byte_range()];
+        if n.kind() == "string" {
+            unquote(text)
+        } else {
+            text
+        }
+    });
+    element.attrs.push(Attr {
+        name,
+        value,
+        start: attr.start_byte(),
+    });
+}
+
+fn push_texts<'a>(element: &Node, source: &'a str, texts: &mut Vec<Text<'a>>) {
+    let mut cursor = element.walk();
+    for child in element.named_children(&mut cursor) {
+        let raw = &source[child.byte_range()];
+        let (text, is_dynamic) = match child.kind() {
+            "jsx_text" | "html_character_reference" => (raw.trim(), false),
+            "jsx_expression" => match child.named_child(0) {
+                Some(inner) if inner.kind() == "string" => {
+                    (unquote(&source[inner.byte_range()]).trim(), false)
+                }
+                Some(inner) if inner.kind() != "comment" => (raw, true),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if !text.is_empty() {
+            texts.push(Text {
+                text,
+                start: child.start_byte(),
+                is_dynamic,
+                owner: None,
+            });
+        }
+    }
+}
 
 pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
     let mut cursor = attr.walk();

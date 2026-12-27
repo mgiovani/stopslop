@@ -20,6 +20,7 @@ pub(crate) use blocks::{
 use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmatter};
 use gaps::Gaps;
 pub(crate) use html::decode_entity;
+pub use html::HtmlTag;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{
@@ -85,7 +86,9 @@ pub struct ProseDoc<'a> {
     // only root <html> lang; inner ones mark quotations
     pub html_lang: Option<NatLang>,
     pub style_ranges: Vec<(usize, usize)>,
-    pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
+    pub tags: Vec<HtmlTag>,
+    pub text_spans: Vec<(usize, usize)>,
+    pub(crate) style_only_attrs: Vec<(usize, usize)>,
     blocks: OnceCell<Vec<Block>>,
     panel_hits: OnceCell<Option<PanelHits>>,
     gaps: OnceCell<Gaps>,
@@ -115,7 +118,9 @@ impl<'a> ProseDoc<'a> {
             footers: Vec::new(),
             html_lang: None,
             style_ranges: Vec::new(),
-            hidden_style_attrs: Vec::new(),
+            tags: Vec::new(),
+            text_spans: Vec::new(),
+            style_only_attrs: Vec::new(),
             blocks: OnceCell::new(),
             panel_hits: OnceCell::new(),
             gaps: OnceCell::new(),
@@ -248,7 +253,9 @@ impl<'a> ProseDoc<'a> {
                 .as_ref()
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
             style_ranges: scan.style_ranges,
-            hidden_style_attrs: scan.hidden_style_attrs,
+            tags: scan.tags,
+            text_spans: scan.text_spans,
+            style_only_attrs: scan.style_only_attrs,
             ..ProseDoc::empty(source, line_starts)
         }
     }
@@ -461,7 +468,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            slices(&doc.hidden_style_attrs),
+            slices(&doc.style_only_attrs),
             [r#"class="icon""#, r#"STYLE="fill: red""#]
         );
         assert_eq!(slices(&doc.style_ranges), ["svg { color: red }"]);

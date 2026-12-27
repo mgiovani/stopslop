@@ -33,7 +33,7 @@ fn is_tiny(utility: &str) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for list in &style.class_lists {
+    for list in style.class_lists() {
         if let Some(token) = list.iter().find(|t| is_tiny(t.utility)) {
             let message = format!("{} sets text below 12px", token.text);
             report(rule, ctx, style, token.start, message, FIX, out);

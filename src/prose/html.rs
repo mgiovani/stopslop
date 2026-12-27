@@ -4,10 +4,21 @@ use super::tags::{
     NON_PARAGRAPH_TAGS, SKIP_TAGS,
 };
 use super::{CodeSpan, Heading};
+use std::ops::Range;
 use tree_sitter::Node;
+
+#[derive(Debug, Clone)]
+pub struct HtmlTag {
+    pub name: Range<usize>,
+    pub start: usize,
+    pub end: usize,
+    pub open_end: usize,
+}
 
 #[derive(Default)]
 pub(super) struct HtmlScan {
+    pub(super) tags: Vec<HtmlTag>, // every element, hidden subtrees included
+    pub(super) text_spans: Vec<(usize, usize)>,
     pub(super) headings: Vec<(usize, usize, usize)>, // (level, element start, element end)
     pub(super) url_spans: Vec<(usize, usize)>,
     pub(super) blocks: Vec<(usize, usize, bool)>, // (start, end, may be a paragraph), pre-order
@@ -17,8 +28,37 @@ pub(super) struct HtmlScan {
     pub(super) bold_spans: Vec<usize>,
     pub(super) footers: Vec<(usize, usize)>,
     pub(super) style_ranges: Vec<(usize, usize)>,
-    pub(super) hidden_style_attrs: Vec<(usize, usize)>,
+    pub(super) style_only_attrs: Vec<(usize, usize)>, // hidden or valueless
     pub(super) hidden_directives: Vec<(usize, usize)>,
+}
+
+impl HtmlTag {
+    // the start tag follows and fills in the rest
+    fn of(element: Node) -> Self {
+        let start = element.start_byte();
+        HtmlTag {
+            name: start..start,
+            start,
+            end: element.end_byte(),
+            open_end: start,
+        }
+    }
+}
+
+impl HtmlScan {
+    fn close_open_tag(&mut self, open: Node) {
+        let Some(tag) = self
+            .tags
+            .last_mut()
+            .filter(|t| t.start == open.start_byte())
+        else {
+            return;
+        };
+        tag.open_end = open.end_byte();
+        if let Some(name) = open.named_child(0).filter(|n| n.kind() == "tag_name") {
+            tag.name = name.byte_range();
+        }
+    }
 }
 
 // no ndash: SLOP018 needs its digit neighbors
@@ -88,6 +128,10 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
     let mut cursor = root.walk();
     let mut hidden_until = 0;
     crate::context::walk_tree(&mut cursor, &mut |node| match node.kind() {
+        "start_tag" | "self_closing_tag" => {
+            scan.close_open_tag(node);
+            true
+        }
         "raw_text" if node.parent().is_some_and(|p| p.kind() == "style_element") => {
             scan.style_ranges.push((node.start_byte(), node.end_byte()));
             false
@@ -96,7 +140,7 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
             if attribute_parts(node, prepared)
                 .is_some_and(|(name, _)| has_tag(&["class", "style"], name))
             {
-                scan.hidden_style_attrs
+                scan.style_only_attrs
                     .push((node.start_byte(), node.end_byte()));
             }
             false
@@ -109,8 +153,13 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
             }
             true
         }
+        "element" | "script_element" | "style_element" if node.start_byte() < hidden_until => {
+            scan.tags.push(HtmlTag::of(node));
+            true
+        }
         _ if node.start_byte() < hidden_until => true,
         "element" | "script_element" | "style_element" => {
+            scan.tags.push(HtmlTag::of(node));
             let tag = tag_name(node, prepared);
             if let Some(level) = heading_level(tag) {
                 scan.headings
@@ -150,6 +199,7 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
         "text" => {
             if !node.parent().is_some_and(|p| p.is_error()) {
                 let r = node.byte_range();
+                scan.text_spans.push((r.start, r.end));
                 masked[r.clone()].copy_from_slice(&src[r]);
             }
             true
@@ -166,6 +216,9 @@ pub(super) fn restore_html(root: Node, prepared: &str, masked: &mut [u8], scan: 
                     scan.url_spans.push((s, e));
                 }
                 scan.attrs.push((node.start_byte(), node.end_byte()));
+            } else {
+                scan.style_only_attrs
+                    .push((node.start_byte(), node.end_byte()));
             }
             true
         }

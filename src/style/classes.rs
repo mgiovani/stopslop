@@ -6,7 +6,11 @@ pub(super) fn has_template_syntax(s: &str) -> bool {
     s.contains("${") || s.contains("{{")
 }
 
-pub(super) fn class_tokens(text: &str, base: usize) -> impl Iterator<Item = ClassToken<'_>> {
+pub(super) fn class_tokens(
+    text: &str,
+    base: usize,
+    literal: usize,
+) -> impl Iterator<Item = ClassToken<'_>> {
     let mut offset = 0;
     text.split_inclusive(char::is_whitespace)
         .filter_map(move |piece| {
@@ -20,6 +24,7 @@ pub(super) fn class_tokens(text: &str, base: usize) -> impl Iterator<Item = Clas
                     start: base + start,
                     variant,
                     utility,
+                    literal,
                 }
             })
         })
