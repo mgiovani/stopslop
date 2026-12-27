@@ -151,6 +151,40 @@ pub(crate) fn resting_px(element: &Element, prefixes: &[&str]) -> Option<f32> {
         .find_map(|p| element.resting().find_map(|t| utility_px(t.utility, p)))
 }
 
+fn is_px_width(width: &str) -> bool {
+    let is_step = !width.starts_with('0') && width.bytes().all(|b| b.is_ascii_digit());
+    is_step || width.starts_with('[') && width.ends_with("px]")
+}
+
+// all four sides
+pub(crate) fn is_border(utility: &str) -> bool {
+    utility == "border" || utility.strip_prefix("border-").is_some_and(is_px_width)
+}
+
+const NO_FILL: [&str; 12] = [
+    "auto",
+    "center",
+    "clip-text",
+    "contain",
+    "cover",
+    "fixed",
+    "local",
+    "no-repeat",
+    "none",
+    "repeat",
+    "scroll",
+    "transparent",
+];
+
+pub(crate) fn is_fill(utility: &str) -> bool {
+    let value = utility.strip_prefix("bg-");
+    value.is_some_and(|v| !NO_FILL.contains(&v))
+}
+
+pub(crate) fn is_component(element: &Element) -> bool {
+    element.tag.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
 pub(crate) fn is_rounded(element: &Element) -> bool {
     let square = ["rounded-none", "rounded-full"];
     element
@@ -187,6 +221,30 @@ mod tests {
             assert_eq!(length_px(token), Some(px), "{token}");
         }
         assert_eq!(length_px("50%"), None);
+    }
+
+    #[test]
+    fn borders_and_fills_are_told_from_their_lookalikes() {
+        for (utility, border) in [
+            ("border", true),
+            ("border-2", true),
+            ("border-[1.5px]", true),
+            ("border-0", false),
+            ("border-red-500", false),
+            ("border-[#fff]", false),
+            ("border-b", false),
+        ] {
+            assert_eq!(is_border(utility), border, "{utility}");
+        }
+        for (utility, fill) in [
+            ("bg-white", true),
+            ("bg-primary/10", true),
+            ("bg-transparent", false),
+            ("bg-cover", false),
+            ("p-4", false),
+        ] {
+            assert_eq!(is_fill(utility), fill, "{utility}");
+        }
     }
 
     #[test]

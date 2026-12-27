@@ -1,4 +1,5 @@
 use super::ClassToken;
+use crate::prose::heading_level;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Attr<'a> {
@@ -15,7 +16,10 @@ pub struct Element<'a> {
     pub start: usize,
     pub end: usize,
     pub parent: Option<usize>,
+    // written right before it, not inside `{}`
     pub previous: Option<usize>,
+    pub open_end: usize,
+    pub(super) is_inline: bool,
     pub has_spread: bool,
     pub classes: Vec<ClassToken<'a>>,
     pub attrs: Vec<Attr<'a>>,
@@ -48,11 +52,9 @@ impl<'a> Element<'a> {
         tags.iter().any(|t| t.eq_ignore_ascii_case(self.tag))
     }
 
-    pub fn heading_level(&self) -> Option<u8> {
-        match self.tag.as_bytes() {
-            [b'h' | b'H', level @ b'1'..=b'6'] => Some(level - b'0'),
-            _ => None,
-        }
+    // `motion.h2` is an h2
+    pub fn heading_level(&self) -> Option<usize> {
+        heading_level(self.tag.rsplit('.').next()?)
     }
 
     // `hover:` and `md:` do not apply
@@ -79,8 +81,13 @@ impl<'a> Markup<'a> {
                 text.owner = open.last().copied();
             }
             close(&mut open, &mut latest, &elements, start);
-            elements[i].parent = open.last().copied();
-            elements[i].previous = latest.last_mut().and_then(|slot| slot.replace(i));
+            // markup in a prop renders elsewhere
+            let is_child = |p: &usize| start >= elements[*p].open_end;
+            elements[i].parent = open.last().copied().filter(is_child);
+            let is_inline = elements[i].is_inline;
+            let slot = latest.last_mut().expect("the root's slot stays");
+            let before = std::mem::replace(slot, is_inline.then_some(i));
+            elements[i].previous = before.filter(|_| is_inline);
             open.push(i);
             latest.push(None);
         }
@@ -176,9 +183,48 @@ mod tests {
                 row("", None, None),
                 row("Card.Body", Some(0), None),
                 row("i", Some(1), None),
-                row("b", Some(1), Some(2)),
+                row("b", Some(1), None),
             ]
         );
+    }
+
+    #[test]
+    fn only_neighbors_in_the_same_markup_are_siblings() {
+        let previous = |src: &str| -> Vec<Option<usize>> {
+            rows(Lang::Tsx, src).into_iter().map(|r| r.2).collect()
+        };
+        let two_components = "const a = <i />;\nconst b = <b />;\n";
+        assert_eq!(previous(two_components), [None, None]);
+        let branches = "const a = <p>{x ? <i>1</i> : <b />}<u /><s /></p>;\n";
+        assert_eq!(previous(branches), [None, None, None, None, Some(3)]);
+        let props = "const a = <p l={<i />} r={<b />}><u /></p>;\n";
+        assert_eq!(previous(props), [None, None, None, None]);
+        assert_eq!(rows(Lang::Tsx, props)[1].1, None);
+    }
+
+    #[test]
+    fn text_flush_after_a_closed_child_belongs_to_the_parent() {
+        with_context(Lang::Html, "<p><b>a</b>tail<i>c</i></p>\n", |ctx| {
+            let markup = &ctx.style.unwrap().markup;
+            let owners: Vec<_> = markup.texts.iter().map(|t| t.owner).collect();
+            assert_eq!(owners, [Some(1), Some(0), Some(2)]);
+            assert_eq!(markup.texts_within(1).len(), 1);
+        });
+    }
+
+    #[test]
+    fn jsx_reads_class_template_strings_and_entity_text() {
+        let src =
+            "const a = <p class={`p-4 ${on ? \"m-2\" : \"\"} bg-${hue}-500 flex`}>&copy;</p>;\n";
+        with_context(Lang::Tsx, src, |ctx| {
+            let markup = &ctx.style.unwrap().markup;
+            let classes: Vec<_> = markup.elements[0].classes.iter().map(|t| t.text).collect();
+            assert_eq!(classes, ["p-4", "flex", "m-2"]);
+            for token in &markup.elements[0].classes {
+                assert!(src[token.start..].starts_with(token.text), "{}", token.text);
+            }
+            assert_eq!(markup.texts[0].text, "&copy;");
+        });
     }
 
     #[test]

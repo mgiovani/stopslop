@@ -1,4 +1,4 @@
-use super::{anchor, is_rounded, report};
+use super::{anchor, is_border, is_component, is_fill, is_rounded, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -23,8 +23,8 @@ const SPACED: [&str; 14] = [
 const SKIPPED: [&str; 6] = ["button", "code", "input", "kbd", "option", "textarea"];
 
 fn is_drawn(element: &Element) -> bool {
-    let fills = |u: &str| u == "border" || u.starts_with("bg-") && u != "bg-transparent";
-    is_rounded(element) && element.resting().any(|t| fills(t.utility))
+    let draws = |u: &str| is_border(u) || is_fill(u);
+    is_rounded(element) && element.resting().any(|t| draws(t.utility))
 }
 
 fn is_spaced(element: &Element) -> bool {
@@ -32,15 +32,11 @@ fn is_spaced(element: &Element) -> bool {
     element.classes.iter().any(|t| spaces(t.utility))
 }
 
-// components may pad themselves
-fn is_plain_tag(element: &Element) -> bool {
-    element.tag.starts_with(|c: char| c.is_ascii_lowercase())
-}
-
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for (i, element) in style.markup.elements.iter().enumerate() {
-        if is_plain_tag(element)
+        // components may pad themselves
+        if !is_component(element)
             && !element.is(&SKIPPED)
             && is_drawn(element)
             && !is_spaced(element)
@@ -70,6 +66,25 @@ mod tests {
             "<code class=\"rounded bg-gray-100\">x</code>",
         ] {
             assert_eq!(count(quiet), 0, "{quiet}");
+        }
+    }
+
+    #[test]
+    fn components_expressions_and_listed_exemptions_stay_quiet() {
+        for src in [
+            "const a = <Badge className=\"rounded bg-muted\">x</Badge>;\n",
+            "const a = <p className=\"rounded bg-muted\">{name}</p>;\n",
+            "const a = <p className=\"rounded bg-transparent\">x</p>;\n",
+        ] {
+            assert!(lint(&RULE, Lang::Tsx, src).is_empty(), "{src}");
+        }
+        for tag in ["button", "kbd", "option", "textarea"] {
+            let src = format!("<{tag} class=\"rounded border\">x</{tag}>");
+            assert!(lint(&RULE, Lang::Html, &src).is_empty(), "{tag}");
+        }
+        for space in SPACED {
+            let src = format!("<p class=\"rounded border-2 {space}4\">x</p>");
+            assert!(lint(&RULE, Lang::Html, &src).is_empty(), "{space}");
         }
     }
 }

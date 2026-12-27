@@ -54,10 +54,13 @@ mod tests {
         let pill = "<span class=\"rounded-full px-3 text-sm\">New</span>";
         assert_eq!(count(pill, "h1"), 1);
         assert_eq!(count(pill, "h2"), 0);
+        assert_eq!(count(&pill.replace("text-sm", "text-xs"), "h1"), 1);
         for quiet in [
             "<span class=\"rounded-full px-3 text-lg\">New</span>",
             "<span class=\"rounded-full text-sm\">New</span>",
             "<span class=\"rounded-full px-3 text-xs uppercase\">New</span>",
+            "<span class=\"rounded px-3 text-sm\">New</span>",
+            "<span class=\"rounded-full p-1 text-sm\">New</span>",
             "<p>New</p>",
         ] {
             assert_eq!(count(quiet, "h1"), 0, "{quiet}");

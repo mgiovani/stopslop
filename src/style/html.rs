@@ -16,13 +16,14 @@ pub(super) fn html_markup<'a>(
             tag: &source[t.name.clone()],
             start: t.start,
             end: t.end,
+            open_end: t.open_end,
+            is_inline: true,
             ..Element::default()
         })
         .collect();
     // the parser gave up on their tags
     let mut orphans = Vec::new();
-    let visible = doc.attr_values.iter().map(|a| (a.start_byte, a.end_byte));
-    for (start, end) in visible.chain(doc.style.extra_attrs.iter().copied()) {
+    for &(start, end) in &doc.style.attrs {
         let owner = doc.style.tags.partition_point(|t| t.start <= start);
         match owner.checked_sub(1) {
             Some(i) if start < doc.style.tags[i].open_end => {

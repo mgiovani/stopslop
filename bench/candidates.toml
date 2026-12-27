@@ -752,7 +752,7 @@ shipped = "SLOP073"
 regex = '''<Card\b[^>]*>\s*<Card\b'''
 relation = "SLOP073"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 77/1326 (5.8%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 14 AI repos, 44 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 88/1326 (6.6%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 14 AI repos, 46 files from the largest."
 
 [[candidate]]
 name = "Three identical sibling cards"
@@ -763,7 +763,7 @@ shipped = "SLOP074"
 regex = '''(?:<Card\b.*){3}'''
 relation = "SLOP074"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 76/1326 (5.7%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 22 AI repos, 26 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 45/1326 (3.4%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 17 AI repos, 9 files from the largest."
 
 [[candidate]]
 name = "Heading level skipped"
@@ -774,7 +774,7 @@ shipped = "SLOP075"
 regex = '''<h1\b.*<h3\b|<h2\b.*<h4\b'''
 relation = "SLOP075"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 42/1326 (3.2%), verified human 2/1000 (0.2%). Hits come from 17 AI repos, 11 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 25/1326 (1.9%), verified human 2/1000 (0.2%). Hits come from 13 AI repos, 4 files from the largest."
 
 [[candidate]]
 name = "Icon tile above a heading"
@@ -796,7 +796,7 @@ shipped = "SLOP077"
 regex = '''rounded-full[^"]*"[^<]*</\w+>\s*<h1\b'''
 relation = "SLOP077"
 tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 3/1326 (0.2%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 2 AI repos, 2 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 2/1326 (0.2%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 1 AI repos, 2 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
 [[candidate]]
 name = "Numbered section labels"
@@ -829,7 +829,7 @@ shipped = "SLOP080"
 regex = '''overflow-hidden.*absolute[^"]*(?:top|bottom)-full'''
 relation = "SLOP080"
 tier = "C"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 1/1326 (0.1%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 1 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
 [[candidate]]
 name = "Boxed text without padding"

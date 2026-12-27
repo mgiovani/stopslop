@@ -76,7 +76,7 @@ pub(super) fn has_tag(set: &[&str], tag: &str) -> bool {
     set.iter().any(|t| t.eq_ignore_ascii_case(tag))
 }
 
-pub(super) fn heading_level(tag: &str) -> Option<usize> {
+pub(crate) fn heading_level(tag: &str) -> Option<usize> {
     match tag.as_bytes() {
         [b'h' | b'H', d @ b'1'..=b'6'] => Some(usize::from(d - b'0')),
         _ => None,

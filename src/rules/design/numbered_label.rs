@@ -28,11 +28,12 @@ fn is_index_label(text: &str) -> bool {
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     let markup = &style.markup;
-    let mut labels = markup.texts.iter().filter(|t| {
-        // the label is all its element holds
-        let is_alone = t.owner.is_some_and(|i| markup.texts_within(i).len() == 1);
-        !t.is_dynamic && is_alone && is_index_label(t.text)
-    });
+    // the label is all its element holds
+    let is_alone = |i: usize| markup.texts_within(i).len() == 1;
+    let mut labels = markup
+        .texts
+        .iter()
+        .filter(|t| !t.is_dynamic && is_index_label(t.text) && t.owner.is_some_and(is_alone));
     let Some(first) = labels.next() else { return };
     let count = 1 + labels.count();
     if count >= MIN_LABELS {
@@ -57,6 +58,7 @@ mod tests {
     fn flags_a_series_once() {
         assert_eq!(count("<b>01</b><h2>Plan</h2><b>02</b><h2>Build</h2>"), 1);
         assert_eq!(count("<b>01.</b><b>02.</b><b>03.</b>"), 1);
+        assert_eq!(count("<b>01/</b><b>09/</b>"), 1);
     }
 
     #[test]

@@ -57,8 +57,20 @@ mod tests {
     #[test]
     fn flags_a_layer_placed_past_a_clipped_edge() {
         assert_eq!(count("relative overflow-hidden", "absolute top-full"), 1);
+        for edge in ["bottom-full", "left-full", "right-full"] {
+            let layer = format!("absolute {edge}");
+            assert_eq!(count("overflow-hidden", &layer), 1, "{edge}");
+        }
+        assert_eq!(count("overflow-clip", "absolute top-full"), 1);
+        assert_eq!(count("overflow-hidden", "top-full"), 0);
         assert_eq!(count("relative", "absolute top-full"), 0);
         assert_eq!(count("relative overflow-hidden", "absolute top-0"), 0);
         assert_eq!(count("md:overflow-hidden", "absolute top-full"), 0);
+    }
+
+    #[test]
+    fn a_distant_ancestor_clips_too() {
+        let src = "<div class=\"overflow-hidden\"><div><p class=\"absolute top-full\">x</p></div></div>\n";
+        assert_eq!(lint(&RULE, Lang::Html, src).len(), 1);
     }
 }

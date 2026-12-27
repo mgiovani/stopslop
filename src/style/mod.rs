@@ -300,7 +300,7 @@ mod tests {
         let doc = html("<p style=\"color: {{ c }}\" class=\"a {{ b }} c\">x</p>\n");
         assert!(doc.decls.is_empty());
         let tokens: Vec<_> = class_list(&doc, 0).iter().map(|t| t.text).collect();
-        assert_eq!(tokens, ["a", "b", "c"]);
+        assert_eq!(tokens, ["a", "c"]);
     }
 
     #[test]
@@ -323,7 +323,7 @@ mod tests {
         let src = "const a = <p className={cn(\"bg-clip-text\", x && 'text-transparent', `a ${b}`)} />;\nconst b = <i className=\"p-4\" />;\n";
         let doc = tsx(src);
         let first: Vec<_> = class_list(&doc, 0).iter().map(|t| t.text).collect();
-        assert_eq!(first, ["bg-clip-text", "text-transparent"]);
+        assert_eq!(first, ["bg-clip-text", "text-transparent", "a"]);
         assert_eq!(class_list(&doc, 1)[0].text, "p-4");
         let t = class_list(&doc, 0)[0];
         assert_eq!(&src[t.start..t.start + 12], "bg-clip-text");
