@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<title>Tábuas de maré do porto</title>
+<meta name="viewport" content="width=device-width, user-scalable=no"> <!-- expect: SLOP125 -->
+<style>
+.a { font-size: 13px; }
+.b { font-size: 14px; }
+.c { font-size: 15px; }
+.d { font-size: 16px; }
+.e { font-size: 18px; } /* expect: SLOP108 */
+</style>
+</head>
+<body class="h-screen"> <!-- expect: SLOP123 -->
+<h1 class="text-7xl">Tábuas de maré para cada porto pequeno da costa</h1> <!-- expect: SLOP106 -->
+<h2>Marés, <em class="font-serif italic">só</em></h2> <!-- expect: SLOP107 -->
+<p class="uppercase">Cada porto pequeno da costa mantém a própria tábua de marés, copiada à mão toda primavera na capitania.</p> <!-- expect: SLOP109 -->
+<p class="tracking-[-0.08em]">Maré de quadratura</p> <!-- expect: SLOP110 -->
+<p class="leading-tight">Cada porto pequeno da costa mantém a própria tábua de marés, copiada à mão toda primavera na capitania.</p> <!-- expect: SLOP111 -->
+<p class="tracking-wide">Cada porto pequeno da costa mantém a própria tábua de marés, copiada à mão toda primavera na capitania.</p> <!-- expect: SLOP112 -->
+<p class="text-justify">Maré de sizígia</p> <!-- expect: SLOP113 -->
+<p class="max-w-[96ch]">Estofo</p> <!-- expect: SLOP114 -->
+<a class="hover:font-bold" href="/dover">Santos</a> <!-- expect: SLOP115 -->
+<img src="" alt="Pier"> <!-- expect: SLOP116 -->
+<img src="/pier.jpg"> <!-- expect: SLOP117 -->
+<button><svg></svg></button> <!-- expect: SLOP118 -->
+<div onclick="show()">Mostrar a tábua</div> <!-- expect: SLOP119 -->
+<a class="focus:outline-none" href="/hythe">Hythe</a> <!-- expect: SLOP120 -->
+<div class="w-screen">Mapa</div> <!-- expect: SLOP124 -->
+<img src="https://picsum.photos/400" alt="Pier"> <!-- expect: SLOP126 -->
+</body>
+</html>

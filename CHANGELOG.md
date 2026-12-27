@@ -27,6 +27,13 @@ migration notes live here.
 - Low contrast text (SLOP103) and hard-coded hex utilities (SLOP105) in the
   `design` group, Tier B and on by default. Contrast is computed from Tailwind's
   default palette. Gray text on a colored fill (SLOP104) is Tier C and opt-in.
+- Three usability rules in the `design` group, Tier B and on by default: an icon
+  button without a name (SLOP118), a link to nowhere (SLOP121) and an arbitrary
+  huge z-index (SLOP122).
+- Eighteen more `design` rules are Tier C and opt-in. SLOP106 to SLOP114 read type:
+  size, case, spacing and measure. SLOP115 to SLOP117, SLOP119, SLOP120 and SLOP123
+  to SLOP126 read hover, images, focus and the viewport.
+- "Theater" as a put-down (SLOP127) joins the `rhetoric` group, Tier C and opt-in.
 - Output is buffered: a JSON report no longer costs one system call per line.
 - Faster runs, with the same findings. One small source, Markdown or HTML file
   takes about a tenth of the CPU time, and a large Markdown or reStructuredText
