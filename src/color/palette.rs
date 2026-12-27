@@ -4,7 +4,7 @@ const SHADES: [&str; 11] = [
     "50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950",
 ];
 
-// Tailwind's default colors, one row per hue
+// v3 hex, v4 uses oklch
 const PALETTE: [(&str, [u32; 11]); 22] = [
     (
         "slate",
@@ -167,7 +167,6 @@ fn from_hex(hex: u32) -> Rgba {
     Rgba { r, g, b, a: 1.0 }
 }
 
-// `slate-500`, `white` or `black`
 pub fn tailwind(name: &str) -> Option<Rgba> {
     match name {
         "white" => return Some(from_hex(0xffffff)),
