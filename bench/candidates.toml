@@ -1082,7 +1082,7 @@ shipped = "SLOP103"
 regex = '''bg-white [^"]*text-gray-[34]00|bg-(?:green|orange|yellow|amber)-500 [^"]*text-white'''
 relation = "SLOP103"
 tier = "B"
-notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 82/1326 (6.2%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 2/485 (0.4%). Hits come from 15 AI repos, 19 files from the largest."
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 71/1326 (5.4%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 1/485 (0.2%). Hits come from 15 AI repos, 17 files from the largest."
 
 [[candidate]]
 name = "Gray text on a colored fill"
