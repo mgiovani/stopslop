@@ -29,7 +29,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             continue;
         }
         let fixed = markup.texts_within(i).iter().filter(|t| !t.is_dynamic);
-        let chars: usize = fixed.map(|t| t.text.chars().count()).sum();
+        let chars: usize = fixed.map(|t| t.rendered_chars()).sum();
         if chars >= MIN_CHARS {
             let message = format!("a {chars}-character title fills the screen at this size");
             report(rule, ctx, style, anchor(title), message, FIX, out);
@@ -40,7 +40,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     #[test]
     fn needs_both_length_and_size() {
@@ -53,5 +53,29 @@ mod tests {
             let src = format!("<h1 class=\"{class}\">{text}</h1>\n");
             assert_eq!(lint(&RULE, Lang::Html, &src).len(), count, "{class} {text}");
         }
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<h1 class=\"text-6xl\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</h1>", 1),
+                ("<h1 class=\"text-7xl\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</h1>", 1),
+                ("<h1 class=\"text-8xl\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</h1>", 1),
+                ("<h1 class=\"text-9xl\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</h1>", 1),
+                ("<h1 class=\"text-7xl\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</h1>", 0),
+                ("<h2 class=\"text-7xl\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</h2>", 0),
+                ("<h1 class=\"text-7xl\">Tide\n                                        tables</h1>", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <h1 className=\"text-7xl\">{copy.marketing.sections.hero.titleForVisitors}</h1>;", 0),
+            ],
+        );
     }
 }

@@ -1,8 +1,9 @@
-use super::report;
+use super::{findings::declared_or_classed, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::{ClassToken, Decl};
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP114",
@@ -25,18 +26,14 @@ fn is_wide(width: &str) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in style.decls.iter().filter(|d| d.property == "max-width") {
-        if is_wide(&d.normalized) {
-            let message = format!("{}: {} runs past 80 characters a line", d.property, d.value);
-            report(rule, ctx, style, d.start, message, FIX, out);
-        }
-    }
-    for token in style.class_lists().flatten() {
-        let arbitrary = token.utility.strip_prefix("max-w-[");
-        if arbitrary.is_some_and(|v| is_wide(v.trim_end_matches(']'))) {
-            let message = format!("{} runs past 80 characters a line", token.text);
-            report(rule, ctx, style, token.start, message, FIX, out);
-        }
+    let is_declared = |d: &Decl| d.property == "max-width" && is_wide(&d.normalized);
+    let is_classed = |t: &ClassToken| {
+        let arbitrary = t.utility.strip_prefix("max-w-[");
+        arbitrary.is_some_and(|v| is_wide(v.trim_end_matches(']')))
+    };
+    for (start, subject) in declared_or_classed(style, is_declared, is_classed) {
+        let message = format!("{subject} runs past {MAX_CH} characters a line");
+        report(rule, ctx, style, start, message, FIX, out);
     }
 }
 
@@ -56,6 +53,19 @@ mod tests {
         assert_class_counts(
             &RULE,
             &[("max-w-[90ch]", 1), ("max-w-[65ch]", 0), ("max-w-prose", 0)],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("p { max-width: 81ch }", 1),
+                ("p { max-width: 80ch }", 0),
+                ("p { width: 95ch }", 0),
+            ],
         );
     }
 }

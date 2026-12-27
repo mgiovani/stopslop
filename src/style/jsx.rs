@@ -93,6 +93,9 @@ fn read_attribute<'a>(
         _ => {}
     }
     let value = attr.named_child(1).map_or("", |n| {
+        // `href={"#"}` is `href="#"`
+        let quoted = n.named_child(0).filter(|c| c.kind() == "string");
+        let n = quoted.unwrap_or(n);
         let text = &source[n.byte_range()];
         if n.kind() == "string" {
             unquote(text)

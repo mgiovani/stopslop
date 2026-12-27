@@ -1,8 +1,9 @@
-use super::report;
+use super::{findings::declared_or_classed, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::Decl;
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP123",
@@ -15,30 +16,15 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-const FIX: &str = "use 100dvh or 100svh";
+const FIX: &str = "use 100dvh or h-dvh";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    let sized = style
-        .decls
-        .iter()
-        .filter(|d| matches!(&*d.property, "height" | "min-height"));
-    let declared = sized.filter(|d| d.normalized == "100vh").map(|d| d.start);
-    let utilities = style
-        .class_lists()
-        .flatten()
-        .filter(|t| t.utility == "h-screen")
-        .map(|t| t.start);
-    for start in declared.chain(utilities) {
-        report(
-            rule,
-            ctx,
-            style,
-            start,
-            "mobile browser bars cover the bottom of a 100vh box",
-            FIX,
-            out,
-        );
+    let is_declared =
+        |d: &Decl| matches!(&*d.property, "height" | "min-height") && d.normalized == "100vh";
+    for (start, _) in declared_or_classed(style, is_declared, |t| t.utility == "h-screen") {
+        let message = "mobile browser bars cover the bottom of a 100vh box";
+        report(rule, ctx, style, start, message, FIX, out);
     }
 }
 
@@ -56,5 +42,10 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Css, &cases);
         assert_class_counts(&RULE, &[("h-screen", 1), ("h-dvh", 0)]);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(&RULE, Lang::Css, &[("a { min-height: 100vh }", 1)]);
     }
 }

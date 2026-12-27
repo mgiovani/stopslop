@@ -1,8 +1,9 @@
-use super::report;
+use super::{findings::declared_or_classed, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
+use crate::style::{ClassToken, Decl};
 
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP110",
@@ -25,22 +26,14 @@ fn is_crushed(spacing: &str) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for d in style
-        .decls
-        .iter()
-        .filter(|d| d.property == "letter-spacing")
-    {
-        if is_crushed(&d.normalized) {
-            let message = format!("{}: {} makes letters touch", d.property, d.value);
-            report(rule, ctx, style, d.start, message, FIX, out);
-        }
-    }
-    for token in style.class_lists().flatten() {
-        let arbitrary = token.utility.strip_prefix("tracking-[");
-        if arbitrary.is_some_and(|v| is_crushed(v.trim_end_matches(']'))) {
-            let message = format!("{} makes letters touch", token.text);
-            report(rule, ctx, style, token.start, message, FIX, out);
-        }
+    let is_declared = |d: &Decl| d.property == "letter-spacing" && is_crushed(&d.normalized);
+    let is_classed = |t: &ClassToken| {
+        let arbitrary = t.utility.strip_prefix("tracking-[");
+        arbitrary.is_some_and(|v| is_crushed(v.trim_end_matches(']')))
+    };
+    for (start, subject) in declared_or_classed(style, is_declared, is_classed) {
+        let message = format!("{subject} makes letters touch");
+        report(rule, ctx, style, start, message, FIX, out);
     }
 }
 
@@ -64,6 +57,18 @@ mod tests {
                 ("tracking-[-0.07em]", 1),
                 ("tracking-[-0.02em]", 0),
                 ("tracking-tighter", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("p { letter-spacing: -0.051em }", 1),
+                ("p { letter-spacing: -0.05em }", 0),
             ],
         );
     }

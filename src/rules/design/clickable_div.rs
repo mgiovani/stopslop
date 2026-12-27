@@ -1,4 +1,4 @@
-use super::report;
+use super::{is_component, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -26,12 +26,9 @@ fn is_backdrop(element: &Element) -> bool {
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for element in style
-        .markup
-        .elements
-        .iter()
-        .filter(|e| PLAIN.contains(&e.tag))
-    {
+    // JSX `Section` is a component
+    let is_plain = |e: &&Element| e.is(&PLAIN) && (ctx.lang == Lang::Html || !is_component(e));
+    for element in style.markup.elements.iter().filter(is_plain) {
         let click = element
             .attr("onclick")
             .filter(|a| !a.value.contains("stopPropagation"));
@@ -69,5 +66,30 @@ mod tests {
             ("const a = <Row onClick={open}>x</Row>;\n", 0),
         ];
         assert_counts(&RULE, Lang::Tsx, &cases);
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <li onClick={open}>x</li>;", 1),
+                ("const a = <p onClick={open}>x</p>;", 1),
+                ("const a = <section onClick={open}>x</section>;", 1),
+                ("const a = <span onClick={open}>x</span>;", 1),
+                ("const a = <td onClick={open}>x</td>;", 1),
+                ("const a = <Section onClick={open}>x</Section>;", 0),
+                ("const a = <div onClick={open} onKeyDown={open}>x</div>;", 0),
+                ("const a = <div onClick={open} onKeyUp={open}>x</div>;", 0),
+                (
+                    "const a = <div onClick={open} onKeyPress={open}>x</div>;",
+                    0,
+                ),
+                ("const a = <div onClick={open} tabIndex={open}>x</div>;", 0),
+                ("const a = <div onClick={open} {...props}>x</div>;", 0),
+            ],
+        );
+        assert_counts(&RULE, Lang::Html, &[("<DIV onclick=\"go()\">x</DIV>", 1)]);
     }
 }

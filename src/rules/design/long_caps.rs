@@ -21,11 +21,12 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     let markup = &style.markup;
     for (i, element) in markup.elements.iter().enumerate() {
-        let caps = element.resting().find(|t| t.utility == "uppercase");
-        let longest = markup.own_texts(i).filter(|t| !t.is_dynamic);
-        let longest = longest.map(|t| t.text.chars().count()).max();
-        let long = longest.filter(|chars| *chars >= MIN_CHARS);
-        if let Some((caps, chars)) = caps.zip(long) {
+        let Some(caps) = element.resting().find(|t| t.utility == "uppercase") else {
+            continue;
+        };
+        let fixed = markup.own_texts(i).filter(|t| !t.is_dynamic);
+        let longest = fixed.map(|t| t.rendered_chars()).max();
+        if let Some(chars) = longest.filter(|chars| *chars >= MIN_CHARS) {
             let message = format!("{chars} characters in capitals are slow to read");
             report(rule, ctx, style, caps.start, message, FIX, out);
         }
@@ -35,7 +36,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     #[test]
     fn flags_paragraphs_not_labels() {
@@ -52,5 +53,24 @@ mod tests {
                 "{class} {words}"
             );
         }
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<p class=\"uppercase\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</p>", 1),
+                ("<p class=\"uppercase\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</p>", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <p className=\"uppercase\">{copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.title}</p>;", 0),
+            ],
+        );
     }
 }

@@ -46,4 +46,19 @@ mod tests {
         ];
         assert_counts(&RULE, Lang::Md, &cases);
     }
+
+    #[test]
+    fn every_field_word_counts() {
+        let words = "accessibility agile alignment compliance coverage design documentation \
+                     engineering governance innovation metrics performance privacy process \
+                     productivity quality review safety security strategy testing validation";
+        for word in words.split_whitespace() {
+            let src = format!("The new step is {word} theater.\n");
+            assert_eq!(
+                crate::testing::lint(&RULE, Lang::Md, &src).len(),
+                1,
+                "{word}"
+            );
+        }
+    }
 }

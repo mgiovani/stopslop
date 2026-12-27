@@ -1,4 +1,4 @@
-use super::report;
+use super::{findings::is_body_copy, report};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
@@ -16,16 +16,13 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const SPACINGS: [&str; 2] = ["leading-none", "leading-tight"];
-const MIN_CHARS: usize = 60;
 const FIX: &str = "use leading-normal or leading-relaxed for paragraphs";
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     let markup = &style.markup;
     for (i, element) in markup.elements.iter().enumerate() {
-        let is_body = element.is(&["p", "li"]);
-        let is_long = |t: &str| t.chars().count() >= MIN_CHARS;
-        if !is_body || !markup.own_texts(i).any(|t| is_long(t.text)) {
+        if !is_body_copy(markup, i) {
             continue;
         }
         if let Some(token) = element.resting().find(|t| SPACINGS.contains(&t.utility)) {
@@ -38,7 +35,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::lint;
+    use crate::testing::{assert_counts, lint};
 
     #[test]
     fn flags_running_text_only() {
@@ -52,5 +49,26 @@ mod tests {
             let src = format!("<{tag} class=\"{class}\">{text}</{tag}>\n");
             assert_eq!(lint(&RULE, Lang::Html, &src).len(), count, "{tag} {class}");
         }
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<p class=\"leading-none\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</p>", 1),
+                ("<li class=\"leading-none\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</li>", 1),
+                ("<p class=\"leading-none\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</p>", 0),
+                ("<p class=\"md:leading-none\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</p>", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Tsx,
+            &[
+                ("const a = <p className=\"leading-none\">{copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.copy.body}</p>;", 0),
+            ],
+        );
     }
 }

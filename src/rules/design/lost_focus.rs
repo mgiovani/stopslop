@@ -28,20 +28,28 @@ fn removes(d: &Decl) -> bool {
     d.property == "outline" && matches!(&*d.normalized, "none" | "0" | "0px")
 }
 
+// `:focus:not(:focus-visible)` spares the keyboard
+fn loses_focus(selector: &str) -> bool {
+    selector.contains(":focus") && !selector.contains(":not(:focus-visible)")
+}
+
 fn shows_focus(d: &Decl) -> bool {
     !removes(d) && SIGNALS.iter().any(|s| d.property.starts_with(s)) && d.normalized != "none"
 }
 
 fn marks_focus(token: &ClassToken) -> bool {
-    token.variant.contains("focus") && !token.utility.starts_with("outline-")
+    let is_gone = matches!(
+        token.utility,
+        "outline-none" | "outline-hidden" | "outline-0"
+    );
+    let is_offset = token.utility.starts_with("outline-offset-");
+    token.variant.contains("focus") && !is_gone && !is_offset
 }
 
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for block in style.blocks() {
-        let removed = block
-            .iter()
-            .find(|d| removes(d) && d.selector.contains(":focus"));
+        let removed = block.iter().find(|d| removes(d) && loses_focus(d.selector));
         if let Some(d) = removed.filter(|_| !block.iter().any(shows_focus)) {
             let message = "keyboard users lose track of where they are";
             report(rule, ctx, style, d.start, message, FIX, out);
@@ -78,6 +86,41 @@ mod tests {
                 ("p-2 focus:outline-none", 1),
                 ("focus:outline-none focus:ring-2", 0),
                 ("outline-none", 0),
+            ],
+        );
+    }
+
+    #[test]
+    fn limits_and_lookalikes_hold() {
+        assert_counts(
+            &RULE,
+            Lang::Css,
+            &[
+                ("a:focus { outline: 0px }", 1),
+                ("a:focus { outline: none; box-shadow: none }", 1),
+                ("a:focus { outline: none; background: #eee }", 0),
+                ("a:focus { outline: none; border-color: blue }", 0),
+                ("a:focus { outline: none; text-decoration: underline }", 0),
+                ("a:focus:not(:focus-visible) { outline: none }", 0),
+            ],
+        );
+        assert_counts(
+            &RULE,
+            Lang::Html,
+            &[
+                ("<p class=\"focus:outline-hidden\">x</p>", 1),
+                (
+                    "<p class=\"focus:outline-none focus-visible:ring-2\">x</p>",
+                    0,
+                ),
+                (
+                    "<p class=\"focus:outline-none focus-visible:outline-2\">x</p>",
+                    0,
+                ),
+                (
+                    "<p class=\"focus:outline-none focus:outline-offset-2\">x</p>",
+                    1,
+                ),
             ],
         );
     }
