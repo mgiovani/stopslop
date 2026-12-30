@@ -34,6 +34,8 @@ migration notes live here.
   size, case, spacing and measure. SLOP115 to SLOP117, SLOP119, SLOP120 and SLOP123
   to SLOP126 read hover, images, focus and the viewport.
 - "Theater" as a put-down (SLOP127) joins the `rhetoric` group, Tier C and opt-in.
+- JSX files take about a third of the CPU time when only `design` rules run
+  (`--select=design`). A file with a syntax error is still read as before.
 - Output is buffered: a JSON report no longer costs one system call per line.
 - Faster runs, with the same findings. One small source, Markdown or HTML file
   takes about a tenth of the CPU time, and a large Markdown or reStructuredText

@@ -1,5 +1,6 @@
 mod classes;
 mod css;
+mod fast_jsx;
 mod html;
 mod jsx;
 mod markup;
@@ -89,6 +90,14 @@ impl<'a> StyleDoc<'a> {
         let mut decls = Vec::new();
         let markup = jsx_markup(index, source, strings, &mut decls);
         Self::finish(source, decls, markup, compute_line_starts(source))
+    }
+
+    // None when tree-sitter has to read the file
+    pub fn read_jsx(source: &'a str, parsed: &str) -> Option<(Self, Vec<TextNode<'a>>)> {
+        let line_starts = compute_line_starts(source);
+        let file = fast_jsx::read(source, parsed, &line_starts)?;
+        let style = Self::finish(source, file.decls, file.markup, line_starts);
+        Some((style, file.comments))
     }
 
     fn finish(

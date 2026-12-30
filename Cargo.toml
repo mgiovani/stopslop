@@ -21,6 +21,12 @@ tree-sitter-python = "0.25"
 tree-sitter-go = "0.25"
 tree-sitter-rust = "0.24"
 tree-sitter-html = "0.23"
+# Reads JSX for design-only runs. 0.116 is the last release that builds on Rust 1.91.
+oxc_allocator = "0.116"
+oxc_ast = "0.116"
+oxc_ast_visit = "0.116"
+oxc_parser = { version = "0.116", default-features = false }
+oxc_span = "0.116"
 ignore = "0.4"
 globset = "0.4"
 regex = "1.10"

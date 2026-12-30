@@ -1,5 +1,7 @@
+mod needs;
+
 use crate::{
-    context::{self, LintContext},
+    context::{self, LintContext, TextNode},
     diagnostic::Diagnostic,
     groups,
     imports_data::DepIndex,
@@ -10,6 +12,7 @@ use crate::{
     style::{CssDoc, StyleDoc},
     suppress,
 };
+use needs::{has_rules_for, only_design, rules_for, wants_style};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use tree_sitter::Parser;
@@ -106,35 +109,9 @@ fn unmatched_patterns<'a>(pats: &'a [String], custom_codes: &[&'static str]) -> 
         .collect()
 }
 
-// a rule reading ctx.style must join design
-fn wants_style(settings: &Settings, lang: Lang) -> bool {
-    lang::STYLE_LANGS.contains(&lang)
-        && RULES.iter().any(|r| {
-            settings.enabled.contains(r.code)
-                && r.langs.contains(&lang)
-                && groups::group_of(r.code) == "design"
-        })
-}
-
-fn has_rules_for(settings: &Settings, lang: Lang) -> bool {
-    settings
-        .custom_rules
-        .iter()
-        .any(|cr| settings.enabled.contains(cr.code()))
-        || RULES
-            .iter()
-            .any(|r| settings.enabled.contains(r.code) && r.langs.contains(&lang))
-}
-
 fn run_rules(ctx: &LintContext, settings: &Settings) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    for &rule in RULES {
-        if !settings.enabled.contains(rule.code) {
-            continue;
-        }
-        if !rule.langs.contains(&ctx.lang) {
-            continue;
-        }
+    for rule in rules_for(settings, ctx.lang) {
         if !rule.natlangs.iter().any(|n| ctx.natlangs.contains(n)) {
             continue;
         }
@@ -165,13 +142,28 @@ pub fn lint_file(
         return lint_prose(display_path, source, lang, settings);
     }
     if lang == Lang::Css {
-        return lint_css(display_path, source, settings);
+        let doc = CssDoc::parse(source);
+        let (style, comments, strings) = (&doc.style, &doc.comments, &doc.strings);
+        return lint_styled(
+            display_path,
+            lang,
+            style,
+            comments,
+            strings,
+            source,
+            settings,
+        );
     }
     if lang.is_image() {
         debug_assert!(false, "lint_file called with Lang::Image; use lint_image");
         return Vec::new();
     }
     let parsed = fence::blank_fence_lines(source);
+    if lang == Lang::Tsx && only_design(settings, lang) {
+        if let Some((style, comments)) = StyleDoc::read_jsx(source, &parsed) {
+            return lint_styled(display_path, lang, &style, &comments, &[], source, settings);
+        }
+    }
     let tree = PARSER.with_borrow_mut(|parser| {
         parser.set_language(&lang::ts_language(lang)).ok()?;
         parser.parse(&*parsed, None)
@@ -203,22 +195,30 @@ pub fn lint_file(
     run_rules(&ctx, settings)
 }
 
-fn lint_css(display_path: String, source: &str, settings: &Settings) -> Vec<Diagnostic> {
-    let doc = CssDoc::parse(source);
+// for rules that read no syntax tree
+fn lint_styled(
+    display_path: String,
+    lang: Lang,
+    style: &StyleDoc,
+    comments: &[TextNode],
+    strings: &[TextNode],
+    source: &str,
+    settings: &Settings,
+) -> Vec<Diagnostic> {
     let is_test = paths::is_test_path(&display_path);
     let ctx = LintContext {
         display_path,
         source,
         index: None,
-        lang: Lang::Css,
-        comments: &doc.comments,
-        strings: &doc.strings,
+        lang,
+        comments,
+        strings,
         is_test_path: is_test,
         is_stub_file: false,
         deps: None,
         prose: None,
         image: None,
-        style: Some(&doc.style),
+        style: Some(style),
         natlangs: &settings.natlangs,
     };
     run_rules(&ctx, settings)
@@ -314,6 +314,54 @@ mod tests {
         assert!(!wants_style(&only_theme, Lang::Tsx));
         assert!(wants_style(&all, Lang::Tsx));
         assert!(!wants_style(&all, Lang::Python));
+    }
+
+    #[test]
+    fn only_design_rules_skip_the_syntax_tree() {
+        assert!(only_design(&settings_with(&["SLOP083"]), Lang::Tsx));
+        assert!(!only_design(
+            &settings_with(&["SLOP083", "SLOP001"]),
+            Lang::Tsx
+        ));
+    }
+
+    // a design rule reading ctx.index would differ here
+    #[test]
+    fn design_findings_do_not_depend_on_the_other_rules() {
+        let design: Vec<&str> = groups::expand(&["design".into()])
+            .iter()
+            .map(|c| RULES.iter().find(|r| r.code == c).unwrap().code)
+            .collect();
+        let mixed = [&*design, &["SLOP001"]].concat();
+        let dir = std::fs::read_dir("tests/fixtures/typescript").unwrap();
+        let mut found = 0;
+        for path in dir.map(|entry| entry.unwrap().path()) {
+            if Lang::from_path(&path) != Some(Lang::Tsx) {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            let lint = |codes: &[&'static str]| -> Vec<_> {
+                let out = lint_file("a.tsx".into(), &src, Lang::Tsx, &settings_with(codes));
+                let design_only = out.iter().filter(|d| d.code != "SLOP001");
+                design_only.map(|d| (d.code, d.line, d.col)).collect()
+            };
+            assert_eq!(lint(&design), lint(&mixed), "{}", path.display());
+            found += lint(&design).len();
+        }
+        assert!(found > 20, "{found} findings");
+    }
+
+    #[test]
+    fn a_design_only_run_keeps_suppressions_and_reads_broken_files() {
+        let tag = "<a className=\"transition-all\">x</a>";
+        let ignore = "{/* ai-slop-ignore SLOP083 */}";
+        let count = |src: &str| {
+            let settings = settings_with(&["SLOP083"]);
+            lint_file("a.tsx".into(), src, Lang::Tsx, &settings).len()
+        };
+        assert_eq!(count(&format!("x = <p>\n{tag}\n</p>;")), 1);
+        assert_eq!(count(&format!("x = <p>\n{ignore}\n{tag}\n</p>;")), 0);
+        assert_eq!(count(&format!("<<<<<<< HEAD\nx = <p>\n{tag}\n</p>;")), 1);
     }
 
     #[test]

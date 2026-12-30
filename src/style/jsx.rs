@@ -4,6 +4,7 @@ use super::markup::{Attr, Element, Markup, Text};
 use super::Decl;
 use crate::context::{NodeIndex, TextNode};
 use std::borrow::Cow;
+use std::ops::Range;
 use tree_sitter::{Node, TreeCursor};
 
 const ELEMENT_KINDS: [&str; 3] = [
@@ -94,7 +95,7 @@ fn read_attribute<'a>(
     }
     let value = attr.named_child(1).map_or("", |n| {
         // `href={"#"}` is `href="#"`
-        let quoted = n.named_child(0).filter(|c| c.kind() == "string");
+        let quoted = expression(&n).filter(|c| c.kind() == "string");
         let n = quoted.unwrap_or(n);
         let text = &source[n.byte_range()];
         if n.kind() == "string" {
@@ -128,24 +129,35 @@ fn read_children<'t, 'a>(
         let raw = &source[child.byte_range()];
         let (text, is_dynamic) = match child.kind() {
             "jsx_text" | "html_character_reference" => (raw.trim(), false),
-            "jsx_expression" => match child.named_child(0) {
+            "jsx_expression" => match expression(&child) {
                 Some(inner) if inner.kind() == "string" => {
                     (unquote(&source[inner.byte_range()]).trim(), false)
                 }
-                Some(inner) if inner.kind() != "comment" => (raw, true),
-                _ => continue,
+                Some(_) => (raw, true),
+                None => continue,
             },
             _ => continue,
         };
-        if !text.is_empty() {
-            texts.push(Text {
-                text,
-                start: child.start_byte() + raw.len() - raw.trim_start().len(),
-                is_dynamic,
-                owner: None,
-            });
-        }
+        let lead = raw.len() - raw.trim_start().len();
+        texts.extend(jsx_text(text, child.start_byte() + lead, is_dynamic));
     }
+}
+
+// `{/* why */ value}` holds a comment first
+fn expression<'t>(container: &Node<'t>) -> Option<Node<'t>> {
+    let mut cursor = container.walk();
+    let mut children = container.named_children(&mut cursor);
+    children.find(|n| n.kind() != "comment")
+}
+
+pub(super) fn jsx_text(raw: &str, start: usize, is_dynamic: bool) -> Option<Text<'_>> {
+    let text = raw.trim();
+    (!text.is_empty()).then(|| Text {
+        text,
+        start: start + raw.len() - raw.trim_start().len(),
+        is_dynamic,
+        owner: None,
+    })
 }
 
 pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
@@ -153,7 +165,7 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
     let Some(object) = attr
         .named_children(&mut cursor)
         .find(|n| n.kind() == "jsx_expression")
-        .and_then(|e| e.named_child(0))
+        .and_then(|e| expression(&e))
         .filter(|n| n.kind() == "object")
     else {
         return;
@@ -169,7 +181,6 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
         ) else {
             continue;
         };
-        let key_text = source[key.byte_range()].trim_matches(['"', '\'']);
         let start = match value.kind() {
             "string" | "template_string" => value.start_byte() + 1,
             "number" => value.start_byte(),
@@ -179,22 +190,29 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
             "number" => value.end_byte(),
             _ => value.end_byte().saturating_sub(1),
         };
-        let Some(text) = source.get(start..end) else {
-            continue;
-        };
-        if has_template_syntax(text) {
-            continue;
-        }
-        out.push(Decl {
-            property: Cow::Owned(kebab_case(key_text)),
-            value: text,
-            normalized: lowercase(text),
-            value_start: start,
-            start: pair.start_byte(),
-            block: object.start_byte(),
-            selector: INLINE,
-        });
+        let starts = (pair.start_byte(), object.start_byte());
+        let key = &source[key.byte_range()];
+        out.extend(style_decl(source, key, start..end, starts));
     }
+}
+
+pub(super) fn style_decl<'a>(
+    source: &'a str,
+    key: &str,
+    value: Range<usize>,
+    (start, block): (usize, usize),
+) -> Option<Decl<'a>> {
+    let value_start = value.start;
+    let text = source.get(value)?;
+    (!has_template_syntax(text)).then(|| Decl {
+        property: Cow::Owned(kebab_case(key.trim_matches(['"', '\'']))),
+        value: text,
+        normalized: lowercase(text),
+        value_start,
+        start,
+        block,
+        selector: INLINE,
+    })
 }
 
 pub(super) fn kebab_case(camel: &str) -> String {
