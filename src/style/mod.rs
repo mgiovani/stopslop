@@ -507,6 +507,7 @@ mod tests {
             "i { x: url(/img/*.png) } a { b: c }",
             "i { x: URL(data:image/svg+xml;utf8,<style>p{q:r}</style>) } a { b: c }",
             "i { x: calc(#{f(#{$k})} - 1px) } a { b: c }",
+            "i { x: url(#{f(\"x.png\")}) } a { b: c }",
             "i { x: \"y\\\r\nz\" } a { b: c }",
         ] {
             let doc = css(src);

@@ -226,24 +226,25 @@ fn is_bare_url(bytes: &[u8], paren: usize, end: usize) -> bool {
 fn bare_url_end(bytes: &[u8], paren: usize, end: usize) -> usize {
     let mut at = paren + 1;
     while at < end {
-        match bytes[at] {
-            b'\\' => at += 1,
+        at = match bytes[at] {
+            b'\\' => at + 2,
+            b'#' if bytes[at + 1..end].first() == Some(&b'{') => interpolation_end(bytes, at, end),
             b'\n' => return at,
             b')' => return at + 1,
-            _ => {}
-        }
-        at += 1;
+            _ => at + 1,
+        };
     }
     end
 }
 
 fn interpolation_end(bytes: &[u8], hash: usize, end: usize) -> usize {
     let mut depth = 0;
-    for (n, byte) in bytes[hash..line_end(bytes, hash, end)].iter().enumerate() {
+    for (n, byte) in bytes[hash..end].iter().enumerate() {
         match byte {
             b'{' => depth += 1,
             b'}' if depth == 1 => return hash + n + 1,
             b'}' => depth -= 1,
+            b'\n' => break,
             _ => {}
         }
     }
