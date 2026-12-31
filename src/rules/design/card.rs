@@ -39,7 +39,11 @@ pub(crate) fn is_card(element: &Element) -> bool {
 
 fn floats(element: &Element) -> bool {
     let is_layer = element.tag.ends_with("Content") && !FLAT_CONTENT.contains(&element.tag);
-    is_layer || element.has("absolute") || element.has("fixed")
+    let role = element.attr("role").map_or("", |a| a.value);
+    let is_popup = element.is(&["dialog"])
+        || element.attr("popover").is_some()
+        || matches!(role, "alertdialog" | "dialog" | "listbox" | "menu");
+    is_layer || is_popup || element.has("absolute") || element.has("fixed")
 }
 
 #[derive(Clone, Copy, Default)]

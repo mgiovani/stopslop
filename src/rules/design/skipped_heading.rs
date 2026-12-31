@@ -30,6 +30,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     // each component and prop has its own outline
     let mut roots = Vec::with_capacity(elements.len());
     let mut previous: Option<(usize, usize)> = None;
+    let mut end = 0;
     for (i, element) in elements.iter().enumerate() {
         let root = element.parent.map_or(i, |p| roots[p]);
         roots.push(root);
@@ -39,7 +40,13 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         let Some(level) = element.heading_level() else {
             continue;
         };
-        let before = previous.filter(|(r, before)| *r == root && level > before + 1);
+        // `a ? <h1 /> : <h3 />` renders only one
+        let gap = ctx.source.get(end..element.start).unwrap_or_default();
+        let is_other_branch =
+            gap.trim_matches(|c: char| c.is_whitespace() || "()".contains(c)) == ":";
+        end = element.end;
+        let before =
+            previous.filter(|(r, before)| *r == root && level > before + 1 && !is_other_branch);
         if let Some((_, before)) = before {
             let message = format!("h{level} follows h{before}, skipping a heading level");
             let fix = format!("use h{} and set the size with classes", before + 1);
@@ -84,6 +91,14 @@ mod tests {
             0
         );
         assert_eq!(count("<h1>a</h1><Zap /><h3>c</h3>"), 1);
+    }
+
+    #[test]
+    fn branches_of_one_condition_never_render_together() {
+        assert_eq!(count("{on ? <h1>a</h1> : <h3>b</h3>}"), 0);
+        assert_eq!(count("{on ? (\n<h1>a</h1>\n) : (\n<h3>b</h3>\n)}"), 0);
+        assert_eq!(count("<h1>a</h1>: <h3>b</h3>"), 0);
+        assert_eq!(count("{on ? <h1>a</h1> : null}<h3>b</h3>"), 1);
     }
 
     #[test]

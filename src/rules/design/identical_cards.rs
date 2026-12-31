@@ -49,7 +49,8 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     // cards already standing in a matching row
     let mut run = vec![0usize; elements.len()];
     for (i, element) in elements.iter().enumerate() {
-        if !is_card(element) {
+        // a bare wrapper says nothing about its content
+        if !is_card(element) || markup.texts_within(i).is_empty() {
             continue;
         }
         let before = element
@@ -103,6 +104,11 @@ mod tests {
         let stat = |icon: &str| format!("<Card><{icon} /><p>1</p></Card>");
         let stats = ["Users", "Clock", "Bell"].map(stat).concat();
         assert_eq!(count(&stats), 1);
+        let forms = ["ProfileForm", "PasswordForm", "DangerZone"];
+        assert_eq!(
+            count(&forms.map(|f| format!("<Card><{f} /></Card>")).concat()),
+            0
+        );
         let modules = ["a", "b", "c"].map(|m| format!("<Card className={{styles.{m}}}>x</Card>"));
         assert_eq!(count(&modules.concat()), 0);
         assert_eq!(count("<L a={<Card />} b={<Card />} c={<Card />} />"), 0);
