@@ -1,5 +1,5 @@
 use super::classes::has_template_syntax;
-use super::css::{normalize, INLINE};
+use super::css::{lowercase, INLINE};
 use super::Decl;
 use std::borrow::Cow;
 use tree_sitter::Node;
@@ -44,7 +44,7 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
         out.push(Decl {
             property: Cow::Owned(kebab_case(key_text)),
             value: text,
-            normalized: normalize(text),
+            normalized: lowercase(text),
             value_start: start,
             start: pair.start_byte(),
             block: object.start_byte(),
@@ -66,12 +66,4 @@ pub(super) fn kebab_case(camel: &str) -> String {
         out.push(c.to_ascii_lowercase());
     }
     out
-}
-
-pub(super) fn lowercase(s: &str) -> Cow<'_, str> {
-    if s.bytes().any(|b| b.is_ascii_uppercase()) {
-        Cow::Owned(s.to_ascii_lowercase())
-    } else {
-        Cow::Borrowed(s)
-    }
 }

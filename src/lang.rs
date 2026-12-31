@@ -46,7 +46,6 @@ impl Lang {
             "txt" | "text" => Some(Lang::Txt),
             "rst" => Some(Lang::Rst),
             "html" | "htm" => Some(Lang::Html),
-            // no SCSS grammar: $var and @include can misparse
             "css" | "scss" => Some(Lang::Css),
             "png" | "jpg" | "jpeg" | "webp" => Some(Lang::Image),
             _ => None,
@@ -74,9 +73,8 @@ pub fn ts_language(lang: Lang) -> Language {
         Lang::Go => tree_sitter_go::LANGUAGE.into(),
         Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
         Lang::Html => tree_sitter_html::LANGUAGE.into(),
-        Lang::Css => tree_sitter_css::LANGUAGE.into(),
-        Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Image => {
-            unreachable!("markdown-family prose langs and images bypass tree-sitter")
+        Lang::Md | Lang::Mdx | Lang::Txt | Lang::Rst | Lang::Css | Lang::Image => {
+            unreachable!("markdown-family prose langs, css and images bypass tree-sitter")
         }
     }
 }
@@ -125,14 +123,6 @@ mod path_tests {
         ] {
             assert_eq!(Lang::from_path(Path::new(name)), None, "{name}");
         }
-    }
-
-    #[test]
-    fn the_css_grammar_loads_and_parses_a_rule() {
-        let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&ts_language(Lang::Css)).unwrap();
-        let tree = parser.parse("a { color: red }", None).unwrap();
-        assert!(!tree.root_node().has_error());
     }
 }
 

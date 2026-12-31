@@ -3,13 +3,12 @@ mod css;
 mod jsx;
 
 use crate::context::{NodeIndex, TextNode};
-use crate::lang::Lang;
 use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
 use classes::{class_tokens, has_template_syntax, strings_within, unquote};
-use css::{css_trees, html_attribute, push_css_decls};
+use css::{html_attribute, scan, Sheet};
 use jsx::jsx_style_object;
 use std::borrow::Cow;
-use tree_sitter::{Point, Range};
+use std::ops::Range;
 
 #[derive(Debug, Clone)]
 pub struct Decl<'a> {
@@ -40,57 +39,55 @@ pub struct StyleDoc<'a> {
     col_memo: ColumnMemo,
 }
 
-impl<'a> StyleDoc<'a> {
-    // shortcut: SCSS can swallow declarations; needs grammar
-    pub fn from_css(index: &NodeIndex<'_>, source: &'a str) -> Self {
-        let mut decls = Vec::new();
-        // an unparsable file has an ERROR root
-        if let Some(root) = index.nodes(&["stylesheet", "ERROR"]).first() {
-            push_css_decls(*root, source, &mut decls);
-        }
-        Self::finish(source, decls, Vec::new(), compute_line_starts(source))
-    }
+pub struct CssDoc<'a> {
+    pub style: StyleDoc<'a>,
+    pub comments: Vec<TextNode<'a>>,
+    pub strings: Vec<TextNode<'a>>,
+}
 
-    pub fn for_code(
-        lang: Lang,
-        index: &NodeIndex<'_>,
-        source: &'a str,
-        strings: &[TextNode<'a>],
-    ) -> Option<Self> {
-        match lang {
-            Lang::Css => Some(Self::from_css(index, source)),
-            Lang::Tsx => Some(Self::from_jsx(index, source, strings)),
-            _ => None,
-        }
-    }
-
-    // included ranges keep every offset absolute
-    pub fn from_html(doc: &ProseDoc<'a>, source: &'a str) -> Self {
+impl<'a> CssDoc<'a> {
+    pub fn parse(source: &'a str) -> Self {
+        let mut sheet = Sheet::default();
+        scan(source, 0..source.len(), "", 0, &mut sheet);
         let line_starts = compute_line_starts(source);
-        let mut decls = Vec::new();
-        if !doc.style_ranges.is_empty() {
-            let ranges: Vec<Range> = doc
-                .style_ranges
-                .iter()
-                .map(|&(s, e)| Range {
-                    start_byte: s,
-                    end_byte: e,
-                    start_point: point(&line_starts, s),
-                    end_point: point(&line_starts, e),
-                })
-                .collect();
-            for tree in css_trees(source, &ranges) {
-                push_css_decls(tree.root_node(), source, &mut decls);
+        let style = StyleDoc::finish(source, sheet.decls, Vec::new(), line_starts);
+        let text_node = |span: &Range<usize>| {
+            let (line, col) = style.line_col(span.start);
+            TextNode {
+                text: &source[span.clone()],
+                start_byte: span.start,
+                end_byte: span.end,
+                line,
+                col,
+                is_doc: false,
             }
+        };
+        CssDoc {
+            comments: sheet.comments.iter().map(text_node).collect(),
+            strings: sheet.strings.iter().map(text_node).collect(),
+            style,
+        }
+    }
+}
+
+impl<'a> StyleDoc<'a> {
+    pub fn from_html(doc: &ProseDoc<'a>, source: &'a str) -> Self {
+        let mut sheet = Sheet::default();
+        for &(start, end) in &doc.style_ranges {
+            scan(source, start..end, "", 0, &mut sheet);
         }
         let mut class_lists = Vec::new();
-        for attr in &doc.attr_values {
-            html_attribute(attr.text, attr.start_byte, &mut decls, &mut class_lists);
+        let visible = doc.attr_values.iter().map(|a| a.start_byte..a.end_byte);
+        let hidden = doc.hidden_style_attrs.iter().map(|&(s, e)| s..e);
+        for span in visible.chain(hidden) {
+            html_attribute(source, span, &mut sheet, &mut class_lists);
         }
-        for &(start, end) in &doc.hidden_style_attrs {
-            html_attribute(&source[start..end], start, &mut decls, &mut class_lists);
-        }
-        Self::finish(source, decls, class_lists, line_starts)
+        Self::finish(
+            source,
+            sheet.decls,
+            class_lists,
+            compute_line_starts(source),
+        )
     }
 
     pub fn from_jsx(index: &NodeIndex<'_>, source: &'a str, strings: &[TextNode<'a>]) -> Self {
@@ -160,32 +157,17 @@ fn split_variant(token: &str) -> (&str, &str) {
     (variant, rest.trim_start_matches('!').trim_end_matches('!'))
 }
 
-fn point(line_starts: &[usize], byte: usize) -> Point {
-    let row = line_starts
-        .partition_point(|&s| s <= byte)
-        .saturating_sub(1);
-    Point {
-        row,
-        column: byte - line_starts[row],
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::classes::unquote;
-    use super::css::split_declarations;
     use super::jsx::kebab_case;
     use super::*;
     use crate::context::extract;
-    use crate::lang::ts_language;
-    use tree_sitter::{Node, Parser};
+    use crate::lang::{ts_language, Lang};
+    use tree_sitter::Parser;
 
     fn css(src: &str) -> StyleDoc<'_> {
-        let mut p = Parser::new();
-        p.set_language(&ts_language(Lang::Css)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (_, _, index) = extract(&tree, src, Lang::Css);
-        StyleDoc::from_css(&index, src)
+        CssDoc::parse(src).style
     }
 
     fn html(src: &str) -> StyleDoc<'_> {
@@ -205,6 +187,81 @@ mod tests {
     }
 
     #[test]
+    fn declarations_carry_their_block_and_nearest_rule_selector() {
+        let cases: [(&str, &[(&str, &str)]); 7] = [
+            (
+                "a { color: red; b { margin: 0 } top: 1px }",
+                &[("color", "a"), ("margin", "b"), ("top", "a")],
+            ),
+            (
+                "@media print { c, d { left: 0; @supports (x: y) { f: g } } }",
+                &[("left", "c, d"), ("f", "c, d")],
+            ),
+            ("@font-face { font-family: x }", &[("font-family", "")]),
+            (
+                "@keyframes k { from { top: 0 } 50% { top: 1px } } e { top: 2px }",
+                &[("top", ""), ("top", ""), ("top", "e")],
+            ),
+            ("} } h { i: j", &[("i", "h")]),
+            ("a { color: red;", &[("color", "a")]),
+            (
+                ".x { @include y { color: red } &:hover { color: blue } }",
+                &[("color", ".x"), ("color", "&:hover")],
+            ),
+        ];
+        for (src, want) in cases {
+            let doc = css(src);
+            let mut got: Vec<_> = doc.decls.iter().collect();
+            got.sort_by_key(|d| d.start);
+            let got: Vec<_> = got.iter().map(|d| (&*d.property, d.selector)).collect();
+            assert_eq!(got, want, "{src}");
+        }
+    }
+
+    #[test]
+    fn separators_inside_strings_urls_and_comments_never_split() {
+        let src =
+            "a { background: url(data:x;base64,{}); content: \"a;b}\"; /* c: d; } */ top: 0 }";
+        assert_eq!(
+            pairs(&css(src)),
+            [
+                ("background", "url(data:x;base64,{})"),
+                ("content", "\"a;b}\""),
+                ("top", "0")
+            ]
+        );
+    }
+
+    #[test]
+    fn scss_syntax_never_hides_a_neighboring_declaration() {
+        let src = "$m: (a: b, c: d);\n.a-#{$i} { // note: x;\n  width: #{$w}px; @extend .b; color: red }\n";
+        let doc = css(src);
+        assert_eq!(pairs(&doc), [("width", "#{$w}px"), ("color", "red")]);
+        assert_eq!(doc.decls[0].selector, ".a-#{$i}");
+    }
+
+    #[test]
+    fn comments_and_strings_are_text_nodes() {
+        let src = "/*\n// inside\n*/\n// real\na { b: url(//cdn/x) \"s\" } // tail\n";
+        let file = CssDoc::parse(src);
+        let comments: Vec<_> = file.comments.iter().map(|c| (c.line, c.text)).collect();
+        assert_eq!(
+            comments,
+            [(1, "/*\n// inside\n*/"), (4, "// real"), (5, "// tail")]
+        );
+        assert_eq!(file.strings[0].text, "\"s\"");
+    }
+
+    #[test]
+    fn an_unclosed_paren_or_comment_stays_inside_its_block() {
+        assert_eq!(
+            pairs(&css("a { b: c( } d { e: f }")),
+            [("b", "c("), ("e", "f")]
+        );
+        assert_eq!(pairs(&css("a { b: c } /* d { e: f }")), [("b", "c")]);
+    }
+
+    #[test]
     fn css_declarations_carry_property_value_and_block() {
         let doc = css("a { color: red; Background: url(x;y) }\nb { margin: 0 !important; }\n");
         assert_eq!(
@@ -216,48 +273,6 @@ mod tests {
             ]
         );
         assert_eq!(doc.blocks().count(), 2);
-    }
-
-    #[test]
-    fn declarations_keep_the_block_and_selector_a_root_search_finds() {
-        let nested = format!(
-            "{}a {{ color: red }}{}",
-            "@media x { ".repeat(18),
-            "}".repeat(18)
-        );
-        for src in [
-            "a { color: red; b { margin: 0 } top: 1px }\n@media print { c, d { left: 0 } }\n",
-            "e { @supports (x: y) { f: g } }\n} } color: red; { h { i: j",
-            "color: red;\n@font-face { font-family: x }\n<<< a { b: c }",
-            "a { color: red;",
-            &nested,
-        ] {
-            let mut p = Parser::new();
-            p.set_language(&ts_language(Lang::Css)).unwrap();
-            let tree = p.parse(src, None).unwrap();
-            let (_, _, index) = extract(&tree, src, Lang::Css);
-            let mut searched: Vec<(usize, usize, &str)> = Vec::new();
-            for node in index.nodes(&["declaration"]) {
-                let rule = std::iter::successors(node.parent(), Node::parent)
-                    .take(16)
-                    .find(|n| n.kind() == "rule_set");
-                let selector = rule
-                    .and_then(|r| r.named_child(0))
-                    .filter(|n| n.kind() == "selectors")
-                    .map_or("", |n| &src[n.byte_range()]);
-                let block = node.parent().map_or(0, |p| p.start_byte());
-                searched.push((block, node.start_byte(), selector));
-            }
-            searched.sort_by_key(|d| d.0);
-            let doc = StyleDoc::from_css(&index, src);
-            let carried: Vec<_> = doc
-                .decls
-                .iter()
-                .map(|d| (d.block, d.start, d.selector))
-                .collect();
-            assert_eq!(carried, searched, "{src}");
-            assert!(!carried.is_empty(), "{src}");
-        }
     }
 
     #[test]
@@ -335,15 +350,6 @@ mod tests {
     }
 
     #[test]
-    fn split_declarations_reports_absolute_offsets() {
-        let text = " color : red ;margin:0";
-        let got = split_declarations(text, 100);
-        assert_eq!(got.len(), 2);
-        assert_eq!(got[0], ("color", "red", 109, 101));
-        assert_eq!(got[1], ("margin", "0", 121, 114));
-    }
-
-    #[test]
     fn spaces_around_the_equals_sign_do_not_drop_the_attribute() {
         let doc = html("<p class = \"a b\" style = 'color: red'>x</p>\n");
         let tokens: Vec<_> = doc.class_lists[0].iter().map(|t| t.text).collect();
@@ -365,7 +371,7 @@ mod tests {
         assert!(css("a { color: ; }").decls.is_empty());
         assert!(html("").decls.is_empty());
         assert!(
-            html("<style>a { color: red</style><p style=\"::;\" class=\"\">")
+            html("<style>a { color: </style><p style=\"::;\" class=\"\">")
                 .decls
                 .is_empty()
         );
@@ -441,23 +447,108 @@ mod tests {
     }
 
     #[test]
-    fn for_code_builds_css_and_tsx_and_nothing_else() {
-        let src = "a { color: red }";
-        let mut p = Parser::new();
-        p.set_language(&ts_language(Lang::Css)).unwrap();
-        let tree = p.parse(src, None).unwrap();
-        let (_, strings, index) = extract(&tree, src, Lang::Css);
-        let doc = StyleDoc::for_code(Lang::Css, &index, src, &strings).unwrap();
-        assert_eq!(pairs(&doc), [("color", "red")]);
-        assert!(StyleDoc::for_code(Lang::Python, &index, src, &strings).is_none());
+    fn normalized_blanks_comments_and_keeps_offsets() {
+        let normalized = |src: &'static str| css(src).decls[0].normalized.to_string();
+        assert_eq!(
+            normalized("a{b:#FFF /* \u{e9} */ 1PX}"),
+            "#fff          1px"
+        );
+        assert_eq!(normalized("a{b:'A/*' /*\"*/ \"/*\"}"), "'a/*'       \"/*\"");
+        assert_eq!(normalized("a{b:X, // Y\n Z}"), "x,     \n z");
+        assert!(matches!(
+            css("a{b:red}").decls[0].normalized,
+            Cow::Borrowed(_)
+        ));
     }
 
     #[test]
-    fn normalized_blanks_comments_and_keeps_offsets() {
-        assert_eq!(css::normalize("#FFF /* \u{e9} */ 1PX"), "#fff          1px");
-        assert_eq!(css::normalize("a /* open"), "a        ");
-        assert_eq!(css::normalize("'A/*' /*\"*/ \"/*\""), "'a/*'       \"/*\"");
-        assert_eq!(css::normalize("it's /* A */"), "it's        ");
-        assert!(matches!(css::normalize("red"), Cow::Borrowed(_)));
+    fn trailing_comments_stay_out_of_values_and_selectors() {
+        for src in [
+            "body { color: red // was #6366f1\n}",
+            "body /* page */ { color: red /* was #6366f1 */ }",
+            "body // page\n{ color: red }",
+            "\u{feff}body { color: red }",
+        ] {
+            let doc = css(src);
+            assert_eq!(pairs(&doc), [("color", "red")], "{src}");
+            assert_eq!(doc.decls[0].selector, "body", "{src}");
+            let start = doc.decls[0].value_start;
+            assert_eq!(&src[start..start + 3], "red", "{src}");
+        }
+    }
+
+    #[test]
+    fn line_comments_open_only_at_a_boundary() {
+        let texts = |src: &'static str| -> Vec<&'static str> {
+            CssDoc::parse(src).comments.iter().map(|c| c.text).collect()
+        };
+        let every_boundary = "//a\r\nb{//c\n d: e;//f\n}//g";
+        assert_eq!(texts(every_boundary), ["//a", "//c", "//f", "//g"]);
+        assert_eq!(texts("\u{feff}// first\na { b: c }"), ["// first"]);
+        assert_eq!(
+            texts("@include x(\n // see (docs, it's\n 1);"),
+            ["// see (docs, it's"]
+        );
+        for src in [
+            "a { b: url( //cdn/x.png) }",
+            "a { b: url(//cdn) }",
+            "a { b: c//d }",
+        ] {
+            assert!(texts(src).is_empty(), "{src}");
+        }
+    }
+
+    #[test]
+    fn escapes_urls_and_interpolation_do_not_open_anything() {
+        for src in [
+            ".don\\'t { x: y } a { b: c }",
+            ".content-\\[\\{\\}\\] { x: y } a { b: c }",
+            ".\\\u{e9} { x: y } a { b: c }",
+            "i { x: url(/img/*.png) } a { b: c }",
+            "i { x: URL(data:image/svg+xml;utf8,<style>p{q:r}</style>) } a { b: c }",
+            "i { x: calc(#{f(#{$k})} - 1px) } a { b: c }",
+            "i { x: url(#{f(\"x.png\")}) } a { b: c }",
+            "i { x: \"y\\\r\nz\" } a { b: c }",
+        ] {
+            let doc = css(src);
+            let last = doc.decls.last().unwrap();
+            assert_eq!(doc.decls.len(), 2, "{src}");
+            assert_eq!((&*last.property, last.selector), ("b", "a"), "{src}");
+        }
+    }
+
+    #[test]
+    fn unclosed_constructs_never_hide_the_next_rule() {
+        for src in [
+            "@media (min-width: 1px {\n a { x: y }\n}\nb { c: d }",
+            ".a:not(.b {\n x: y;\n}\nb { c: d }",
+            "a { x: \"open\n}\nb { c: d }",
+            "a { x: url(open\n}\nb { c: d }",
+            "a { x: y) }\nb { c: d }",
+        ] {
+            let doc = css(src);
+            let last = doc.decls.last().unwrap();
+            assert_eq!((last.selector, last.value), ("b", "d"), "{src}");
+        }
+        assert!(CssDoc::parse("a { b: \"open\n}").strings.is_empty());
+        let escaped = r#"a { b: "x\"; y: z"; c: d }"#;
+        assert_eq!(pairs(&css(escaped)), [("b", r#""x\"; y: z""#), ("c", "d")]);
+    }
+
+    #[test]
+    fn property_comments_empty_values_and_prefixed_keyframes() {
+        let doc = css("a { color /* x */: red; b: ; }\n@-webkit-keyframes k { from { top: 0 } }");
+        assert_eq!(pairs(&doc), [("color", "red"), ("top", "0")]);
+        assert_eq!(doc.decls[1].selector, "");
+    }
+
+    #[test]
+    fn unquoted_and_upper_case_style_attributes_keep_offsets_and_blocks() {
+        let src = "<p STYLE=color:red>x</p>\n<p style=\"top: 0\">y</p>\n";
+        let doc = html(src);
+        assert_eq!(pairs(&doc), [("color", "red"), ("top", "0")]);
+        let start = doc.decls[0].value_start;
+        assert_eq!(&src[start..start + 3], "red");
+        assert_eq!(doc.blocks().count(), 2);
     }
 }

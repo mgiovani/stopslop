@@ -10,6 +10,8 @@ use crate::diagnostic::{Diagnostic, Tier};
 use crate::imports_data::DepIndex;
 use crate::{custom, engine, git, groups, output, walk};
 use rules_table::render_rules;
+use std::collections::HashSet;
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use update_notice::update_notice;
 
@@ -165,8 +167,13 @@ fn report(
     settings: &engine::Settings,
     stats: Option<&walk::Stats>,
 ) -> anyhow::Result<()> {
-    let mut w = std::io::stdout().lock();
-    output::emit(format, diags, &settings.enabled, stats, &mut w)?;
+    emit_buffered(
+        format,
+        diags,
+        &settings.enabled,
+        stats,
+        std::io::stdout().lock(),
+    )?;
     if let (Some(s), Format::Text | Format::Markdown) = (stats, format) {
         eprint!("{}", output::render_stats(s, diags));
     }
@@ -174,6 +181,19 @@ fn report(
         update_notice();
     }
     Ok(())
+}
+
+// stdout alone flushes at every newline
+fn emit_buffered(
+    format: Format,
+    diags: &[Diagnostic],
+    enabled: &HashSet<&str>,
+    stats: Option<&walk::Stats>,
+    out: impl Write,
+) -> std::io::Result<()> {
+    let mut w = BufWriter::new(out);
+    output::emit(format, diags, enabled, stats, &mut w)?;
+    w.flush()
 }
 
 fn exit_code(diags: &[Diagnostic], fail_on: Tier, panicked: u64) -> i32 {
@@ -219,6 +239,25 @@ mod tests {
     use super::*;
     use crate::diagnostic::Tier;
     use std::collections::BTreeMap;
+
+    struct FullDisk;
+
+    impl Write for FullDisk {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::StorageFull.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_failed_write_is_an_error_not_a_silent_success() {
+        let diags = [diag("SLOP017", "a.md")];
+        let written = emit_buffered(Format::Text, &diags, &HashSet::new(), None, FullDisk);
+        assert!(written.is_err());
+    }
 
     fn diag(code: &'static str, path: &str) -> Diagnostic {
         Diagnostic {
@@ -321,7 +360,7 @@ mod tests {
 
     #[test]
     fn render_rules_active_column_follows_the_resolved_set() {
-        let enabled = std::collections::HashSet::from(["SLOP010"]);
+        let enabled = HashSet::from(["SLOP010"]);
         let table = render_rules(&[], &enabled);
         let row = |code: &str| table.lines().find(|l| l.starts_with(code)).unwrap();
         assert!(
