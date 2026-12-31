@@ -24,6 +24,20 @@ pub(crate) fn flagged_lines(rule: &'static RuleDef, lang: Lang, src: &str) -> Ve
     lint(rule, lang, src).iter().map(|d| d.line).collect()
 }
 
+pub(crate) fn assert_counts(rule: &'static RuleDef, lang: Lang, cases: &[(&str, usize)]) {
+    for (src, count) in cases {
+        assert_eq!(lint(rule, lang, src).len(), *count, "{src}");
+    }
+}
+
+// each class list on its own `div`
+pub(crate) fn assert_class_counts(rule: &'static RuleDef, cases: &[(&str, usize)]) {
+    for (class, count) in cases {
+        let src = format!("<div class=\"{class}\">x</div>\n");
+        assert_eq!(lint(rule, Lang::Html, &src).len(), *count, "{class}");
+    }
+}
+
 pub(crate) fn lint_image(rule: &'static RuleDef, bytes: &[u8]) -> Vec<Diagnostic> {
     let doc = ImageDoc::parse(bytes).unwrap();
     let ctx = LintContext {

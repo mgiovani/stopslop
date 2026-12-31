@@ -17,6 +17,7 @@ pub(super) struct Sheet<'a> {
 struct Block<'a> {
     start: usize,
     selector: &'a str,
+    root: &'a str,
     keyframes: bool,
 }
 
@@ -46,6 +47,7 @@ pub(super) fn scan<'a>(
         outer: Block {
             start: block,
             selector,
+            root: selector,
             keyframes: false,
         },
         segment: None,
@@ -141,8 +143,10 @@ impl<'a> Scanner<'a, '_> {
         let prelude = segment.map_or("", |start| &self.source[start..self.tail]);
         let parent = self.block();
         let is_at_rule = prelude.starts_with('@');
+        let is_outermost = parent.root.is_empty() && !is_at_rule && !parent.keyframes;
         self.blocks.push(Block {
             start: brace,
+            root: if is_outermost { prelude } else { parent.root },
             // a nested @media keeps its rule's selector
             selector: match (is_at_rule, parent.keyframes) {
                 (true, _) => parent.selector,
@@ -170,6 +174,7 @@ impl<'a> Scanner<'a, '_> {
         let Block {
             start: block,
             selector,
+            root,
             ..
         } = self.block();
         self.sheet.decls.push(Decl {
@@ -180,6 +185,7 @@ impl<'a> Scanner<'a, '_> {
             start,
             block,
             selector,
+            root,
         });
     }
 }

@@ -1,22 +1,44 @@
+pub mod blinking_cursor;
+pub mod bounce_motion;
+pub mod buried_image;
 pub mod card;
 pub mod chromatic_glow;
 pub mod clipped_popover;
+pub mod color_blob;
 pub mod cream_background;
 pub mod default_font;
+pub mod edge_bar;
+pub mod emoji_icon;
+pub mod endless_animation;
+pub mod flat_spacing;
+pub mod frosted_glass;
+pub mod gradient_sprawl;
 pub mod gradient_text;
+pub mod hairline_shadow;
+pub mod hard_shadow;
+pub mod hover_zoom;
 pub mod icon_tile;
 pub mod identical_cards;
 pub mod line_pattern;
+pub mod marquee;
+pub mod motion;
 pub mod nested_cards;
 pub mod numbered_label;
+pub mod organic_clip;
 pub mod palette_sprawl;
+pub mod pulsing_dot;
 pub mod purple_gradient;
 pub mod radial_halo;
 pub mod repeated_text;
+pub mod scroll_reveal;
+pub mod shape_illustration;
+pub mod side_bar;
 pub mod skipped_heading;
 pub mod spaced_caps;
+pub mod sparkles_icon;
 pub mod tiny_text;
 pub mod title_pill;
+pub mod transition_all;
 pub mod unpadded_box;
 pub mod violet_accent;
 pub mod violet_hex;
@@ -26,7 +48,7 @@ use crate::color::{colors_in, parse_hsl_triplet, Rgba};
 use crate::context::LintContext;
 use crate::diagnostic::Diagnostic;
 use crate::registry::RuleDef;
-use crate::style::{Decl, Element, StyleDoc};
+use crate::style::{ClassToken, Decl, Element, StyleDoc};
 
 pub(crate) const STOP_PREFIXES: [&str; 3] = ["from-", "via-", "to-"];
 
@@ -70,6 +92,27 @@ pub(crate) fn is_gradient(value: &str) -> bool {
 
 pub(crate) fn unprefixed(property: &str) -> &str {
     property.strip_prefix("-webkit-").unwrap_or(property)
+}
+
+pub(crate) fn declared<'b, 'a>(block: &'b [Decl<'a>], property: &str) -> Option<&'b Decl<'a>> {
+    // the last one wins the cascade
+    block.iter().rfind(|d| unprefixed(&d.property) == property)
+}
+
+pub(crate) fn first_in_lists<'d, 'a>(
+    style: &'d StyleDoc<'a>,
+    hit: impl Fn(&ClassToken) -> bool + 'd,
+) -> impl Iterator<Item = &'d ClassToken<'a>> {
+    let lists = style.class_lists();
+    lists.filter_map(move |list| list.iter().find(|t| hit(t)))
+}
+
+// `border-l-4` on side `l` is 4
+pub(crate) fn side_border_px(utility: &str, sides: &[&str]) -> Option<f32> {
+    let (side, width) = utility.strip_prefix("border-")?.split_once('-')?;
+    let arbitrary = width.strip_prefix('[').and_then(|w| w.strip_suffix(']'));
+    let is_side = sides.contains(&side);
+    is_side.then(|| length_px(arbitrary.unwrap_or(width)))?
 }
 
 // masks shape content, they draw nothing

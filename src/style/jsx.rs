@@ -137,7 +137,7 @@ fn read_children<'t, 'a>(
         if !text.is_empty() {
             texts.push(Text {
                 text,
-                start: child.start_byte(),
+                start: child.start_byte() + raw.len() - raw.trim_start().len(),
                 is_dynamic,
                 owner: None,
             });
@@ -190,6 +190,7 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
             start: pair.start_byte(),
             block: object.start_byte(),
             selector: INLINE,
+            root: INLINE,
         });
     }
 }

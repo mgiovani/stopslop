@@ -43,7 +43,10 @@ pub static GROUPS: &[(&str, &[&str])] = &[
         &[
             "SLOP052", "SLOP053", "SLOP054", "SLOP055", "SLOP056", "SLOP063", "SLOP064", "SLOP065",
             "SLOP066", "SLOP067", "SLOP070", "SLOP071", "SLOP072", "SLOP073", "SLOP074", "SLOP075",
-            "SLOP076", "SLOP077", "SLOP078", "SLOP079", "SLOP080", "SLOP081",
+            "SLOP076", "SLOP077", "SLOP078", "SLOP079", "SLOP080", "SLOP081", "SLOP082", "SLOP083",
+            "SLOP084", "SLOP085", "SLOP086", "SLOP087", "SLOP088", "SLOP089", "SLOP090", "SLOP091",
+            "SLOP092", "SLOP093", "SLOP094", "SLOP095", "SLOP096", "SLOP097", "SLOP098", "SLOP099",
+            "SLOP100", "SLOP101", "SLOP102",
         ],
     ),
     // house policy: ALL never selects it
