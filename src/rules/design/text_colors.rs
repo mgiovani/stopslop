@@ -1,6 +1,6 @@
-use super::{is_component, is_fill, is_gradient_utility};
+use super::{is_component, is_fill, is_gradient_utility, length_px};
 use crate::color::{contrast, tailwind, Rgba};
-use crate::style::{ClassToken, Element, Markup};
+use crate::style::{has_template_syntax, ClassToken, Element, Markup, Text};
 
 pub(crate) struct Pair<'e, 'a> {
     pub text: &'e ClassToken<'a>,
@@ -52,7 +52,23 @@ fn is_large(element: &Element) -> bool {
     let is_bold = ["font-bold", "font-extrabold", "font-black"]
         .iter()
         .any(|w| element.has(w));
-    is_bold && element.has("text-xl") || LARGE.iter().any(|size| element.has(size))
+    let min_px = if is_bold { 18.66 } else { 24.0 };
+    element.resting().any(|t| {
+        // `text-4xl/tight` also sets the line height
+        let size = t.utility.split('/').next().unwrap_or_default();
+        let exact = size
+            .strip_prefix("text-[")
+            .and_then(|s| s.strip_suffix(']'));
+        is_bold && size == "text-xl"
+            || LARGE.contains(&size)
+            || exact.and_then(length_px).is_some_and(|px| px >= min_px)
+    })
+}
+
+// inline CSS beats the classes
+fn has_inline_color(element: &Element) -> bool {
+    let style = element.attr("style").map_or("", |a| a.value);
+    style.contains("color") || style.contains("Color") || style.contains("background")
 }
 
 // one string literal, so branches never mix
@@ -61,7 +77,12 @@ pub(crate) fn text_on_fill<'e, 'a>(element: &'e Element<'a>) -> impl Iterator<It
     literals.filter_map(|literal| {
         let (text, front) = only(literal, "text-")?;
         let (fill, back) = only(literal, "bg-")?;
-        let is_solid = !element.resting().any(is_blended);
+        // `{% if %}` branches share one HTML attribute
+        let is_branched = element
+            .attr("class")
+            .is_some_and(|a| has_template_syntax(a.value));
+        let is_solid = !element.resting().any(is_blended) && !has_inline_color(element);
+        let is_solid = is_solid && !is_branched;
         is_solid.then(|| Pair {
             text,
             fill,
@@ -87,14 +108,23 @@ fn sets_text_color(utility: &str) -> bool {
 // components may bring their own colors
 fn recolors(element: &Element) -> bool {
     let sets_color = |u: &str| u == "sr-only" || is_fill(u) || sets_text_color(u);
-    is_component(element) || element.resting().any(|t| sets_color(t.utility))
+    is_component(element)
+        || has_inline_color(element)
+        || element.resting().any(|t| sets_color(t.utility))
+}
+
+// texts inside its markup are checked alone
+fn wraps_markup(markup: &Markup, text: &Text) -> bool {
+    let next = markup.elements.partition_point(|e| e.start < text.start);
+    let end = text.start + text.text.len();
+    text.is_dynamic && markup.elements.get(next).is_some_and(|e| e.start < end)
 }
 
 // any text inside that keeps these colors
 pub(crate) fn colors_its_text(markup: &Markup, index: usize) -> bool {
     let element = &markup.elements[index];
-    // WCAG exempts inactive controls
-    let is_inactive = ["disabled", "aria-disabled"]
+    // WCAG exempts inactive controls and decoration
+    let is_exempt = ["disabled", "aria-disabled", "aria-hidden"]
         .iter()
         .any(|a| element.attr(a).is_some());
     let inherits = |mut owner: Option<usize>| {
@@ -106,7 +136,8 @@ pub(crate) fn colors_its_text(markup: &Markup, index: usize) -> bool {
         }
         owner.is_some()
     };
-    !is_inactive && markup.texts_within(index).iter().any(|t| inherits(t.owner))
+    let mut texts = markup.texts_within(index).iter();
+    !is_exempt && texts.any(|t| inherits(t.owner) && !wraps_markup(markup, t))
 }
 
 #[cfg(test)]

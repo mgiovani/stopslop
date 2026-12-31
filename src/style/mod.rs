@@ -6,6 +6,7 @@ mod markup;
 
 use crate::context::{NodeIndex, TextNode};
 use crate::prose::{compute_line_starts, ColumnMemo, ProseDoc};
+pub(crate) use classes::has_template_syntax;
 use css::{scan, Sheet};
 use html::html_markup;
 use jsx::jsx_markup;

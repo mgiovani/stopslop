@@ -95,6 +95,14 @@ mod tests {
                 ("bg-amber-600 text-white text-2xl", 0),
                 ("bg-green-600 text-white text-xl", 1),
                 ("bg-green-600 text-white text-xl font-bold", 0),
+                ("bg-green-600 text-white text-4xl/tight", 0),
+                ("bg-green-600 text-white text-[40px]", 0),
+                ("bg-green-600 text-white text-[1.25rem] font-bold", 0),
+                ("bg-green-600 text-white text-[1.25rem]", 1),
+                (
+                    "{% if on %} bg-green-500 {% else %} text-white {% endif %}",
+                    0,
+                ),
             ],
         );
     }
@@ -133,10 +141,18 @@ mod tests {
             ("<b className=\"text-black\">x</b> y", 1),
             ("<Check /><b className=\"sr-only\">Done</b>", 0),
             ("<Button>x</Button>", 0),
+            ("{on ? <Check /> : <X />}", 0),
+            ("{on && <Check />}", 0),
+            ("{all.map((x) => <b className=\"text-black\">{x}</b>)}", 0),
+            ("{all.map((x) => <b>{x}</b>)}", 1),
+            ("<b style={{ color: \"#000\" }}>x</b>", 0),
         ] {
             assert_eq!(count(&on_green("", body)), expected, "{body}");
         }
-        assert_eq!(count(&on_green("disabled", "x")), 0);
+        for attrs in ["disabled", "aria-hidden", "style={{ backgroundColor: c }}"] {
+            assert_eq!(count(&on_green(attrs, "x")), 0, "{attrs}");
+        }
+        assert_eq!(count(&on_green("style={{ width: 1 }}", "x")), 1);
         let split =
             "const a = <h1 className={cn(\"text-4xl\", \"bg-green-600 text-white\")}>x</h1>;\n";
         assert_eq!(count(split), 0);
