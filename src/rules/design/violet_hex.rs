@@ -17,7 +17,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-static HEX: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static HEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i-u)#(7c3aed|8b5cf6|a855f7|9333ea|7e22ce|6d28d9|6366f1|764ba2|667eea)(?:[0-9a-f]{2})?(?-u:\b)")
         .unwrap()
 });

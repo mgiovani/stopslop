@@ -1073,6 +1073,39 @@ relation = "SLOP102"
 tier = "C"
 notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 10/1326 (0.8%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 2/485 (0.4%). Hits come from 7 AI repos, 4 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
 
+[[candidate]]
+name = "Low contrast text on a palette fill"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP103"
+regex = '''bg-white [^"]*text-gray-[34]00|bg-(?:green|orange|yellow|amber)-500 [^"]*text-white'''
+relation = "SLOP103"
+tier = "B"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 71/1326 (5.4%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 1/485 (0.2%). Hits come from 15 AI repos, 17 files from the largest."
+
+[[candidate]]
+name = "Gray text on a colored fill"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP104"
+regex = '''bg-(?:red|blue|green|purple)-[3-8]00 [^"]*text-(?:gray|slate|zinc)-\d'''
+relation = "SLOP104"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Three hard-coded hex utilities"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP105"
+regex = '''\b(?:bg|text|border)-\[#[0-9a-fA-F]{3,8}\]'''
+relation = "SLOP105"
+tier = "B"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 35/1326 (2.6%), verified human 1/1000 (0.1%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 7 AI repos, 16 files from the largest."
+
 [[miss]]
 rule = "SLOP011"
 what_it_missed = "Refusal, self-identification and closer phrasings one word outside the panel"

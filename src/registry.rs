@@ -119,6 +119,9 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::design::edge_bar::RULE,           // SLOP100
     &crate::rules::design::buried_image::RULE,       // SLOP101
     &crate::rules::design::flat_spacing::RULE,       // SLOP102
+    &crate::rules::design::low_contrast::RULE,       // SLOP103
+    &crate::rules::design::gray_on_color::RULE,      // SLOP104
+    &crate::rules::design::hex_utilities::RULE,      // SLOP105
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,

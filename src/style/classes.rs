@@ -2,8 +2,8 @@ use super::{split_variant, ClassToken};
 use crate::context::TextNode;
 use tree_sitter::Node;
 
-pub(super) fn has_template_syntax(s: &str) -> bool {
-    s.contains("${") || s.contains("{{")
+pub(crate) fn has_template_syntax(s: &str) -> bool {
+    ["${", "{{", "{%", "<%", "<?"].iter().any(|t| s.contains(t))
 }
 
 pub(super) fn class_tokens(
