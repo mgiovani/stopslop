@@ -190,6 +190,7 @@ pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<D
             start: pair.start_byte(),
             block: object.start_byte(),
             selector: INLINE,
+            root: INLINE,
         });
     }
 }

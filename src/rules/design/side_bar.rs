@@ -16,7 +16,8 @@ pub static RULE: RuleDef = RuleDef {
 };
 
 const MIN_PX: f32 = 2.0;
-const NEUTRALS: [&str; 9] = [
+const NEUTRALS: [&str; 11] = [
+    "black",
     "border",
     "gray",
     "input",
@@ -25,13 +26,34 @@ const NEUTRALS: [&str; 9] = [
     "slate",
     "stone",
     "transparent",
+    "white",
     "zinc",
 ];
+// thinner bars need their own color
+const BOLD_PX: f32 = 3.0;
+const STYLES: [&str; 5] = ["dashed", "dotted", "double", "none", "solid"];
 const FIX: &str = "use a full border, a tint or an icon";
 
-fn is_bar(token: &ClassToken) -> bool {
+fn is_bar(token: &ClassToken, min_px: f32) -> bool {
     let width = side_border_px(token.utility, &["l", "r", "s", "e"]);
-    width.is_some_and(|px| px >= MIN_PX)
+    width.is_some_and(|px| px >= min_px)
+}
+
+// `border-blue-500` and `border-l-primary`, not `border-l-2`
+fn sets_color(token: &ClassToken) -> bool {
+    let value = token.utility.strip_prefix("border-").map(|b| {
+        let (side, rest) = b.split_once('-').unwrap_or((b, ""));
+        if side.len() == 1 {
+            rest
+        } else {
+            b
+        }
+    });
+    value.is_some_and(|v| {
+        v.trim_start_matches('[')
+            .starts_with(|c: char| c.is_ascii_alphabetic() || c == '#')
+            && !STYLES.contains(&v)
+    })
 }
 
 // `border-gray-200` and `border-l-transparent` draw a divider
@@ -48,7 +70,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         if element.is(&["blockquote"]) || is_spinner || element.resting().any(is_neutral) {
             continue;
         }
-        if let Some(bar) = element.resting().find(|t| is_bar(t)) {
+        let is_colored = element.resting().any(sets_color);
+        let min_px = if is_colored { MIN_PX } else { BOLD_PX };
+        if let Some(bar) = element.resting().find(|t| is_bar(t, min_px)) {
             let message = format!("{} draws an accent bar down one side", bar.text);
             report(rule, ctx, style, bar.start, message, FIX, out);
         }
@@ -83,7 +107,13 @@ mod tests {
             &RULE,
             Lang::Html,
             &[
-                ("<div class=\"border-l-2\">x</div>", 1),
+                ("<div class=\"border-l-2\">x</div>", 0),
+                ("<div class=\"border-l-2 border-dashed\">x</div>", 0),
+                ("<div class=\"border-l-2 border-primary\">x</div>", 1),
+                ("<div class=\"border-l-2 border-l-blue-500\">x</div>", 1),
+                ("<div class=\"border-l-2 border-[#f00]\">x</div>", 1),
+                ("<div class=\"border-l-2 border-white/10\">x</div>", 0),
+                ("<div class=\"border-l-2 border-black/5\">x</div>", 0),
                 ("<div class=\"border-r-4\">x</div>", 1),
                 ("<div class=\"border-e-4 border-red-500\">x</div>", 1),
                 ("<div class=\"hover:border-l-4\">x</div>", 0),

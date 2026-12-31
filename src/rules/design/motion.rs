@@ -13,7 +13,19 @@ pub(crate) enum Motion {
 const NAMES: [(Motion, &[&str]); 4] = [
     (
         Motion::Loading,
-        &["spin", "load", "progress", "shimmer", "skeleton", "rotate"],
+        &[
+            "spin",
+            "load",
+            "progress",
+            "shimmer",
+            "skeleton",
+            "rotate",
+            "lds-",
+            "circular",
+            "placeholder",
+            "aria-busy",
+            "typing-indicator",
+        ],
     ),
     (
         Motion::Bounce,

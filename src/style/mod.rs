@@ -24,6 +24,8 @@ pub struct Decl<'a> {
     pub start: usize,
     pub block: usize,
     pub selector: &'a str,
+    // outermost rule around it, for nested SCSS
+    pub root: &'a str,
 }
 
 #[derive(Debug, Clone, Copy)]

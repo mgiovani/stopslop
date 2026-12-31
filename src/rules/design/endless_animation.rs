@@ -25,7 +25,9 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     for d in style.blocks().filter_map(endless) {
         // the other motions have their own rules
         let is_decor = motion_named(&d.normalized) == Motion::Other && !overshoots(&d.normalized);
-        if is_decor && motion_named(&d.selector.to_ascii_lowercase()) != Motion::Loading {
+        let shows_loading =
+            |selector: &str| motion_named(&selector.to_ascii_lowercase()) == Motion::Loading;
+        if is_decor && ![d.selector, d.root].into_iter().any(shows_loading) {
             let message = format!("{}: {} never stops", d.property, d.value);
             report(rule, ctx, style, d.start, message, FIX, out);
         }
@@ -62,6 +64,17 @@ mod tests {
                 ("a { animation: blink 2s infinite }", 0),
                 (".Loader { animation: pulse 2s infinite }", 0),
                 (".download { animation: float 2s infinite }", 1),
+                (".spinner { .dot { animation: pulse 1s infinite } }", 0),
+                (".hero { .dot { animation: pulse 1s infinite } }", 1),
+                ("@media print { .hero { animation: pulse 1s infinite } }", 1),
+                (".circular .path { animation: dash 1.5s infinite }", 0),
+                (".lds-ring div { animation: lds-ring 1.2s infinite }", 0),
+                (".typing-indicator span { animation: wave 1s infinite }", 0),
+                (".placeholder { animation: pulse 1.5s infinite }", 0),
+                (
+                    "[aria-busy=\"true\"]::after { animation: sweep 1s infinite }",
+                    0,
+                ),
                 (
                     "a { -webkit-animation: float 2s infinite; animation: float 2s infinite }",
                     1,

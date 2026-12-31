@@ -20,15 +20,21 @@ pub static RULE: RuleDef = RuleDef {
 static EMOJI_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(EMOJI).unwrap());
 const FIX: &str = "use an icon from the set the app already has";
 
+// a country flag is content, `\u{1F1E7}\u{1F1F7}` for Brazil
+fn is_flag(emoji: &str) -> bool {
+    emoji.starts_with(|c| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c))
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
-    for text in style
-        .markup
-        .texts
-        .iter()
-        .filter(|t| !t.is_dynamic && !t.text.is_ascii())
-    {
-        if let Some(emoji) = EMOJI_RE.find(text.text) {
+    let markup = &style.markup;
+    let texts = markup.texts.iter();
+    for text in texts.filter(|t| !t.is_dynamic && !t.text.is_ascii()) {
+        let role = text.owner.and_then(|o| markup.elements[o].attr("role"));
+        if role.is_some_and(|r| r.value == "img") {
+            continue;
+        }
+        if let Some(emoji) = EMOJI_RE.find_iter(text.text).find(|e| !is_flag(e.as_str())) {
             let message = format!("{} stands in for an icon", emoji.as_str());
             report(
                 rule,
@@ -68,6 +74,12 @@ mod tests {
             &[
                 ("const a = <p>\u{1F680}\u{1F680} Go</p>;", 1),
                 ("const a = <p>\u{26A0} Careful</p>;", 1),
+                ("const a = <p>\u{1F1E7}\u{1F1F7} Brasil</p>;", 0),
+                ("const a = <p>\u{1F1E7}\u{1F1F7} Go \u{1F680}</p>;", 1),
+                (
+                    "const a = <i role=\"img\" aria-label=\"party\">\u{1F389}</i>;",
+                    0,
+                ),
             ],
         );
     }
