@@ -94,7 +94,7 @@ fn read_attribute<'a>(
     }
     let value = attr.named_child(1).map_or("", |n| {
         // `href={"#"}` is `href="#"`
-        let quoted = n.named_child(0).filter(|c| c.kind() == "string");
+        let quoted = expression(&n).filter(|c| c.kind() == "string");
         let n = quoted.unwrap_or(n);
         let text = &source[n.byte_range()];
         if n.kind() == "string" {
@@ -128,12 +128,12 @@ fn read_children<'t, 'a>(
         let raw = &source[child.byte_range()];
         let (text, is_dynamic) = match child.kind() {
             "jsx_text" | "html_character_reference" => (raw.trim(), false),
-            "jsx_expression" => match child.named_child(0) {
+            "jsx_expression" => match expression(&child) {
                 Some(inner) if inner.kind() == "string" => {
                     (unquote(&source[inner.byte_range()]).trim(), false)
                 }
-                Some(inner) if inner.kind() != "comment" => (raw, true),
-                _ => continue,
+                Some(_) => (raw, true),
+                None => continue,
             },
             _ => continue,
         };
@@ -148,12 +148,19 @@ fn read_children<'t, 'a>(
     }
 }
 
+// `{/* why */ value}` holds a comment first
+fn expression<'t>(container: &Node<'t>) -> Option<Node<'t>> {
+    let mut cursor = container.walk();
+    let mut children = container.named_children(&mut cursor);
+    children.find(|n| n.kind() != "comment")
+}
+
 pub(super) fn jsx_style_object<'a>(attr: &Node, source: &'a str, out: &mut Vec<Decl<'a>>) {
     let mut cursor = attr.walk();
     let Some(object) = attr
         .named_children(&mut cursor)
         .find(|n| n.kind() == "jsx_expression")
-        .and_then(|e| e.named_child(0))
+        .and_then(|e| expression(&e))
         .filter(|n| n.kind() == "object")
     else {
         return;

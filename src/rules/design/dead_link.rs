@@ -18,11 +18,20 @@ pub static RULE: RuleDef = RuleDef {
 
 const FIX: &str = "link the real page, or use a button for an action";
 
-const HANDLERS: [&str; 5] = [
+const HANDLERS: [&str; 14] = [
+    "data-bs-toggle",
+    "data-toggle",
     "onclick",
+    "onclickcapture",
     "onkeydown",
+    "onkeyup",
     "onmousedown",
+    "onmouseup",
     "onpointerdown",
+    "onpointerup",
+    "onpress",
+    "ontouchend",
+    "ontouchstart",
     "role",
 ];
 
@@ -94,6 +103,12 @@ mod tests {
                 ("const a = <a href=\"#\" role=\"button\">Open</a>;", 0),
                 ("const a = <a href=\"#\" {...props}>Open</a>;", 0),
                 ("const a = <a href=\"#\" onKeyDown={go}>Open</a>;", 0),
+                ("const a = <a href=\"#\" onMouseUp={go}>Open</a>;", 0),
+                ("const a = <a href=\"#\" onMouseEnter={glow}>Open</a>;", 1),
+                (
+                    "const a = <a href=\"#\" data-bs-toggle=\"dropdown\">Open</a>;",
+                    0,
+                ),
                 ("const a = <link rel=\"preload\" href=\"\" />;", 0),
                 (
                     "const a = <Trigger asChild><a href=\"#\">Menu</a></Trigger>;",

@@ -234,6 +234,21 @@ mod tests {
     }
 
     #[test]
+    fn a_leading_comment_does_not_hide_a_jsx_expression() {
+        let src = "const a = <a href={/* c */ \"#\"}>{/* c */ n}{/* c */}</a>;\n";
+        with_context(Lang::Tsx, src, |ctx| {
+            let markup = &ctx.style.unwrap().markup;
+            assert_eq!(markup.elements[0].attrs[0].value, "#");
+            let texts: Vec<_> = markup
+                .texts
+                .iter()
+                .map(|t| (t.text, t.is_dynamic))
+                .collect();
+            assert_eq!(texts, [("{/* c */ n}", true)]);
+        });
+    }
+
+    #[test]
     fn jsx_reads_class_template_strings_and_entity_text() {
         let src =
             "const a = <p class={`p-4 ${on ? \"m-2\" : \"\"} bg-${hue}-500 flex`}>&copy;</p>;\n";

@@ -1,9 +1,9 @@
-use super::{report, resting_px};
+use super::{is_component, report, resting_px};
 use crate::context::LintContext;
 use crate::diagnostic::{Diagnostic, Tier};
 use crate::lang::{Lang, ALL_NATLANGS};
 use crate::registry::RuleDef;
-use crate::style::{Element, Markup};
+use crate::style::{has_template_syntax, Element, Markup};
 pub static RULE: RuleDef = RuleDef {
     code: "SLOP118",
     name: "Icon button without a name",
@@ -49,7 +49,9 @@ fn is_icon(element: &Element) -> bool {
 
 fn names_the_button(element: &Element) -> bool {
     let has_alt = element.attr("alt").is_some_and(|a| !a.value.is_empty());
-    has_alt || element.is(&["title", "img"]) || has_any(element, &TEXT_BINDINGS)
+    // `<Image {...logo} />` may bring its alt
+    let may_have_alt = has_alt || is_component(element) && element.has_spread;
+    may_have_alt || element.is(&["title", "img"]) || has_any(element, &TEXT_BINDINGS)
 }
 
 fn holds_only_an_icon(markup: &Markup, index: usize) -> bool {
@@ -64,12 +66,27 @@ fn holds_only_an_icon(markup: &Markup, index: usize) -> bool {
         && !markup.descendants(index).iter().any(names_the_button)
 }
 
+fn has_label(markup: &Markup, index: usize) -> bool {
+    let id = markup.elements[index].attr("id").map(|a| a.value);
+    let names_it = |label: &Element| {
+        let target = label.attr("for").or_else(|| label.attr("htmlFor"));
+        label.is(&["label"]) && target.is_some_and(|a| Some(a.value) == id)
+    };
+    markup.ancestors(index).any(|e| e.is(&["label"])) || markup.elements.iter().any(names_it)
+}
+
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     for (i, button) in style.markup.elements.iter().enumerate() {
         let is_named =
             button.has_spread || has_any(button, &NAMES) || has_any(button, &TEXT_BINDINGS);
-        if button.is(&["button"]) && !is_named && holds_only_an_icon(&style.markup, i) {
+        if !button.is(&["button"]) || is_named || !holds_only_an_icon(&style.markup, i) {
+            continue;
+        }
+        // the prose parser blanks template text
+        let is_templated =
+            ctx.lang == Lang::Html && has_template_syntax(&ctx.source[button.start..button.end]);
+        if !is_templated && !has_label(&style.markup, i) {
             let message = "a screen reader announces this icon button as just a button";
             report(rule, ctx, style, button.start, message, FIX, out);
         }
@@ -106,6 +123,18 @@ mod tests {
         let html = [
             ("<button><svg></svg></button>", 1),
             ("<button><svg><title>Close</title></svg></button>", 0),
+            ("<button><svg></svg> {{ t(\"save\") }}</button>", 0),
+            ("<button><svg></svg> {% trans \"Menu\" %}</button>", 0),
+            ("<label>Dark<button><svg></svg></button></label>", 0),
+            (
+                "<label for=\"m\">Dark</label><button id=\"m\"><svg></svg></button>",
+                0,
+            ),
+            (
+                "<label for=\"n\">Dark</label><button id=\"m\"><svg></svg></button>",
+                1,
+            ),
+            ("<label>Dark</label><button><svg></svg></button>", 1),
         ];
         assert_counts(&RULE, Lang::Html, &html);
     }
@@ -129,6 +158,9 @@ mod tests {
                 ("const a = <button><X className=\"size-4\" /></button>;", 1),
                 ("const a = <button><X className=\"hover:size-4\" /></button>;", 0),
                 ("const a = <button><Price size=\"sm\" /></button>;", 0),
+                ("const a = <button><Image {...logo} className=\"h-6 w-6\" /></button>;", 0),
+                ("const a = <button style={{ top: 1 }}><X size={16} /></button>;", 1),
+                ("const a = <button>{/* close */ t(\"close\")}<X size={16} /></button>;", 0),
                 ("const a = <button><Image src=\"/a.png\" alt=\"Home\" className=\"h-6 w-6\" /></button>;", 0),
                 ("const a = <button><Avatar className=\"h-8 w-8\"><AvatarImage alt=\"Jane\" /></Avatar></button>;", 0),
                 ("const a = <Button icon={<X size={16} />} label=\"Close\" />;", 0),
