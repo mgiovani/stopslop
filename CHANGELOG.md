@@ -9,6 +9,12 @@ migration notes live here.
   grammar, which cuts the design rules' CPU time by about four times on pages
   with inline CSS. SCSS mixins and interpolation no longer hide a neighboring
   declaration, and a trailing `//` comment now carries a suppression directive.
+- Four layout rules in the `design` group, all Tier B and on by default: nested
+  cards (SLOP073), a row of identical cards (SLOP074), a skipped heading level
+  (SLOP075, JSX only) and an icon tile above a heading (SLOP076). Five more are
+  Tier C and opt-in: pill above the page title (SLOP077), numbered section labels
+  (SLOP078), text repeated inside one card (SLOP079), a clipped popover (SLOP080)
+  and boxed text without padding (SLOP081).
 - Output is buffered: a JSON report no longer costs one system call per line.
 - Faster runs, with the same findings. One small source, Markdown or HTML file
   takes about a tenth of the CPU time, and a large Markdown or reStructuredText

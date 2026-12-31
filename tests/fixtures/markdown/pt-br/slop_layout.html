@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><title>Tábuas de maré do porto</title></head>
+<body>
+<main>
+<span class="rounded-full px-3 text-sm">Agora em beta</span> <!-- expect: SLOP077 -->
+<h1>Tábuas de maré para portos pequenos</h1>
+<div class="rounded-lg border p-6">
+<div class="rounded-lg border p-4">Maré de sizígia</div> <!-- expect: SLOP073 -->
+</div>
+<section>
+<div class="rounded-xl border p-6">Preamar</div>
+<div class="rounded-xl border p-6">Baixa-mar</div>
+<div class="rounded-xl border p-6">Estofo</div> <!-- expect: SLOP074 -->
+</section>
+<div>
+<div class="h-12 w-12 rounded-lg bg-slate-100"><svg></svg></div> <!-- expect: SLOP076 -->
+<h2>Fase da lua</h2>
+</div>
+<b>01</b> <!-- expect: SLOP078 -->
+<h2>Escolha um porto</h2>
+<b>02</b>
+<h2>Leia a tábua</h2>
+<div class="rounded-md shadow-md p-5">
+<p>Subindo</p>
+<p>Subindo</p> <!-- expect: SLOP079 -->
+<p>Subindo</p>
+</div>
+<div class="relative overflow-hidden">
+<ul class="absolute top-full"><li>Santos</li></ul> <!-- expect: SLOP080 -->
+</div>
+<p class="rounded bg-slate-100">Maré de quadratura</p> <!-- expect: SLOP081 -->
+</main>
+</body>
+</html>

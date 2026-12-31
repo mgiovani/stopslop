@@ -167,12 +167,13 @@ pub fn extract<'t, 'a>(
     (comments, strings, index)
 }
 
-pub(crate) fn walk_tree<'t>(c: &mut TreeCursor<'t>, f: &mut impl FnMut(Node<'t>) -> bool) {
+#[cfg(test)]
+fn walk_tree<'t>(c: &mut TreeCursor<'t>, f: &mut impl FnMut(Node<'t>) -> bool) {
     walk_with_parent(c, &mut |node, _| f(node));
 }
 
 // iterative: recursion overflowed the stack on deep nesting
-fn walk_with_parent<'t>(
+pub(crate) fn walk_with_parent<'t>(
     c: &mut TreeCursor<'t>,
     f: &mut impl FnMut(Node<'t>, Option<Node<'t>>) -> bool,
 ) {

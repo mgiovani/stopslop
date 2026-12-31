@@ -48,7 +48,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
             report(rule, ctx, style, clip.start, message, FIX, out);
         }
     }
-    for list in &style.class_lists {
+    for list in style.class_lists() {
         if let Some((clip, gradient)) = gradient_clip(list) {
             let message = format!(
                 "text is filled with a gradient through {} and {}",

@@ -16,7 +16,7 @@ pub static RULE: RuleDef = RuleDef {
     check,
 };
 
-const HUES: [&str; 17] = [
+pub(crate) const HUES: [&str; 17] = [
     "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
     "indigo", "violet", "purple", "fuchsia", "pink", "rose",
 ];
@@ -81,8 +81,7 @@ fn anchor<'t, 'a>(
 fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
     let Some(style) = ctx.style else { return };
     let tokens: Vec<(&ClassToken, &str)> = style
-        .class_lists
-        .iter()
+        .class_lists()
         .flatten()
         .filter_map(|t| Some((t, hue(t)?)))
         .collect();
@@ -176,6 +175,7 @@ mod tests {
                 ] {
                     let utility = format!("{prefix}-{name}{tail}");
                     let token = ClassToken {
+                        literal: 0,
                         text: &utility,
                         start: 0,
                         variant: "",

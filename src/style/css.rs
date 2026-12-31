@@ -1,5 +1,4 @@
-use super::classes::{class_tokens, has_template_syntax, unquote};
-use super::{ClassToken, Decl};
+use super::Decl;
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -268,31 +267,4 @@ fn blank_comments<'v>(value: &'v str, start: usize, comments: &[Range<usize>]) -
         normalized.to_mut().replace_range(span, &blank);
     }
     normalized
-}
-
-pub(super) fn html_attribute<'a>(
-    source: &'a str,
-    span: Range<usize>,
-    sheet: &mut Sheet<'a>,
-    class_lists: &mut Vec<Vec<ClassToken<'a>>>,
-) {
-    let attr = &source[span.clone()];
-    let Some((name, raw)) = attr.split_once('=') else {
-        return;
-    };
-    let name = name.trim();
-    let is_class = name.eq_ignore_ascii_case("class");
-    if !is_class && !name.eq_ignore_ascii_case("style") {
-        return;
-    }
-    let raw = raw.trim_start();
-    let quoted = raw.starts_with(['"', '\'']);
-    let value = if quoted { unquote(raw) } else { raw };
-    let value_start = span.end - raw.len() + usize::from(quoted);
-    if is_class {
-        class_lists.push(class_tokens(value, value_start).collect());
-    } else if !has_template_syntax(value) {
-        let body = value_start..value_start + value.len();
-        scan(source, body, INLINE, span.start, sheet);
-    }
 }

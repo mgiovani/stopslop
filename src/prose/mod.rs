@@ -21,6 +21,7 @@ use code::{blank_fences, blank_indented_code, blank_inline_code, detect_frontmat
 use gaps::Gaps;
 pub(crate) use html::decode_entity;
 use html::{html_headings, html_paragraphs, restore_html, HtmlScan};
+pub use html::{HtmlTag, StyleSpans};
 pub use lines::first_byte_per_line;
 pub(crate) use lines::{
     compute_line_col, compute_line_starts, count_words, span_contains, ColumnMemo,
@@ -29,8 +30,8 @@ use lines::{compute_line_spans, line_index};
 pub use panel::Panel;
 use scan::PanelHits;
 use structure::{scan_headings, scan_list_blocks};
-pub(crate) use tags::html_comments;
 use tags::{blank_template_syntax, detect_html_lang, scan_visible_comments};
+pub(crate) use tags::{heading_level, html_comments};
 pub(crate) use urls::merge_overlapping;
 use urls::scan_url_spans;
 
@@ -84,8 +85,7 @@ pub struct ProseDoc<'a> {
     pub footers: Vec<(usize, usize)>,
     // only root <html> lang; inner ones mark quotations
     pub html_lang: Option<NatLang>,
-    pub style_ranges: Vec<(usize, usize)>,
-    pub(crate) hidden_style_attrs: Vec<(usize, usize)>,
+    pub style: StyleSpans,
     blocks: OnceCell<Vec<Block>>,
     panel_hits: OnceCell<Option<PanelHits>>,
     gaps: OnceCell<Gaps>,
@@ -114,8 +114,7 @@ impl<'a> ProseDoc<'a> {
             bold_spans: Vec::new(),
             footers: Vec::new(),
             html_lang: None,
-            style_ranges: Vec::new(),
-            hidden_style_attrs: Vec::new(),
+            style: Default::default(),
             blocks: OnceCell::new(),
             panel_hits: OnceCell::new(),
             gaps: OnceCell::new(),
@@ -247,8 +246,7 @@ impl<'a> ProseDoc<'a> {
             html_lang: tree
                 .as_ref()
                 .and_then(|t| detect_html_lang(t.root_node(), &prepared)),
-            style_ranges: scan.style_ranges,
-            hidden_style_attrs: scan.hidden_style_attrs,
+            style: scan.style,
             ..ProseDoc::empty(source, line_starts)
         }
     }
@@ -461,10 +459,14 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            slices(&doc.hidden_style_attrs),
-            [r#"class="icon""#, r#"STYLE="fill: red""#]
+            slices(&doc.style.attrs),
+            [
+                r#"class="icon""#,
+                r#"STYLE="fill: red""#,
+                r#"href="/hidden""#
+            ]
         );
-        assert_eq!(slices(&doc.style_ranges), ["svg { color: red }"]);
+        assert_eq!(slices(&doc.style.stylesheets), ["svg { color: red }"]);
         assert_eq!(doc.masked.trim(), "Visible");
         assert!(
             doc.attr_values.is_empty()

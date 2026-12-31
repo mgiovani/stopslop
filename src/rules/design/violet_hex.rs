@@ -33,8 +33,7 @@ fn check(rule: &'static RuleDef, ctx: &LintContext, out: &mut Vec<Diagnostic>) {
         .filter(|d| !is_gradient(&d.normalized) && !d.property.starts_with("--"))
         .map(|d| (&*d.normalized, d.value, d.value_start));
     let classes = style
-        .class_lists
-        .iter()
+        .class_lists()
         .flatten()
         .filter(|t| !is_gradient_stop(t.utility))
         .map(|t| (t.text, t.text, t.start));
