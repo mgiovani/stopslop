@@ -1106,6 +1106,250 @@ relation = "SLOP105"
 tier = "B"
 notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 35/1326 (2.6%), verified human 1/1000 (0.1%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 7 AI repos, 16 files from the largest."
 
+[[candidate]]
+name = "Theater as a put-down"
+kind = "prose"
+langs = "prose"
+natlangs = "en"
+scope = "line"
+shipped = "SLOP127"
+regex = '''\b(?:accessibility|agile|alignment|compliance|coverage|design|documentation|engineering|governance|innovation|metrics|performance|privacy|process|productivity|quality|review|safety|security|strategy|testing|validation) theat(?:er|re)\b'''
+ignorecase = true
+relation = "SLOP127"
+tier = "C"
+notes = "Measured 2026-12-27 over the prose cells: 0 of 5,388 AI documents, 1 of 6,634 human ones, with the compiled rule. The habit is newer than the corpus, so it ships opt-in."
+
+[[candidate]]
+name = "Long title at a huge size"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP106"
+regex = '''<h1[^>]*text-[6-9]xl[^>]*>[^<]{40,}'''
+relation = "SLOP106"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 1/1326 (0.1%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 1 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Italic serif display text"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP107"
+regex = '''\bfont-serif [^"]*\bitalic\b|\bitalic [^"]*\bfont-serif\b'''
+relation = "SLOP107"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Flat type scale"
+kind = "code"
+langs = "css,html"
+scope = "line"
+shipped = "SLOP108"
+regex = '''font-size:\s*1[2-8]px'''
+relation = "SLOP108"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. CSS: AI 1/97 (1.0%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 1 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Long text in capitals"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP109"
+regex = '''\buppercase\b[^>]*>[^<]{80,}'''
+relation = "SLOP109"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 1/1326 (0.1%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 1 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Crushed letter spacing"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP110"
+regex = '''(?:letter-spacing:\s*|tracking-\[)-0?\.(?:0[6-9]|[1-9])\d*em'''
+relation = "SLOP110"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); CSS: AI 0/97 (0.0%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 5/485 (1.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Tight line height in body text"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP111"
+regex = '''<p[^>]*leading-(?:none|tight)[^>]*>[^<]{60,}'''
+relation = "SLOP111"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Wide letter spacing in body text"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP112"
+regex = '''<p[^>]*tracking-wide[^>]*>[^<]{60,}'''
+relation = "SLOP112"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Justified text"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP113"
+regex = '''text-align:\s*justify|\btext-justify\b'''
+relation = "SLOP113"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); CSS: AI 0/97 (0.0%), verified human 1/278 (0.4%); HTML: AI 3/32, Design2Code (unverified) 132/485 (27.2%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Lines over 80 characters"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP114"
+regex = '''max-w(?:idth:\s*|-\[)(?:8[1-9]|9\d|\d{3})ch'''
+relation = "SLOP114"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); CSS: AI 0/97 (0.0%), verified human 0/278 (0.0%); HTML: AI 0/32, Design2Code (unverified) 1/485 (0.2%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Hover that moves the layout"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP115"
+regex = '''\bhover:(?:font-(?:bold|semibold|medium)|p[xy]?-|border-[24])'''
+relation = "SLOP115"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 2/1000 (0.2%); CSS: AI 1/97 (1.0%), verified human 1/278 (0.4%); HTML: AI 0/32, Design2Code (unverified) 106/485 (21.9%). Hits come from 1 AI repos, 1 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Image without a source"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP116"
+regex = '''<img(?![^>]*\bsrc)[^>]*>'''
+relation = "SLOP116"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 0/1000 (0.0%); HTML: AI 0/32, Design2Code (unverified) 6/485 (1.2%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Image without alt text"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP117"
+regex = '''<img(?![^>]*\balt)[^>]*>'''
+relation = "SLOP117"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 0/1326 (0.0%), verified human 2/1000 (0.2%); HTML: AI 0/32, Design2Code (unverified) 149/485 (30.7%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Icon button without a name"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP118"
+regex = '''<[bB]utton(?![^>]*(?:aria-label|title))[^>]*>\s*<\w+[^>]*/>\s*</[bB]utton>'''
+relation = "SLOP118"
+tier = "B"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 164/1326 (12.4%), verified human 7/1000 (0.7%); HTML: AI 0/32, Design2Code (unverified) 4/485 (0.8%). Hits come from 31 AI repos, 44 files from the largest."
+
+[[candidate]]
+name = "Clickable element without a role"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP119"
+regex = '''<(?:div|span|li)(?![^>]*(?:role|tabIndex))[^>]*\bonClick='''
+relation = "SLOP119"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 37/1326 (2.8%), verified human 10/1000 (1.0%); HTML: AI 0/32, Design2Code (unverified) 20/485 (4.1%). Hits come from 18 AI repos, 9 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Focus outline removed"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP120"
+regex = '''\bfocus:outline-none\b(?![^"]*focus:ring)'''
+relation = "SLOP120"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 5/1326 (0.4%), verified human 10/1000 (1.0%); CSS: AI 2/97 (2.1%), verified human 1/278 (0.4%); HTML: AI 0/32, Design2Code (unverified) 227/485 (46.8%). Hits come from 3 AI repos, 4 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Link to nowhere"
+kind = "code"
+langs = "tsx"
+scope = "line"
+shipped = "SLOP121"
+regex = '''\bhref="#?"'''
+relation = "SLOP121"
+tier = "B"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 13/1326 (1.0%), verified human 0/1000 (0.0%). Hits come from 6 AI repos, 4 files from the largest."
+
+[[candidate]]
+name = "Arbitrary huge z-index"
+kind = "code"
+langs = "tsx"
+scope = "line"
+shipped = "SLOP122"
+regex = '''\bz-\[\d{3,}\]'''
+relation = "SLOP122"
+tier = "B"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 16/1326 (1.2%), verified human 1/1000 (0.1%). Hits come from 5 AI repos, 9 files from the largest."
+
+[[candidate]]
+name = "Full height in 100vh"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP123"
+regex = '''\bh-screen\b|height:\s*100vh'''
+relation = "SLOP123"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 19/1326 (1.4%), verified human 12/1000 (1.2%); CSS: AI 8/97 (8.2%), verified human 5/278 (1.8%); HTML: AI 2/32, Design2Code (unverified) 145/485 (29.9%). Hits come from 18 AI repos, 5 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Full viewport width"
+kind = "code"
+langs = "css,html,tsx"
+scope = "line"
+shipped = "SLOP124"
+regex = '''\bw-screen\b|width:\s*100vw'''
+relation = "SLOP124"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 2/1326 (0.2%), verified human 12/1000 (1.2%); CSS: AI 0/97 (0.0%), verified human 4/278 (1.4%); HTML: AI 0/32, Design2Code (unverified) 52/485 (10.7%). Hits come from 1 AI repos, 2 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Page zoom turned off"
+kind = "code"
+langs = "html"
+scope = "line"
+shipped = "SLOP125"
+regex = '''user-scalable=(?:no|0)|maximum-scale=1\b'''
+relation = "SLOP125"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. HTML: AI 4/32, Design2Code (unverified) 45/485 (9.3%). Hits come from 0 AI repos, 0 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
+[[candidate]]
+name = "Placeholder or stock image"
+kind = "code"
+langs = "tsx,html"
+scope = "line"
+shipped = "SLOP126"
+regex = '''images\.(?:unsplash|pexels)\.com|picsum\.photos|placehold'''
+relation = "SLOP126"
+tier = "C"
+notes = "Compiled rule, 2026-12-27, per file, on the pinned AI app-builder repos. TSX: AI 6/1326 (0.5%), verified human 1/1000 (0.1%); HTML: AI 0/32, Design2Code (unverified) 0/485 (0.0%). Hits come from 3 AI repos, 3 files from the largest. Too rare or too common among humans to separate, so it ships opt-in."
+
 [[miss]]
 rule = "SLOP011"
 what_it_missed = "Refusal, self-identification and closer phrasings one word outside the panel"

@@ -161,6 +161,28 @@ file under `[per-file-ignores]`. A file that has to stay long takes
 | SLOP103 | design | Low contrast text | B, on | JSX, TSX, HTML | en, pt-BR | A default Tailwind text color on a default Tailwind fill (v3 hex values), written in one string, with a WCAG contrast under 4.2:1, or under 2.8:1 at 24px (`text-2xl`) and up or bold `text-xl`. The slack below 4.5 and 3 keeps near misses quiet. Opacity, gradients, images, theme colors, `hover:` and `dark:` classes, inline `style` colors, server template branches, disabled controls, `aria-hidden` text, boxes that hold only icons, and text that a child or component recolors are skipped. A later `cn()` argument that replaces the color is not resolved |
 | SLOP104 | design | Gray text on a colored fill | C, off | JSX, TSX, HTML | en, pt-BR | A gray shade from 50 to 800 on a red-to-rose fill of 300 or darker, readable but dull. Unreadable pairs are left to SLOP103 |
 | SLOP105 | design | Hard-coded hex utilities | B, on | JSX, TSX, HTML | en, pt-BR | Three or more utilities with an arbitrary hex color in one file, reported once. Gradient stops do not count, and the finding marks a color SLOP054 leaves alone |
+| SLOP106 | design | Oversized long title | C, off | JSX, TSX, HTML | en, pt-BR | An `h1` of 40 characters or more at `text-6xl` or larger, at any breakpoint |
+| SLOP107 | design | Italic serif display text | C, off | JSX, TSX, HTML | en, pt-BR | `font-serif italic` on an `h1`, an `h2` or text at `text-3xl` and up, or on a word inside one |
+| SLOP108 | design | Flat type scale | C, off | CSS, SCSS, HTML | en, pt-BR | Five or more font sizes in one file, the largest less than 1.5 times the smallest. Relative sizes such as `%` and `vw` are not counted |
+| SLOP109 | design | Long text in capitals | C, off | JSX, TSX, HTML | en, pt-BR | 80 characters or more of text under `uppercase` |
+| SLOP110 | design | Crushed letter spacing | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | A letter spacing below -0.05em, declared or in a `tracking-[…em]` utility |
+| SLOP111 | design | Tight line height in body text | C, off | JSX, TSX, HTML | en, pt-BR | `leading-none` or `leading-tight` on a `p` or `li` with 60 characters or more of text |
+| SLOP112 | design | Wide letter spacing in body text | C, off | JSX, TSX, HTML | en, pt-BR | `tracking-wide`, `tracking-wider` or `tracking-widest` on a `p` or `li` with 60 characters or more. Uppercase text is left to SLOP071 and SLOP109 |
+| SLOP113 | design | Justified text | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | `text-align: justify` or `text-justify` |
+| SLOP114 | design | Lines too long to read | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | A `max-width` over 80ch, declared or in a `max-w-[…ch]` utility |
+| SLOP115 | design | Hover that moves the layout | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | A width, height, font size, weight, letter spacing, padding, margin or border width set under `:hover` or `hover:` |
+| SLOP116 | design | Image without a source | C, off | JSX, TSX, HTML | en, pt-BR | An `img` whose `src` is missing, empty or `#`. Lazy-loaded images (`data-*`, `srcset`) and spread props stay quiet |
+| SLOP117 | design | Image without alt text | C, off | JSX, TSX, HTML | en, pt-BR | An `img`, or an `Image` with a `src`, that has no `alt`. An empty `alt` is an answer and stays quiet |
+| SLOP118 | design | Icon button without a name | B, on | JSX, TSX, HTML | en, pt-BR | A `button` that holds one icon and no text, `alt`, `aria-label`, `aria-labelledby` or `title`. Inside `size="icon"` any single child counts as the icon. Hidden buttons, buttons named by a `label`, spread props, template text (`{{ }}`, `{% %}`) and Vue, Alpine or Angular bindings that set a name stay quiet |
+| SLOP119 | design | Clickable element without a role | C, off | JSX, TSX, HTML | en, pt-BR | A click handler on a `div`, `span`, `li`, `p`, `section` or `td` with no `role`, `tabindex` or key handler. Backdrops (`inset-0`) and handlers that only stop propagation stay quiet |
+| SLOP120 | design | Focus outline removed | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | `outline: none` under `:focus`, or `focus:outline-none`, with nothing to replace it in the same block (background, border, shadow, outline or text decoration) or class list (any other focus utility). `:focus:not(:focus-visible)` stays quiet |
+| SLOP121 | design | Link to nowhere | B, on | JSX, TSX | en, pt-BR | An `a` or `Link` whose `href` is `#`, empty or `javascript:`, with no click, key, touch or pointer handler, no Bootstrap toggle and no role. A handler on a direct child or an `asChild` parent keeps it quiet |
+| SLOP122 | design | Arbitrary huge z-index | B, on | JSX, TSX | en, pt-BR | A `z-[…]` utility above 100, where the stock toast sits. CSS `z-index` stays quiet: human sites reach for 9999 too often |
+| SLOP123 | design | Full height that mobile browsers cut | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | A `height` or `min-height` of exactly `100vh`, or `h-screen` |
+| SLOP124 | design | Full viewport width | C, off | CSS, SCSS, HTML, JSX, TSX | en, pt-BR | A `width` or `min-width` of exactly `100vw`, or `w-screen` |
+| SLOP125 | design | Page zoom turned off | C, off | HTML | en, pt-BR | A viewport `meta` with `user-scalable=no` or `maximum-scale=1` |
+| SLOP126 | design | Placeholder or stock image | C, off | JSX, TSX, HTML | en, pt-BR | An image from Unsplash, Pexels or Picsum, or named `placeholder.svg`. Hosts such as `placehold.co` are left to SLOP009 |
+| SLOP127 | rhetoric | "Theater" as a put-down | C, off | Markdown, MDX, Text, reST, HTML | en | A field followed by "theater": `security theater`, `productivity theater`. Real theaters stay quiet |
 | OPN001 | opinionated | Docstring or doc comment | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A Python docstring, a JSDoc block, a Rust `///` or `//!` block, or a Go comment touching a top-level declaration. Tool directives (`/** @type`, `//export`), license headers, `# Safety` sections and generated files are exempt |
 | OPN002 | opinionated | Comment over 8 words | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A plain comment of more than 8 words, where consecutive comment lines count as one comment. Shebangs, linter and compiler directives, `SAFETY:` notes, license headers, PEP 723 script blocks, cgo preambles, Go example `Output:` blocks and generated files are exempt |
 | OPN003 | opinionated | File over 300 lines | A, off | JS, TS, JSX, TSX, Python, Go, Rust | en, pt-BR | A file with more than 300 lines, blank lines included. Rust's inline `#[cfg(test)]` modules do not count, and generated files are exempt. For another cap, use a `max-lines` [custom rule](configuration.md#file-rules) |
@@ -173,7 +195,7 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   the run (exit 1) and blocks CI.
 - **Tier A, off by default (3 rules)**: the `opinionated` group. The checks are
   mechanical, but the policy is a taste, so you opt in by name.
-- **Tier B, on by default (49 rules)**: everything else except SLOP010,
+- **Tier B, on by default (69 rules)**: everything else except SLOP010,
   SLOP020, SLOP043, SLOP058, SLOP059 and the Tier C rules.
   Judgment calls (density and style checks on prose, stdlib/structure
   heuristics) that warn without ever exiting 1. Expect some noise; silence
@@ -184,9 +206,10 @@ DEFAULT (built-in) and ACTIVE (under your config) columns so you can check any g
   comments), which the labelled corpus showed firing on human text as often
   as on AI text. SLOP058 and SLOP059 have limited evidence across
   genres. Enable these prose checks with `--extend-select`.
-- **Tier C, always off by default (3 rules)**: SLOP045, SLOP049 and SLOP054. Tier C means the
-  rule's threshold has not been scored against a labelled corpus yet, so it
-  stays opt-in until it has been: enable it with
+- **Tier C, always off by default (38 rules)**: SLOP045, SLOP049, SLOP054 and the
+  rules marked `C, off` in the table. Tier C means the labelled corpus has not
+  scored the rule yet, or that it fires too rarely or too often on human code to
+  separate the two. Enable one with
   `extend-select = ["SLOP045"]` or `--extend-select SLOP045`. A
   `[[custom-rule]]` may declare `tier = "C"` to keep itself off the exit-1
   path unless `fail-on-tier = "C"`. Custom rules are always on by default whatever their tier, because you

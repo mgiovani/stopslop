@@ -7,7 +7,7 @@ use crate::rules::artifact::{
 use crate::rules::format::boldface;
 use crate::rules::rhetoric::{
     colon_reveal, contrast, diff_anchor, fragmentation, opener, outline_section, parallelism,
-    promo, puffery, recap,
+    promo, puffery, recap, theater,
 };
 use crate::rules::sourcing::weasel;
 use crate::rules::stdlib::reinvent::typescript;
@@ -63,6 +63,7 @@ pub(crate) static PANELS: &[&Panel] = &[
     &puffery::FAKE_STRONG_VERB_RE,
     &puffery::FAUX_SCALE_RANGE_RE,
     &colon_reveal::COLON_REVEAL,
+    &theater::THEATER,
     &colon_reveal::COLON_REVEAL_PT_BR,
     &contrast::BINARY_CONTRAST,
     &contrast::NEGATIVE_LISTING,

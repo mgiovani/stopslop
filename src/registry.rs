@@ -122,6 +122,28 @@ pub static RULES: &[&'static RuleDef] = &[
     &crate::rules::design::low_contrast::RULE,       // SLOP103
     &crate::rules::design::gray_on_color::RULE,      // SLOP104
     &crate::rules::design::hex_utilities::RULE,      // SLOP105
+    &crate::rules::design::long_title::RULE,         // SLOP106
+    &crate::rules::design::serif_italic::RULE,       // SLOP107
+    &crate::rules::design::flat_type::RULE,          // SLOP108
+    &crate::rules::design::long_caps::RULE,          // SLOP109
+    &crate::rules::design::crushed_tracking::RULE,   // SLOP110
+    &crate::rules::design::tight_leading::RULE,      // SLOP111
+    &crate::rules::design::loose_tracking::RULE,     // SLOP112
+    &crate::rules::design::justified_text::RULE,     // SLOP113
+    &crate::rules::design::long_measure::RULE,       // SLOP114
+    &crate::rules::design::hover_shift::RULE,        // SLOP115
+    &crate::rules::design::broken_image::RULE,       // SLOP116
+    &crate::rules::design::missing_alt::RULE,        // SLOP117
+    &crate::rules::design::unnamed_icon_button::RULE, // SLOP118
+    &crate::rules::design::clickable_div::RULE,      // SLOP119
+    &crate::rules::design::lost_focus::RULE,         // SLOP120
+    &crate::rules::design::dead_link::RULE,          // SLOP121
+    &crate::rules::design::huge_z_index::RULE,       // SLOP122
+    &crate::rules::design::mobile_viewport_height::RULE, // SLOP123
+    &crate::rules::design::viewport_width::RULE,     // SLOP124
+    &crate::rules::design::locked_zoom::RULE,        // SLOP125
+    &crate::rules::design::stock_image::RULE,        // SLOP126
+    &crate::rules::rhetoric::theater::RULE,          // SLOP127
     &crate::rules::opinionated::docstring::RULE,
     &crate::rules::opinionated::comment_words::RULE,
     &crate::rules::opinionated::file_length::RULE,

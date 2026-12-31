@@ -1,0 +1,22 @@
+.title {
+  letter-spacing: -0.08em; /* expect: SLOP110 */
+}
+.story {
+  text-align: justify; /* expect: SLOP113 */
+  max-width: 96ch; /* expect: SLOP114 */
+}
+.nav a:hover {
+  font-weight: 700; /* expect: SLOP115 */
+}
+.field:focus {
+  outline: none; /* expect: SLOP120 */
+}
+.shell {
+  height: 100vh; /* expect: SLOP123 */
+  width: 100vw; /* expect: SLOP124 */
+}
+.a { font-size: 13px; }
+.b { font-size: 14px; }
+.c { font-size: 15px; }
+.d { font-size: 16px; }
+.e { font-size: 18px; } /* expect: SLOP108 */
